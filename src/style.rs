@@ -1,6 +1,8 @@
-//! Signal Ledger palette. Keep the kit's native components and synchronized theme.
+//! Palette, spacing and radius tokens. Keep the kit's native components and synchronized theme.
+use std::sync::{Arc, OnceLock};
+
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{App, Pixels, px, rgb};
+use gpui_kit::{App, Hsla, Pixels, SharedString, px, rgb};
 
 /// Pixel rhythm shared by the player; kit rem utilities use the same 16px base.
 pub mod space {
@@ -11,10 +13,44 @@ pub mod space {
     pub const DETAIL: Pixels = px(12.);
     pub const SECTION: Pixels = px(16.);
     pub const INSET: Pixels = px(16.);
+    #[expect(
+        dead_code,
+        reason = "Spacing for the Grajek 2.0 transport and settings screens"
+    )]
+    pub const LOOSE: Pixels = px(20.);
+    #[expect(dead_code, reason = "Spacing for the Grajek 2.0 settings screens")]
+    pub const WIDE: Pixels = px(24.);
 }
+
+/// Radii the theme slots do not cover.
+pub mod radius {
+    use super::{Pixels, px};
+
+    #[expect(
+        dead_code,
+        reason = "Radius for Grajek 2.0 row hover, menus and segments"
+    )]
+    pub const XS: Pixels = px(6.);
+    #[expect(dead_code, reason = "Radius for the Grajek 2.0 stage card")]
+    pub const LG: Pixels = px(14.);
+}
+
+static DISPLAY_FAMILY: OnceLock<Option<SharedString>> = OnceLock::new();
 
 fn env_reduces_motion(value: Option<&str>) -> bool {
     value.is_some_and(|value| !value.is_empty() && value != "0")
+}
+
+fn first_installed<'a>(
+    installed: &[String],
+    preferred: &[&'a str],
+    fallback: Option<&'a str>,
+) -> Option<&'a str> {
+    preferred
+        .iter()
+        .find(|name| installed.iter().any(|installed| installed == *name))
+        .copied()
+        .or(fallback)
 }
 
 pub fn init(cx: &mut App) {
@@ -25,60 +61,65 @@ pub fn init(cx: &mut App) {
     Theme::change(ThemeMode::Dark, None, cx);
     let installed = cx.text_system().all_font_names();
     #[cfg(target_os = "windows")]
-    let preferred = ["Segoe UI", "Segoe UI Variable Text", "Arial"];
+    let text_preferred = ["Segoe UI Variable Text", "Segoe UI", "Arial"];
     #[cfg(not(target_os = "windows"))]
-    let preferred = ["Noto Sans", "Inter", "DejaVu Sans"];
-    let family = preferred
-        .into_iter()
-        .find(|name| installed.iter().any(|installed| installed == name));
+    let text_preferred = ["Inter", "Noto Sans", "DejaVu Sans"];
+    #[cfg(target_os = "windows")]
+    let display_preferred = ["Segoe UI Variable Display"];
+    #[cfg(not(target_os = "windows"))]
+    let display_preferred = ["Inter Display"];
+    let text = first_installed(&installed, &text_preferred, None);
+    let display = first_installed(&installed, &display_preferred, text);
+    let _ = DISPLAY_FAMILY.set(display.map(SharedString::from));
     Theme::update(cx, |theme| {
-        if let Some(family) = family {
+        if let Some(family) = text {
             theme.font_family = family.into();
         }
         // GPUI uses this as its rem, including spacing and kit control geometry.
         // Body text uses text_sm (14px), metadata text_xs (12px).
         theme.font_size = px(16.);
-        theme.radius = px(4.);
-        theme.radius_lg = px(6.);
+        theme.radius = px(8.);
+        theme.radius_lg = px(12.);
         theme.shadow = false;
         // Kit keeps a single tinted boundary (or inset line on filled buttons).
         theme.focus_ring = false;
 
-        let canvas = rgb(0x0019_1b18).into();
-        let surface = rgb(0x0023_2620).into();
-        let hover = rgb(0x0035_3a30).into();
-        let pressed = rgb(0x0042_493b).into();
-        let text = rgb(0x00ef_ede5).into();
-        let muted = rgb(0x00ad_aea3).into();
-        let border = rgb(0x0077_7d6d).into();
-        let accent = rgb(0x00dd_c28b).into();
-        let accent_text = rgb(0x001e_231a).into();
-        let danger = rgb(0x00ed_a99b).into();
+        let canvas = rgb(0x0014_1612).into();
+        let card = rgb(0x001e_211b).into();
+        let raised = rgb(0x0028_2c24).into();
+        let hover = rgb(0x0031_362c).into();
+        let pressed = rgb(0x003c_4235).into();
+        let text = rgb(0x00f2_f0e8).into();
+        let text_secondary = rgb(0x00b6_b7ab).into();
+        let border = rgb(0x007a_8070).into();
+        let accent = rgb(0x00e4_c78d).into();
+        let on_accent = rgb(0x001e_231a).into();
+        let danger = rgb(0x00f0_aa9a).into();
         let colors = &mut theme.colors;
         colors.background = canvas;
         colors.foreground = text;
-        colors.muted = surface;
-        colors.muted_foreground = muted;
+        colors.muted = card;
+        colors.muted_foreground = text_secondary;
         colors.border = border;
         colors.accent = hover;
         colors.accent_foreground = text;
         colors.primary = accent;
-        colors.primary_foreground = accent_text;
-        colors.primary_hover = rgb(0x00ec_d4a4).into();
-        colors.primary_active = rgb(0x00c6_a76b).into();
-        colors.secondary = surface;
+        colors.primary_foreground = on_accent;
+        colors.primary_hover = rgb(0x00ef_d6a6).into();
+        colors.primary_active = rgb(0x00c9_ab70).into();
+        colors.secondary = raised;
         colors.secondary_foreground = text;
         colors.secondary_hover = hover;
         colors.secondary_active = pressed;
-        colors.button = surface;
+        colors.button = raised;
         colors.button_foreground = text;
         colors.button_hover = hover;
         colors.button_active = pressed;
         colors.button_primary = accent;
-        colors.button_primary_foreground = accent_text;
+        colors.button_primary_foreground = on_accent;
         colors.button_primary_hover = colors.primary_hover;
         colors.button_primary_active = colors.primary_active;
-        colors.button_secondary = surface;
+        colors.button_secondary = raised;
         colors.button_secondary_foreground = text;
         colors.button_secondary_hover = hover;
         colors.button_secondary_active = pressed;
@@ -88,7 +129,8 @@ pub fn init(cx: &mut App) {
         colors.button_danger_foreground = danger;
         colors.button_danger_hover = rgb(0x0074_3c32).into();
         colors.button_danger_active = rgb(0x0048_2721).into();
-        colors.green = rgb(0x00ac_c69b).into();
+        colors.green = rgb(0x00a9_c79a).into();
+        // Kept for kit compatibility only; app code reads style helpers or text slots.
         colors.yellow = accent;
         colors.ring = accent;
         colors.caret = accent;
@@ -100,22 +142,71 @@ pub fn init(cx: &mut App) {
         colors.list_active_border = accent;
         colors.tab = canvas;
         colors.tab_bar = canvas;
-        colors.tab_foreground = muted;
+        colors.tab_foreground = text_secondary;
         colors.tab_active = canvas;
         colors.tab_active_foreground = accent;
-        colors.slider_bar = border;
+        colors.slider_bar = pressed;
         colors.slider_thumb = accent;
         colors.scrollbar = canvas;
-        colors.scrollbar_thumb = border;
-        colors.scrollbar_thumb_hover = muted;
-        colors.popover = surface;
+        colors.scrollbar_thumb = rgb(0x004a_5042).into();
+        colors.scrollbar_thumb_hover = text_secondary;
+        colors.popover = raised;
         colors.popover_foreground = text;
     });
 }
 
+/// Display family for the track title and app name; resolved once at startup.
+pub fn display_font_family() -> Option<SharedString> {
+    DISPLAY_FAMILY.get().and_then(Clone::clone)
+}
+
+/// Tabular figures for time, counts, ordinals, durations and percentages.
+pub fn tnum() -> gpui_kit::FontFeatures {
+    gpui_kit::FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
+}
+
+/// Grouped list container.
+#[expect(
+    dead_code,
+    reason = "Foundation token for the Grajek 2.0 collection screens"
+)]
+pub fn group() -> Hsla {
+    rgb(0x001a_1c17).into()
+}
+
+/// 1px top edge of layer-2 surfaces.
+#[expect(
+    dead_code,
+    reason = "Foundation token for the Grajek 2.0 layer-2 surfaces"
+)]
+pub fn edge() -> Hsla {
+    rgb(0x003a_3f34).into()
+}
+
+/// Error callout and error capsule backing.
+pub fn danger_surface() -> Hsla {
+    rgb(0x003a_2420).into()
+}
+
+/// Placeholder, counts and ordinals. Only on window, group, card and danger surfaces; below 4.5:1 on raised, hover and pressed.
+#[expect(
+    dead_code,
+    reason = "Foundation token for the Grajek 2.0 metadata text"
+)]
+pub fn tertiary() -> Hsla {
+    rgb(0x008f_9184).into()
+}
+
 /// Separators convey grouping; unlike control boundaries they can stay quiet.
-pub fn separator() -> gpui_kit::Hsla {
-    rgb(0x003d_4338).into()
+pub fn separator() -> Hsla {
+    rgb(0x0026_2a22).into()
+}
+
+/// Peak opacity of the brass queue wash; the motion fade starts from it.
+#[expect(dead_code, reason = "Foundation token for the Grajek 2.0 surfaces")]
+pub fn accent_wash() -> Hsla {
+    let accent: Hsla = rgb(0x00e4_c78d).into();
+    accent.opacity(0.16)
 }
 
 #[cfg(test)]

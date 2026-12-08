@@ -103,7 +103,7 @@ impl PlayerApp {
             .w(px(40.))
             .text_right()
             .whitespace_nowrap()
-            .font_family(theme.mono_font_family.clone())
+            .font_features(crate::style::tnum())
             .text_xs()
             .text_color(theme.muted_foreground)
             .child(clock(duration))

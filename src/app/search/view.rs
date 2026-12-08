@@ -89,7 +89,7 @@ impl PlayerApp {
                     .child(
                         div()
                             .flex_none()
-                            .font_family(theme.mono_font_family.clone())
+                            .font_features(crate::style::tnum())
                             .child(duration),
                     ),
             )
