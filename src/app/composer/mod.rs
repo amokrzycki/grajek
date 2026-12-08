@@ -1,6 +1,7 @@
 //! The music-entry composer: one input frame with Play now attached, quiet queue/import
 //! actions, and a single fixed-height status line for recognition and confirmed feedback.
 mod import;
+mod keys;
 mod link;
 
 use gpui_kit::assets::IconName as AudioIcon;
@@ -16,6 +17,7 @@ use super::PlayerApp;
 use super::fmt::label;
 use super::ui::help::HelpExt;
 use crate::style::space;
+use keys::FieldKey;
 pub(super) use link::LinkKind;
 
 use crate::{
@@ -55,24 +57,17 @@ pub(super) enum Resolution {
 }
 
 impl PlayerApp {
-    /// Enter and Ctrl+Enter follow the controller phase: while audio is live the plain key
-    /// queues, because adding is the common request; search queries always submit on Enter.
     pub(super) fn enter(&mut self, secondary: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let query = LinkKind::of(&self.input_text(cx)) == LinkKind::Query;
-        let play_now = if query {
-            !secondary
+        let play_key = if LinkKind::of(&self.input_text(cx)) == LinkKind::Query {
+            FieldKey::Enter
         } else {
-            secondary == self.playback_active()
+            FieldKey::play_now(self.state.phase)
         };
-        if play_now {
+        if FieldKey::pressed(secondary) == play_key {
             self.play(window, cx);
         } else {
             self.enqueue(Placement::End, cx);
         }
-    }
-
-    fn playback_active(&self) -> bool {
-        matches!(self.state.phase, Phase::Playing | Phase::Paused)
     }
 
     /// Feedback follows the controller's snapshots only.
@@ -278,11 +273,12 @@ impl PlayerApp {
                     .flex_none()
                     .help(
                         if query {
-                            "Search YouTube. Shortcut: Enter. Select a result, then Play now or Add to queue."
-                        } else if self.playback_active() {
-                            "Play this video now. Shortcut: Ctrl+Enter. Replaces what is playing; the queue is kept."
+                            "Search YouTube. Shortcut: Enter. Select a result, then Play now or Add to queue.".to_string()
                         } else {
-                            "Play this video now. Shortcut: Enter. Replaces what is playing; the queue is kept."
+                            format!(
+                                "Play this video now. Shortcut: {}. Replaces what is playing; the queue is kept.",
+                                FieldKey::play_now(self.state.phase)
+                            )
                         },
                         &self.help,
                     )
@@ -326,13 +322,14 @@ impl PlayerApp {
             .child(self.import_button(kind.is_playlist(), cx))
     }
 
-    fn enqueue_help(&self) -> &'static str {
+    fn enqueue_help(&self) -> String {
         if crate::queue::is_full(self.state.queue.len()) {
-            "Queue full · remove a track to add another"
-        } else if self.playback_active() {
-            "Add this video to the end of the queue. Shortcut: Enter."
+            "Queue full · remove a track to add another".into()
         } else {
-            "Add this video to the end of the queue. Shortcut: Ctrl+Enter."
+            format!(
+                "Add this video to the end of the queue. Shortcut: {}.",
+                FieldKey::add_to_queue(self.state.phase)
+            )
         }
     }
 
