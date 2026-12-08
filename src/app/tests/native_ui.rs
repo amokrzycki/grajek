@@ -33,9 +33,7 @@ fn native_offline_animation_check() {
         crate::style::init(cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(420.), px(480.)),
-                cx,
+                None, MIN_WINDOW, cx,
             ))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Grajek · offline animation check".into()),
@@ -55,7 +53,8 @@ fn native_offline_animation_check() {
             }
         };
         eprintln!(
-            "NATIVE WINDOW OPENED: 420x480, 100 queue / 50 history, offline Playing, 1Hz updates"
+            "NATIVE WINDOW OPENED: {}x{}, 100 queue / 50 history, offline Playing, 1Hz updates",
+            MIN_WINDOW.width, MIN_WINDOW.height
         );
         let executor = cx.background_executor().clone();
         cx.spawn(async move |cx| {
@@ -141,7 +140,7 @@ fn native_player_redesign_evidence() {
             "OS: {}\nPID: {}\nFont: {}\nMono: {}\nRem: {:?}\nOffline snapshots; no Discord audio.\n",
             std::env::consts::OS, std::process::id(), cx.theme().font_family, cx.theme().mono_font_family, cx.theme().font_size,
         )).expect("renderer metadata");
-        let dimensions = if std::env::var("GRAJEK_CAPTURE_WIDTH").is_ok_and(|width| width == "420") { size(px(420.), px(480.)) } else { size(px(520.), px(560.)) };
+        let dimensions = if std::env::var("GRAJEK_CAPTURE_WIDTH").is_ok_and(|width| width == "420") { MIN_WINDOW } else { DEFAULT_WINDOW };
         let mut initial_bounds = Bounds::centered(None, dimensions, cx);
         if let Ok(corner) = std::env::var("GRAJEK_CAPTURE_CORNER") && let Some(display) = cx.primary_display() {
             let screen = display.bounds();
@@ -173,7 +172,7 @@ fn native_player_redesign_evidence() {
             }
             assert!(!cases.is_empty(), "capture filter selected no cases");
             std::fs::write(directory.join("cases.txt"), cases.join("\n")).expect("case list");
-            for (width, height) in [(520., 560.), (420., 480.)] {
+            for (width, height) in window_sizes() {
                 if std::env::var("GRAJEK_CAPTURE_WIDTH").is_ok_and(|filter| filter != format!("{width:.0}")) { continue; }
                 cx.update_window(window, |_, window, _| window.resize(size(px(width), px(height)))).expect("resize");
                 executor.timer(Duration::from_millis(350)).await;
@@ -246,10 +245,10 @@ fn native_player_redesign_evidence() {
                     }
                     if name == "permission" { snapshot.setup.channels[2].name = "Private listening room · 夜の音楽 · A very long unavailable channel name".into(); }
                     if name == "confirmation" { snapshot.confirm_setup = true; snapshot.phase = Phase::Paused; snapshot.track = playing(Phase::Paused, Some("Nils Frahm — Says"), 84).track; snapshot.voice_connected = true; }
-                    // ROW_HEIGHT is 44px and the compact 420x480 queue viewport is
-                    // 136px, so only three rows fit; the bottom boundary row is the
-                    // third (id 12), not the fourth (id 13, clipped by the list).
-                    if name == "help-bottom" { snapshot.queue[if width < 500. { 2 } else { 4 }].title = Some("A longer title near the window boundary · Żółć · 音楽を楽しむ · Привет".into()); }
+                    // ROW_HEIGHT is 44px and the taller 2.0 windows fit roughly three
+                    // more rows, so the bottom boundary row is around the sixth at the
+                    // minimum size and the seventh at the default.
+                    if name == "help-bottom" { snapshot.queue[if width < 500. { 5 } else { 6 }].title = Some("A longer title near the window boundary · Żółć · 音楽を楽しむ · Привет".into()); }
                     if name == "importing" {
                         snapshot.import = ImportStatus::Importing;
                         snapshot.error = Some("Offline fixture: the previous seek failed. Playback remains paused. Try a different position.".into());
@@ -663,10 +662,10 @@ fn native_player_redesign_evidence() {
                 view.update(cx, |app, cx| window.focus(&app.input.read(cx).focus_handle(cx), cx));
                 window.press("ctrl-a", cx);
                 window.input("https://youtu.be/aqz-KE-bpKQ", cx);
-                window.press("ctrl-enter", cx);
+                window.press("enter", cx);
             }).expect("native input and shortcut");
             assert!(matches!(receiver.try_recv(), Ok(Command::EnqueueRequest { value, .. }) if value == "https://youtu.be/aqz-KE-bpKQ"));
-            std::fs::write(directory.join("interactions.txt"), "Native Pause: one intent; confirmed Playing retained while pending.\nAcknowledged Paused snapshot: Resume rendered and enabled.\nNative typing + Ctrl+Enter: Enqueue submitted with unchanged URL.\n").expect("interaction evidence");
+            std::fs::write(directory.join("interactions.txt"), "Native Pause: one intent; confirmed Playing retained while pending.\nAcknowledged Paused snapshot: Resume rendered and enabled.\nNative typing + Enter while paused: Enqueue submitted with unchanged URL.\n").expect("interaction evidence");
             // Follow the real selector event/focus path, then acknowledge only controller snapshots.
             let mut destination = super::support::configured();
             snapshots.send_replace(destination.clone());

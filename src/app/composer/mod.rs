@@ -1,6 +1,7 @@
 //! The music-entry composer: one input frame with Play now attached, quiet queue/import
 //! actions, and a single fixed-height status line for recognition and confirmed feedback.
 mod import;
+mod keys;
 mod link;
 
 use gpui_kit::assets::IconName as AudioIcon;
@@ -16,6 +17,7 @@ use super::PlayerApp;
 use super::fmt::label;
 use super::ui::help::HelpExt;
 use crate::style::space;
+use keys::FieldKey;
 pub(super) use link::LinkKind;
 
 use crate::{
@@ -55,6 +57,19 @@ pub(super) enum Resolution {
 }
 
 impl PlayerApp {
+    pub(super) fn enter(&mut self, secondary: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let play_key = if LinkKind::of(&self.input_text(cx)) == LinkKind::Query {
+            FieldKey::Enter
+        } else {
+            FieldKey::play_now(self.state.phase)
+        };
+        if FieldKey::pressed(secondary) == play_key {
+            self.play(window, cx);
+        } else {
+            self.enqueue(Placement::End, cx);
+        }
+    }
+
     /// Feedback follows the controller's snapshots only.
     pub(super) fn enqueue(&mut self, placement: Placement, cx: &mut Context<Self>) {
         let text = self.input_text(cx);
@@ -257,7 +272,14 @@ impl PlayerApp {
                     .label(if query { "Search YouTube" } else { "Play now" })
                     .flex_none()
                     .help(
-                        if query { "Search YouTube · Enter. Select a result, then Play now or Add to queue." } else { "Play this video now · Enter. Replaces what is playing; the queue is kept." },
+                        if query {
+                            "Search YouTube. Shortcut: Enter. Select a result, then Play now or Add to queue.".to_string()
+                        } else {
+                            format!(
+                                "Play this video now. Shortcut: {}. Replaces what is playing; the queue is kept.",
+                                FieldKey::play_now(self.state.phase)
+                            )
+                        },
                         &self.help,
                     )
                     .disabled(if query { !self.state.controller_ready } else { !self.play_enabled() })
@@ -282,14 +304,7 @@ impl PlayerApp {
                     .small()
                     .flex_none()
                     .disabled(!self.state.can_enqueue())
-                    .help(
-                        if crate::queue::is_full(self.state.queue.len()) {
-                            "Queue full · remove a track to add another"
-                        } else {
-                            "Add this video to the end of the queue · Ctrl+Enter"
-                        },
-                        &self.help,
-                    )
+                    .help(self.enqueue_help(), &self.help)
                     .on_click(cx.listener(|this, _, _, cx| this.enqueue(Placement::End, cx))),
             )
             .child(
@@ -307,9 +322,20 @@ impl PlayerApp {
             .child(self.import_button(kind.is_playlist(), cx))
     }
 
+    fn enqueue_help(&self) -> String {
+        if crate::queue::is_full(self.state.queue.len()) {
+            "Queue is full. Remove a track to add another.".into()
+        } else {
+            format!(
+                "Add this video to the end of the queue. Shortcut: {}.",
+                FieldKey::add_to_queue(self.state.phase)
+            )
+        }
+    }
+
     pub(super) fn queue_next_help(&self) -> String {
         if crate::queue::is_full(self.state.queue.len()) {
-            return "Queue full · remove a track to queue another".into();
+            return "Queue is full. Remove a track to queue another.".into();
         }
         let mut help =
             String::from("Queue next · plays after the current track. Replaces nothing.");

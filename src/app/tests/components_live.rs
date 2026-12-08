@@ -38,9 +38,7 @@ fn native_components_download_cancel_retry() {
         let (window, view) = gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(420.), px(480.)),
-                    cx,
+                    None, MIN_WINDOW, cx,
                 ))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Grajek · isolated recovery acceptance".into()),

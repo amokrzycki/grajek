@@ -161,11 +161,7 @@ impl PlayerApp {
             cx.observe_window_activation(window, |this, _, cx| this.help.dismiss(cx)),
             cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
                 InputEvent::PressEnter { secondary, .. } => {
-                    if *secondary {
-                        this.enqueue(crate::player::Placement::End, cx);
-                    } else {
-                        this.play(window, cx);
-                    }
+                    this.enter(*secondary, window, cx);
                 }
                 InputEvent::Change => {
                     // Typing starts a new entry; programmatic clearing keeps the confirmation.

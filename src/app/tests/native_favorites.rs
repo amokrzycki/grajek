@@ -891,7 +891,7 @@ impl Fixture<'_> {
     #[expect(clippy::future_not_send, reason = "native foreground script")]
     async fn chooser(&mut self, name: &str, state: &mut State, cx: &mut AsyncApp) {
         self.section(cx, Section::Queue);
-        if self.width > 480. {
+        if self.width > MIN_WINDOW.width.as_f32() {
             self.ui(cx, |window, cx| {
                 window.within("sections").click(2_usize, cx);
                 window.render_frame(cx);
@@ -900,7 +900,7 @@ impl Fixture<'_> {
                 assert_eq!(self.view.read(cx).section, Section::Favorites);
             });
             self.bounds(name, cx, true);
-            self.ui(cx, |window, _| window.resize(size(px(420.), px(480.))));
+            self.ui(cx, |window, _| window.resize(MIN_WINDOW));
             self.settle().await;
             self.section(cx, Section::Queue);
         }
@@ -931,8 +931,8 @@ impl Fixture<'_> {
         });
         self.no_commands();
         self.bounds(name, cx, true);
-        if self.width > 480. {
-            self.ui(cx, |window, _| window.resize(size(px(520.), px(560.))));
+        if self.width > MIN_WINDOW.width.as_f32() {
+            self.ui(cx, |window, _| window.resize(DEFAULT_WINDOW));
             self.settle().await;
         }
         self.record(name, "Wide native tab selects Favorites; collection Select specifically reached by Tab at narrow size, Enter/Down/Down/Enter confirms Favorites; count-only snapshot retains selection and emits no commands. 100/50/500 stress.");

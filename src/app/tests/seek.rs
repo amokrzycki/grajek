@@ -200,7 +200,7 @@ fn seeking_keyboard_is_scoped_to_native_slider_focus(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn progress_slider_disabled_states_and_compact_layout(cx: &mut TestAppContext) {
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         let initial = playing(Phase::Playing, Some(&"Long title ".repeat(80)), 30);
         let ((window, view, mut received, states), _) = open_at(cx, initial.clone(), width, height);
         for seek in [

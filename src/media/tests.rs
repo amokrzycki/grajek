@@ -1,6 +1,8 @@
 use super::components::tools;
 use super::error::user_error;
-use super::resolve::{FORMAT, Resolved, extraction_error, resolve, title_args, ytdlp_args};
+use super::resolve::{
+    FORMAT, Resolved, channel_of, extraction_error, resolve, title_args, ytdlp_args,
+};
 use super::tool::{check_tools, supported_deno};
 use super::track::TrackInfo;
 use anyhow::{Context, Result, ensure};
@@ -73,7 +75,7 @@ fn extractor_diagnostics_never_echo_sensitive_stderr() {
 
 #[test]
 fn metadata_is_normalized_and_optional() {
-    let info = TrackInfo::from_ytdlp(Some("  Big \n Buck\tBunny  "), Some(596.5));
+    let info = TrackInfo::from_ytdlp(Some("  Big \n Buck\tBunny  "), None, Some(596.5));
     assert_eq!(info.title.as_deref(), Some("Big Buck Bunny"));
     assert_eq!(info.duration, Some(Duration::from_secs_f64(596.5)));
     // Live streams and odd extractors: no duration, blank or absent title.
@@ -85,32 +87,69 @@ fn metadata_is_normalized_and_optional() {
         Some(f64::INFINITY),
     ] {
         assert_eq!(
-            TrackInfo::from_ytdlp(Some("   "), seconds),
+            TrackInfo::from_ytdlp(Some("   "), None, seconds),
             TrackInfo::default()
         );
     }
-    assert_eq!(TrackInfo::from_ytdlp(None, Some(1e300)).duration, None);
+    assert_eq!(
+        TrackInfo::from_ytdlp(None, None, Some(1e300)).duration,
+        None
+    );
 }
 
 #[test]
 fn long_titles_are_capped_on_a_character_boundary() {
-    let info = TrackInfo::from_ytdlp(Some(&"ż".repeat(1000)), None);
+    let info = TrackInfo::from_ytdlp(Some(&"ż".repeat(1000)), None, None);
     let title = info.title.unwrap_or_default();
     assert_eq!(title.chars().count(), crate::youtube::MAX_TITLE_CHARS + 1);
     assert!(title.ends_with('…'));
 }
 
 #[test]
+fn channel_is_normalized_like_the_title() {
+    let info = TrackInfo::from_ytdlp(None, Some("  Big \n Buck\tStudios  "), None);
+    assert_eq!(info.channel.as_deref(), Some("Big Buck Studios"));
+    for value in [Some("   "), None] {
+        assert_eq!(
+            TrackInfo::from_ytdlp(None, value, None).channel,
+            None,
+            "blank or absent channel is absent"
+        );
+    }
+    let info = TrackInfo::from_ytdlp(None, Some(&"ż".repeat(1000)), None);
+    let channel = info.channel.unwrap_or_default();
+    assert_eq!(channel.chars().count(), crate::youtube::MAX_TITLE_CHARS + 1);
+    assert!(channel.ends_with('…'));
+}
+
+#[test]
 fn metadata_comes_from_the_extraction_json() -> Result<()> {
-    let json = r#"{"url":"https://example.invalid/a","title":"Song","duration":225.0}"#;
+    let json = r#"{"url":"https://example.invalid/a","title":"Song","duration":225.0,"channel":"Blender"}"#;
     let output: songbird::input::metadata::YoutubeDlOutput = serde_json::from_str(json)?;
-    let info = TrackInfo::from_ytdlp(output.title.as_deref(), output.duration);
+    let info = TrackInfo::from_ytdlp(
+        output.title.as_deref(),
+        channel_of(&output),
+        output.duration,
+    );
     assert_eq!(info.title.as_deref(), Some("Song"));
+    assert_eq!(info.channel.as_deref(), Some("Blender"));
     assert_eq!(info.duration, Some(Duration::from_secs(225)));
     let output: songbird::input::metadata::YoutubeDlOutput =
+        serde_json::from_str(r#"{"url":"https://example.invalid/a","uploader":"Up"}"#)?;
+    assert_eq!(channel_of(&output), Some("Up"));
+    let output: songbird::input::metadata::YoutubeDlOutput = serde_json::from_str(
+        r#"{"url":"https://example.invalid/a","channel":"  ","uploader":"Up"}"#,
+    )?;
+    assert_eq!(channel_of(&output), Some("Up"));
+    let output: songbird::input::metadata::YoutubeDlOutput =
         serde_json::from_str(r#"{"url":"https://example.invalid/a"}"#)?;
+    assert_eq!(channel_of(&output), None);
     assert_eq!(
-        TrackInfo::from_ytdlp(output.title.as_deref(), output.duration),
+        TrackInfo::from_ytdlp(
+            output.title.as_deref(),
+            channel_of(&output),
+            output.duration
+        ),
         TrackInfo::default()
     );
     Ok(())

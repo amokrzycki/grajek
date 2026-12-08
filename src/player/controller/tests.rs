@@ -378,6 +378,7 @@ impl Backend for Fake {
             input: Vec::<u8>::new().into(),
             source: None,
             info: TrackInfo {
+                channel: None,
                 title: Some(url),
                 duration: (!durationless).then_some(Duration::from_secs(60)),
                 seekable: !unseekable,
@@ -708,6 +709,7 @@ fn active(track: &Arc<FakeTrack>) -> Active<FakeHandle> {
         FakeHandle(track.clone()),
         mailbox,
         TrackInfo {
+            channel: None,
             title: Some("Song".into()),
             duration: Some(Duration::from_secs(225)),
             seekable: true,

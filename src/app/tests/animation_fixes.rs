@@ -63,7 +63,7 @@ fn play_stays_available_during_pause_and_resume(cx: &mut TestAppContext) {
 )]
 fn removal_edges_dispatch_outside_the_scrollbar_lane(cx: &mut TestAppContext) {
     let mut failures = Vec::new();
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         for section in [Section::Queue, Section::History] {
             let ((window, view, mut received, _states), _) =
                 open_at(cx, long_lists(Phase::Ready, 100, 50), width, height);
@@ -162,7 +162,7 @@ fn scrolling_cpu_benchmark(cx: &mut TestAppContext) {
     println!(
         "section,width,height,rows,phase,construct_median_us,construct_p95_us,frame_median_us,frame_p95_us,row_construct_median_us,row_construct_p95_us,max_rows_per_draw,update_frames_median_us,update_frames_p95_us,first_row_y,last_row_y"
     );
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         for section in [Section::Queue, Section::History] {
             for count in [5, if section == Section::Queue { 100 } else { 50 }] {
                 for phase in [Phase::Ready, Phase::Playing] {
@@ -345,7 +345,7 @@ fn independent_scroll_positions_survive_playback_and_other_snapshots(cx: &mut Te
 
 #[gpui_kit::test]
 fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppContext) {
-    for enter in [false, true] {
+    for keyboard in [false, true] {
         let initial = long_lists(Phase::Playing, 5, 5);
         let (window, _view, mut received, states) = open(cx, initial.clone());
         act(cx, window, |window, cx| {
@@ -354,10 +354,10 @@ fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppCon
         });
         click(cx, window, "pause-resume");
         assert!(matches!(received.try_recv(), Ok(Command::Pause)));
-        if enter {
+        if keyboard {
             act(cx, window, |window, cx| {
                 window.click("url", cx);
-                window.press("enter", cx);
+                window.press("ctrl-enter", cx);
             });
         } else {
             click(cx, window, "play");
@@ -456,7 +456,7 @@ fn every_row_action_remains_keyboard_accessible(cx: &mut TestAppContext) {
                         }
                     )
                     .top()
-                    && rect.bottom() <= px(544.),
+                    && rect.bottom() <= DEFAULT_WINDOW.height - px(16.),
                 "keyboard focus must be on screen: {index} {id:?} {rect:?}"
             );
             if index + 1 < order.len() {
