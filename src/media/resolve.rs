@@ -43,6 +43,7 @@ pub async fn title(url: String) -> Result<Option<String>> {
     Ok(TrackInfo::from_ytdlp(
         metadata.get("title").and_then(serde_json::Value::as_str),
         None,
+        None,
     )
     .title)
 }
@@ -82,7 +83,11 @@ pub async fn resolve(client: reqwest::Client, url: String) -> Result<Resolved> {
             == Some(true);
         let metadata: YoutubeDlOutput = serde_json::from_value(description)
             .context("yt-dlp returned an unsupported stream description.")?;
-        let mut info = TrackInfo::from_ytdlp(metadata.title.as_deref(), metadata.duration);
+        let mut info = TrackInfo::from_ytdlp(
+            metadata.title.as_deref(),
+            channel_of(&metadata),
+            metadata.duration,
+        );
         if live {
             info.duration = None;
         }
@@ -160,6 +165,11 @@ impl Drop for ResolutionGuard {
             source.stop();
         }
     }
+}
+
+/// The channel the video was published on; `uploader` is the fallback some extractors report.
+pub(super) fn channel_of(metadata: &YoutubeDlOutput) -> Option<&str> {
+    metadata.channel.as_deref().or(metadata.uploader.as_deref())
 }
 
 fn stream_description(output: &std::process::Output) -> Result<serde_json::Value> {

@@ -46,6 +46,7 @@ fn playing(phase: Phase, title: Option<&str>, seconds: u64) -> State {
     State {
         track_id: 1,
         track: Some(TrackInfo {
+            channel: None,
             title: title.map(Into::into),
             duration: Some(Duration::from_secs(225)),
             seekable: true,
@@ -467,16 +468,19 @@ fn missing_title_duration_and_long_titles_render(cx: &mut TestAppContext) {
     let long = "Very long title ".repeat(80);
     for track in [
         TrackInfo {
+            channel: None,
             title: None,
             duration: None,
             seekable: true,
         },
         TrackInfo {
+            channel: None,
             title: Some(long.clone()),
             duration: Some(Duration::from_hours(3)),
             seekable: true,
         },
         TrackInfo {
+            channel: None,
             title: Some("ż".repeat(5000)),
             duration: None,
             seekable: true,

@@ -14,6 +14,7 @@ fn playing() -> State {
         voice_connected: true,
         track_id: 42,
         track: Some(TrackInfo {
+            channel: None,
             title: Some("Real title".into()),
             duration: Some(Duration::from_secs(60)),
             seekable: true,
