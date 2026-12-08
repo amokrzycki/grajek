@@ -365,7 +365,7 @@ fn insertion_reveals_the_same_favorite_at_the_scrolled_end(cx: &mut TestAppConte
     initial.favorites = (0..20)
         .map(|id| favorite(&format!("{id:011}"), Some("Saved")))
         .collect();
-    let ((window, view, _, states), _) = open_at(cx, initial.clone(), 420., 480.);
+    let ((window, view, _, states), _) = open_min(cx, initial.clone());
     show(cx, &view, Section::Favorites);
     tab_until(
         cx,
@@ -630,7 +630,7 @@ fn ctrl_digits_and_tabs_select_all_three_collections(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn narrow_window_uses_the_chooser_and_wide_uses_tabs(cx: &mut TestAppContext) {
     let narrow = with_lists(Phase::Ready, 1, 1);
-    let ((window, _, _, _), _) = open_at(cx, narrow.clone(), 420., 480.);
+    let ((window, _, _, _), _) = open_min(cx, narrow.clone());
     assert!(present(cx, window, "collection-selector"));
     let (window, _, _, _) = open(cx, narrow);
     assert!(!present(cx, window, "collection-selector"));
@@ -690,7 +690,7 @@ fn empty_favorites_explains_itself(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn history_clear_confirmation_is_preserved_at_both_sizes(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, view, mut received, _), _) =
             open_at(cx, with_lists(Phase::Ready, 0, 2), width, height);
         show(cx, &view, Section::History);

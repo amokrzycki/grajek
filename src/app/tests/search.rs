@@ -88,7 +88,7 @@ fn edit_cancel_and_stale_snapshots_never_restore_results(cx: &mut TestAppContext
 
 #[gpui_kit::test]
 fn geometry_and_keyboard_selection_stay_inside_the_clipped_list(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, _, mut received, states), _) = open_at(
             cx,
             playing(Phase::Paused, Some("Playing music"), 40),

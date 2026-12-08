@@ -3,7 +3,7 @@ use super::*;
 
 #[gpui_kit::test]
 fn volume_has_a_permanent_home_outside_the_scrolling_collection(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let mut bottom = None;
         for initial in [
             state(Phase::Ready),
@@ -157,7 +157,7 @@ fn forgetting_last_history_row_restores_the_neighbour_then_input(cx: &mut TestAp
 fn real_playback_with_import_and_error_keeps_two_complete_rows_above_footer(
     cx: &mut TestAppContext,
 ) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let mut initial = playing(Phase::Paused, Some("Żółć · 音楽 · a long track title"), 84);
         initial.queue = with_lists(Phase::Paused, 3, 3).queue;
         initial.history = with_lists(Phase::Paused, 3, 3).history;

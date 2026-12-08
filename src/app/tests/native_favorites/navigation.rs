@@ -32,22 +32,19 @@ impl Fixture<'_> {
     #[expect(clippy::future_not_send, reason = "native foreground script")]
     pub(super) async fn resize(&mut self, name: &str, cx: &mut AsyncApp) {
         self.section(cx, Section::Favorites);
-        for (width, height) in [(420., 480.), (520., 560.)] {
-            self.ui(cx, |window, _| window.resize(size(px(width), px(height))));
+        for window_size in [MIN_WINDOW, DEFAULT_WINDOW] {
+            self.ui(cx, |window, _| window.resize(window_size));
             self.settle().await;
-            if width <= 480. {
+            let narrow = window_size.width <= crate::app::fmt::COLLECTION_BREAKPOINT;
+            if narrow {
                 self.tab_to(cx, "collection-selector");
             } else {
                 self.click(cx, "url");
             }
-            let target = if width <= 480. {
-                size(px(520.), px(560.))
-            } else {
-                size(px(420.), px(480.))
-            };
+            let target = if narrow { DEFAULT_WINDOW } else { MIN_WINDOW };
             self.ui(cx, |window, _| window.resize(target));
             self.settle().await;
-            self.checkpoint(&format!("{name}-from-{width:.0}"), cx)
+            self.checkpoint(&format!("{name}-from-{}", window_size.width), cx)
                 .await;
             self.ui(cx, |window, cx| {
                 let app = self.view.read(cx);
@@ -65,10 +62,10 @@ impl Fixture<'_> {
             });
         }
         self.ui(cx, |window, _| {
-            window.resize(if self.width > 480. {
-                size(px(520.), px(560.))
+            window.resize(if self.width > MIN_WINDOW.width.as_f32() {
+                DEFAULT_WINDOW
             } else {
-                size(px(420.), px(480.))
+                MIN_WINDOW
             });
         });
         self.settle().await;
@@ -81,7 +78,9 @@ impl Fixture<'_> {
         self.section(cx, Section::History);
         self.click(cx, "history-clear");
         for width in [480., 481., 500., 501., 520.] {
-            self.ui(cx, |window, _| window.resize(size(px(width), px(480.))));
+            self.ui(cx, |window, _| {
+                window.resize(size(px(width), MIN_WINDOW.height));
+            });
             self.settle().await;
             self.checkpoint(&format!("{name}-{width:.0}"), cx).await;
             self.bounds(&format!("{name}-{width:.0}"), cx, true);
@@ -95,10 +94,10 @@ impl Fixture<'_> {
         }
         self.click(cx, "history-clear-cancel");
         self.ui(cx, |window, _| {
-            window.resize(if self.width > 480. {
-                size(px(520.), px(560.))
+            window.resize(if self.width > MIN_WINDOW.width.as_f32() {
+                DEFAULT_WINDOW
             } else {
-                size(px(420.), px(480.))
+                MIN_WINDOW
             });
         });
         self.settle().await;

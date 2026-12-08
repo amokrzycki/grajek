@@ -25,7 +25,6 @@ mod ytdlp;
 use anyhow::{Context as _, Result};
 use gpui_kit::{
     AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, assets, init, open_window,
-    px, size,
 };
 use std::{borrow::Cow, time::Duration};
 use tokio::sync::{mpsc, watch};
@@ -167,13 +166,10 @@ fn window_options(cx: &gpui_kit::App) -> WindowOptions {
         app_id: Some(identity::APP_ID.into()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
-            size(px(520.), px(560.)),
+            app::fmt::DEFAULT_WINDOW,
             cx,
         ))),
-        window_min_size: Some(size(
-            app::fmt::WINDOW_MIN_WIDTH,
-            app::fmt::WINDOW_MIN_HEIGHT,
-        )),
+        window_min_size: Some(app::fmt::MIN_WINDOW),
         titlebar: Some(TitlebarOptions {
             title: Some(identity::APP_NAME.into()),
             ..Default::default()

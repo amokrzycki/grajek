@@ -7,7 +7,6 @@ use crate::search::{SearchAction, SearchPhase};
 
 const VIDEO: &str = "https://youtu.be/aqz-KE-bpKQ";
 const CANONICAL: &str = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
-const SIZES: [(f32, f32); 2] = [(520., 560.), (420., 480.)];
 
 fn next_request(received: &mut TestCommands) -> Option<(u64, String)> {
     match received.try_recv() {
@@ -141,7 +140,7 @@ fn queue_next_is_disabled_offline_or_full_while_add_to_queue_keeps_its_rule(
 
 #[gpui_kit::test]
 fn the_composer_actions_fit_both_native_sizes_in_every_import_state(cx: &mut TestAppContext) {
-    for (width, height) in SIZES {
+    for (width, height) in window_sizes() {
         for import in [
             crate::playlist::ImportStatus::Ready,
             crate::playlist::ImportStatus::Importing,
@@ -220,7 +219,7 @@ fn a_long_title_with_repeat_track_on_still_leads_with_the_note(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn search_offers_three_actions_inside_the_window_and_each_sends_its_own(cx: &mut TestAppContext) {
-    for (width, height) in SIZES {
+    for (width, height) in window_sizes() {
         let ((window, _, mut received, states), _) =
             open_at(cx, state(Phase::Playing), width, height);
         type_link(cx, window, "Bach cello");
@@ -499,8 +498,7 @@ fn the_composer_button_works_from_the_keyboard_alone(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_deep_row_moved_to_next_is_revealed_and_keeps_focus(cx: &mut TestAppContext) {
-    let ((window, view, mut received, states), _) =
-        open_at(cx, with_lists(Phase::Playing, 60, 0), 420., 480.);
+    let ((window, view, mut received, states), _) = open_min(cx, with_lists(Phase::Playing, 60, 0));
     cx.update(|cx| {
         view.update(cx, |app, _| {
             app.queue_scroll.state.scroll_to_reveal_item(40);

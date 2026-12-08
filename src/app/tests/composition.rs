@@ -126,7 +126,7 @@ fn pasting_a_link_only_describes_it(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_composer_is_one_frame_with_play_attached(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, _, _, _), _) = open_at(cx, state(Phase::Ready), width, height);
         let frame = bounds(cx, window, "url");
         let play = bounds(cx, window, "play");
@@ -165,7 +165,8 @@ fn an_empty_idle_player_has_no_headline_or_transport_but_keeps_footer_volume(
     assert!(present(cx, window, "play") && present(cx, window, "queue-empty"));
     // Volume stays settable before anything plays, in the same right-hand slot as elsewhere.
     let volume = bounds(cx, window, "volume-percent");
-    assert!(volume.right() <= px(520. - 16. + 1.) && volume.right() >= px(520. - 16. - 1.));
+    let inset = DEFAULT_WINDOW.width - px(16.);
+    assert!(volume.right() <= inset + px(1.) && volume.right() >= inset - px(1.));
     let footer = bounds(cx, window, "audio-footer");
     assert!(volume.top() >= footer.top() && volume.bottom() <= footer.bottom());
 }
@@ -186,7 +187,7 @@ fn an_idle_pending_queue_starts_above_the_collection_with_footer_volume(cx: &mut
 
 #[gpui_kit::test]
 fn the_idle_headline_matches_the_title_scale_and_fits_the_minimum_window(cx: &mut TestAppContext) {
-    for (width, height, headline) in [(420., 480., 25.), (520., 560., 27.)] {
+    for ((width, height), headline) in window_sizes().into_iter().zip([27., 25.]) {
         let ((window, _, _, _), _) = open_at(
             cx,
             State {
@@ -344,7 +345,7 @@ fn adding_nothing_says_so_locally(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, _, _, _), _) = open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
         let before = bounds(cx, window, "queue-region");
         type_link(cx, window, PLAYLIST);
@@ -467,7 +468,7 @@ fn the_next_entry_is_marked_and_the_empty_queue_is_calm(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn both_native_sizes_keep_the_three_regions_ordered(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         for initial in [
             with_lists(Phase::Playing, 6, 3),
             with_lists(Phase::Paused, 0, 0),

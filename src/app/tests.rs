@@ -1,5 +1,5 @@
 use super::{Command, PlayerApp, Section, State, VolumeRequest};
-use crate::app::fmt::{clock, format_progress};
+use crate::app::fmt::{DEFAULT_WINDOW, MIN_WINDOW, clock, format_progress};
 use crate::player::Phase;
 use crate::{history::HistoryEntry, media::TrackInfo, queue::QueueItem};
 use gpui_kit::test::TestWindowExt;
@@ -89,7 +89,32 @@ impl Snapshots {
 }
 
 fn open_full(cx: &mut TestAppContext, initial: State) -> (Harness, watch::Receiver<VolumeRequest>) {
-    open_at(cx, initial, 520., 560.)
+    open_at(
+        cx,
+        initial,
+        DEFAULT_WINDOW.width.as_f32(),
+        DEFAULT_WINDOW.height.as_f32(),
+    )
+}
+
+/// Every size-dependent test renders at the shared default and minimum window constants.
+fn window_sizes() -> [(f32, f32); 2] {
+    [
+        (
+            DEFAULT_WINDOW.width.as_f32(),
+            DEFAULT_WINDOW.height.as_f32(),
+        ),
+        (MIN_WINDOW.width.as_f32(), MIN_WINDOW.height.as_f32()),
+    ]
+}
+
+fn open_min(cx: &mut TestAppContext, initial: State) -> (Harness, watch::Receiver<VolumeRequest>) {
+    open_at(
+        cx,
+        initial,
+        MIN_WINDOW.width.as_f32(),
+        MIN_WINDOW.height.as_f32(),
+    )
 }
 
 #[expect(
@@ -884,7 +909,10 @@ fn long_lists_scroll_inside_the_window(cx: &mut TestAppContext) {
     })
     .expect("test window should scroll");
     let after = bounds(cx, window, ("queue-row", 109_u64));
-    assert!(after.origin.y < px(560.), "last queue row is visible");
+    assert!(
+        after.origin.y < DEFAULT_WINDOW.height,
+        "last queue row is visible"
+    );
     show(cx, &view, Section::History);
     assert!(!present(cx, window, ("history-row", 49_usize)));
     cx.update_window(window, |_, window, cx| {
@@ -895,8 +923,7 @@ fn long_lists_scroll_inside_the_window(cx: &mut TestAppContext) {
         );
     })
     .expect("test window should scroll");
-    assert!(bounds(cx, window, ("history-row", 49_usize)).origin.y < px(560.));
-    // The controls above the lists never move.
+    assert!(bounds(cx, window, ("history-row", 49_usize)).origin.y < DEFAULT_WINDOW.height);
     assert!(!present(cx, window, "pause-resume"));
     assert!(present(cx, window, "next"));
 }
@@ -909,7 +936,7 @@ fn long_titles_and_errors_keep_the_layout(cx: &mut TestAppContext) {
     initial.history[0].title = Some("ż".repeat(4000));
     initial.error = Some(long);
     let (window, view, _received, _states) = open(cx, initial);
-    let window_width = px(520.);
+    let window_width = DEFAULT_WINDOW.width;
     let title = bounds(cx, window, ("queue-title", 10_u64));
     assert!(title.size.width < window_width, "queue title is truncated");
     assert_eq!(
@@ -925,7 +952,7 @@ fn long_titles_and_errors_keep_the_layout(cx: &mut TestAppContext) {
     for id in ["next", "play", "enqueue"] {
         let button = bounds(cx, window, id);
         assert!(
-            button.bottom() < px(560.) && button.right() <= window_width,
+            button.bottom() < DEFAULT_WINDOW.height && button.right() <= window_width,
             "{id} is clipped"
         );
     }
@@ -935,7 +962,6 @@ fn long_titles_and_errors_keep_the_layout(cx: &mut TestAppContext) {
         title.size.width < window_width,
         "history title is truncated"
     );
-    // Both rows keep their height whatever the title length.
     assert_eq!(
         bounds(cx, window, ("history-row", 0_usize)).size.height,
         bounds(cx, window, ("history-row", 1_usize)).size.height
@@ -1164,7 +1190,7 @@ fn the_slider_is_inert_without_discord(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn compact_windows_keep_input_and_actions_usable(cx: &mut TestAppContext) {
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         for phase in [
             Phase::Ready,
             Phase::Initializing,
@@ -1503,7 +1529,7 @@ fn leave_voice_is_native_keyboard_accessible_and_waits_for_controller(cx: &mut T
 
 #[gpui_kit::test]
 fn queue_metadata_states_and_unicode_keep_row_actions_visible(cx: &mut TestAppContext) {
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         for title in [
             None,
             Some("Żółć Привет 🎵".repeat(30)),
@@ -1630,7 +1656,7 @@ fn playlist_import_is_explicit_and_cancellation_recovers_focus(cx: &mut TestAppC
 #[gpui_kit::test]
 fn import_feedback_and_actions_fit_both_native_sizes(cx: &mut TestAppContext) {
     use crate::playlist::ImportStatus;
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         for import in [
             ImportStatus::Importing,
             ImportStatus::Cancelled,
@@ -1717,12 +1743,12 @@ fn import_feedback_and_actions_fit_both_native_sizes(cx: &mut TestAppContext) {
 fn first_run_token_controls_fit_minimum_size_and_clear_secret_after_submit(
     cx: &mut TestAppContext,
 ) {
-    let ((window, view, mut received, _), _) = open_at(cx, State::default(), 420., 480.);
+    let ((window, view, mut received, _), _) = open_min(cx, State::default());
     click(cx, window, "settings");
     for id in ["bot-token", "save-token", "session-token", "setup-help"] {
         let control = bounds(cx, window, id);
         assert!(
-            control.right() <= px(420.) && control.bottom() <= px(480.),
+            control.right() <= MIN_WINDOW.width && control.bottom() <= MIN_WINDOW.height,
             "{id} must be reachable on first run"
         );
     }
@@ -1814,7 +1840,7 @@ fn secondary_actions_are_disclosed_and_activate_from_the_keyboard(cx: &mut TestA
 
 #[gpui_kit::test]
 fn full_queue_and_long_discord_context_fit_with_real_transport(cx: &mut TestAppContext) {
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         let mut snapshot = playing(
             Phase::Paused,
             Some(&"Żółć an unbroken title ".repeat(30)),

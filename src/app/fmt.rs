@@ -5,16 +5,18 @@ use std::time::Duration;
 use super::ui::Help;
 use super::ui::help::HelpExt;
 use gpui_kit::{
-    ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, StatefulInteractiveElement,
-    Styled, TestSupportExt, Window, div, px,
+    ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, Size,
+    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px, size,
 };
 
 /// Below this window height the player drops to its compact type scale and spacing.
-pub(super) const COMPACT_HEIGHT: Pixels = px(480.);
+pub(super) const COMPACT_HEIGHT: Pixels = px(620.);
 /// At or below this width the collection tabs become a chooser.
 pub(super) const COLLECTION_BREAKPOINT: Pixels = px(500.);
 pub(crate) const WINDOW_MIN_WIDTH: Pixels = px(420.);
 pub(crate) const WINDOW_MIN_HEIGHT: Pixels = COMPACT_HEIGHT;
+pub(crate) const DEFAULT_WINDOW: Size<Pixels> = size(px(520.), px(660.));
+pub(crate) const MIN_WINDOW: Size<Pixels> = size(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
 
 /// Display scale (size, line height) for the track title and its idle headline.
 pub(super) fn heading_scale(window: &Window) -> (Pixels, Pixels) {

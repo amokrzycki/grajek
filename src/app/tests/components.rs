@@ -92,7 +92,9 @@ fn components_repair_is_available_in_first_run_settings_without_a_token(cx: &mut
             window.render_frame(cx);
             if window.find("manage-components").focused() == Some(true) {
                 let action = window.find("manage-components").bounds();
-                assert!(action.top() >= px(16.) && action.bottom() <= px(544.));
+                assert!(
+                    action.top() >= px(16.) && action.bottom() <= DEFAULT_WINDOW.height - px(16.)
+                );
                 window.press("enter", cx);
                 return;
             }
@@ -134,7 +136,7 @@ fn recovery_lists_each_tool_and_deferring_restores_focus_without_commands(cx: &m
 fn recovery_keeps_actions_visible_with_details_and_long_errors_at_both_sizes(
     cx: &mut TestAppContext,
 ) {
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         let ((window, app, mut commands, _), _) = open_at(cx, state(Phase::Ready), width, height);
         app.update(cx, |app, cx| {
             app.settings_open = true;

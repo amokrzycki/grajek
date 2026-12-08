@@ -16,7 +16,7 @@ fn save_failure_notice_is_visible_on_the_playing_queue(cx: &mut TestAppContext) 
 
 #[gpui_kit::test]
 fn idle_has_a_next_action_instead_of_disabled_transport(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, _, _, updates), _) = open_at(cx, configured(), width, height);
         assert!(!present(cx, window, "pause-resume"));
         assert!(!present(cx, window, "stop"));
@@ -143,7 +143,7 @@ fn server_browsing_and_channel_confirmation_keep_the_active_destination_truthful
 
 #[gpui_kit::test]
 fn help_wraps_inside_both_windows_and_cancels_when_a_menu_opens(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let mut snapshot = playing(
             Phase::Playing,
             Some(&"Long Unicode title · Żółć · 音楽 ".repeat(10)),
@@ -218,7 +218,7 @@ fn focused_control_help_is_available_from_f1_and_escape(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn help_flips_and_clamps_at_every_window_corner(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, view, _, _), _) = open_at(cx, configured(), width, height);
         for (x, y) in [
             (4., 4.),
@@ -257,7 +257,7 @@ fn empty_credentials_report_the_problem_without_sending_a_secret(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn keyboard_reveals_controls_below_the_settings_fold(cx: &mut TestAppContext) {
-    let ((window, _, _, _), _) = open_at(cx, State::default(), 420., 480.);
+    let ((window, _, _, _), _) = open_min(cx, State::default());
     click(cx, window, "settings");
     click(cx, window, "setup-help");
     cx.executor().advance_clock(crate::app::motion::REVEAL * 2);
@@ -275,7 +275,7 @@ fn keyboard_reveals_controls_below_the_settings_fold(cx: &mut TestAppContext) {
     });
     let target = bounds(cx, window, "developer-portal");
     assert!(
-        target.top() >= px(60.) && target.bottom() <= px(464.),
+        target.top() >= px(60.) && target.bottom() <= MIN_WINDOW.height - px(16.),
         "focused setup help must scroll into view: {target:?}"
     );
 }
@@ -336,7 +336,7 @@ fn long_disabled_channel_names_keep_their_reason_inside_the_option(cx: &mut Test
     let mut snapshot = configured();
     snapshot.setup.channels[2].name =
         "Private listening room · 夜の音楽 · A very long unavailable channel name".into();
-    let ((window, _, _, _), _) = open_at(cx, snapshot, 420., 480.);
+    let ((window, _, _, _), _) = open_min(cx, snapshot);
     click(cx, window, "settings");
     click(cx, window, "channel-selector");
     let row = bounds(cx, window, ("destination-choice", 7_u64));
