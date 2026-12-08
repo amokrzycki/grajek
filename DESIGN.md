@@ -2,50 +2,90 @@
 name: Grajek — Signal Ledger
 description: A precise, warm native desktop controller anchored by real playback state.
 colors:
-  canvas: "#191B18"
-  surface: "#232620"
-  hover: "#353A30"
-  pressed: "#42493B"
-  text: "#EFEDE5"
-  muted: "#ADAEA3"
-  control-border: "#777D6D"
-  separator: "#3D4338"
-  brass: "#DDC28B"
-  brass-hover: "#ECD4A4"
-  brass-pressed: "#C6A76B"
+  canvas: "#141612"
+  card: "#1E211B"
+  raised: "#282C24"
+  group: "#1A1C17"
+  edge: "#3A3F34"
+  hover: "#31362C"
+  pressed: "#3C4235"
+  text: "#F2F0E8"
+  text-secondary: "#B6B7AB"
+  tertiary: "#8F9184"
+  control-border: "#7A8070"
+  separator: "#262A22"
+  brass: "#E4C78D"
+  brass-hover: "#EFD6A6"
+  brass-pressed: "#C9AB70"
   brass-ink: "#1E231A"
-  healthy: "#ACC69B"
-  danger: "#EDA99B"
+  brass-wash-alpha: 0.16
+  healthy: "#A9C79A"
+  danger: "#F0AA9A"
+  danger-surface: "#3A2420"
   danger-fill: "#592F2A"
   danger-hover: "#743C32"
   danger-pressed: "#482721"
+  slider-track: "#3C4235"
+  scroll-thumb: "#4A5042"
 typography:
+  display:
+    fontSize: "22px"
+    lineHeight: "27px"
+    fontWeight: 600
+  display-compact:
+    fontSize: "20px"
+    lineHeight: "25px"
+    fontWeight: 600
   app-title:
     fontSize: "18px"
     fontWeight: 600
-  track-title:
-    fontSize: "24px"
+  title:
+    fontSize: "17px"
+    lineHeight: "22px"
     fontWeight: 600
-  track-title-compact:
-    fontSize: "20px"
+  headline:
+    fontSize: "15px"
+    lineHeight: "20px"
     fontWeight: 600
   body:
     fontSize: "14px"
-  label:
+    lineHeight: "20px"
+  body-emphasis:
+    fontSize: "14px"
+    lineHeight: "20px"
+    fontWeight: 500
+  callout:
+    fontSize: "13px"
+    lineHeight: "18px"
+  footnote:
     fontSize: "12px"
+    lineHeight: "16px"
   measurement:
     fontSize: "12px"
+    fontFeatures: tnum
   volume-measurement:
     fontSize: "14px"
+    fontFeatures: tnum
+fonts:
+  text-family:
+    windows: [Segoe UI Variable Text, Segoe UI, Arial]
+    linux: [Inter, Noto Sans, DejaVu Sans]
+  display-family:
+    windows: [Segoe UI Variable Display]
+    linux: [Inter Display]
+  display-family-fallback: text-family
 rounded:
-  control: "4px"
-  large: "6px"
+  xs: "6px"
+  control: "8px"
+  large: "12px"
+  stage: "14px"
 spacing:
   tight: "4px"
   group: "8px"
-  button-inset: "10px"
   detail: "12px"
   section: "16px"
+  loose: "20px"
+  wide: "24px"
   window-inset: "16px"
 components:
   button-primary:
@@ -60,7 +100,7 @@ components:
   button-primary-active:
     backgroundColor: "{colors.brass-pressed}"
   button-neutral:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.raised}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.control}"
@@ -81,7 +121,7 @@ components:
     rounded: "{rounded.control}"
     height: "20px"
   link-composer-frame:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.card}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
     rounded: "{rounded.control}"
@@ -94,14 +134,14 @@ components:
     height: "32px"
   queue-action-row:
     typography: "{typography.body}"
-    textColor: "{colors.muted}"
+    textColor: "{colors.text-secondary}"
     height: "28px"
   section-tabs:
     backgroundColor: "{colors.canvas}"
-    textColor: "{colors.muted}"
+    textColor: "{colors.text-secondary}"
     height: "30px"
   playback-state-symbol:
-    typography: "{typography.label}"
+    typography: "{typography.footnote}"
     size: "12px"
   list-row:
     typography: "{typography.body}"
@@ -110,9 +150,15 @@ components:
     padding: "0px 8px"
     height: "44px"
   error-callout:
-    backgroundColor: "{colors.danger-fill}"
+    backgroundColor: "{colors.danger-surface}"
     textColor: "{colors.danger}"
-    typography: "{typography.label}"
+    typography: "{typography.footnote}"
+    rounded: "{rounded.control}"
+    padding: "4px 8px"
+  notice:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.text}"
+    typography: "{typography.footnote}"
     rounded: "{rounded.control}"
     padding: "4px 8px"
 ---

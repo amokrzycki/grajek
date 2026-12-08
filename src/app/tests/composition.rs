@@ -186,7 +186,7 @@ fn an_idle_pending_queue_starts_above_the_collection_with_footer_volume(cx: &mut
 
 #[gpui_kit::test]
 fn the_idle_headline_matches_the_title_scale_and_fits_the_minimum_window(cx: &mut TestAppContext) {
-    for (width, height, headline) in [(420., 480., 25.), (520., 560., 30.)] {
+    for (width, height, headline) in [(420., 480., 25.), (520., 560., 27.)] {
         let ((window, _, _, _), _) = open_at(
             cx,
             State {

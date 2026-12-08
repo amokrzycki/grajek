@@ -5,14 +5,14 @@ use gpui_kit::component::{ActiveTheme, Icon, button::ButtonVariants};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px, relative,
+    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 
 use crate::player::Phase;
 use crate::style::space;
 
 use super::super::PlayerApp;
-use super::super::fmt::{format_progress, heading_size, label};
+use super::super::fmt::{format_progress, heading_scale, label};
 use super::super::transport::Pending;
 
 fn state_symbol(phase: Phase) -> AudioIcon {
@@ -41,8 +41,6 @@ impl PlayerApp {
             theme.danger
         } else if self.state.phase == Phase::Playing {
             theme.primary
-        } else if self.state.phase == Phase::Paused {
-            theme.yellow
         } else {
             theme.muted_foreground
         };
@@ -74,6 +72,7 @@ impl PlayerApp {
         };
         let progress = track.map(|info| format_progress(self.state.position, info.duration));
         let symbol = state_symbol(self.state.phase);
+        let (title_size, title_line) = heading_scale(window);
         div().flex().flex_none().items_center().child(
             div()
                 .flex_1()
@@ -86,10 +85,11 @@ impl PlayerApp {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .text_size(heading_size(window))
-                        .line_height(relative(1.25))
+                        .text_size(title_size)
+                        .line_height(title_line)
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(title_color)
+                        .when_some(crate::style::display_font_family(), Styled::font_family)
                         .child(label("title", title, &self.help))
                         .children(self.now_playing_favorite(cx)),
                 )
@@ -113,9 +113,7 @@ impl PlayerApp {
                                 )
                                 .role(gpui_kit::Role::Status)
                                 .text_color(phase_color)
-                                .when(self.progress_preview.is_some(), |status| {
-                                    status.font_family(theme.mono_font_family.clone())
-                                })
+                                .font_features(crate::style::tnum())
                                 .child(self.progress_status())
                                 .test_support(),
                         )
@@ -124,7 +122,7 @@ impl PlayerApp {
                                 .id("progress")
                                 .min_w_0()
                                 .truncate()
-                                .font_family(theme.mono_font_family.clone())
+                                .font_features(crate::style::tnum())
                                 .text_color(theme.muted_foreground)
                                 .child(progress)
                                 .test_support()
@@ -202,13 +200,15 @@ impl PlayerApp {
                         .flex()
                         .flex_col()
                         .gap(space::TIGHT)
-                        .child(
+                        .child({
+                            let (title_size, title_line) = heading_scale(window);
                             div()
-                                .text_size(heading_size(window))
-                                .line_height(relative(1.25))
+                                .text_size(title_size)
+                                .line_height(title_line)
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(label("title", title.into(), &self.help)),
-                        )
+                                .when_some(crate::style::display_font_family(), Styled::font_family)
+                                .child(label("title", title.into(), &self.help))
+                        })
                         .child(
                             div()
                                 .text_sm()

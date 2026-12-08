@@ -35,6 +35,7 @@ impl PlayerApp {
                     .flex_none()
                     .text_size(px(18.))
                     .font_weight(FontWeight::SEMIBOLD)
+                    .when_some(crate::style::display_font_family(), Styled::font_family)
                     .child("Grajek"),
             )
             .child(
@@ -129,7 +130,7 @@ impl PlayerApp {
                 .px_2()
                 .py_1()
                 .rounded(theme.radius)
-                .bg(theme.button_danger)
+                .bg(crate::style::danger_surface())
                 .text_xs()
                 .line_height(px(16.))
                 .text_color(theme.danger)

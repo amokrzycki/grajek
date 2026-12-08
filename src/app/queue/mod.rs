@@ -91,7 +91,7 @@ impl PlayerApp {
                 .flex_none()
                 .text_right()
                 .text_xs()
-                .font_family(theme.mono_font_family.clone())
+                .font_features(crate::style::tnum())
                 .text_color(theme.muted_foreground)
                 .child(format!("{}", position + 1)),
         )

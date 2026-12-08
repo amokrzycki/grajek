@@ -130,7 +130,7 @@ impl PlayerApp {
                     .text_right()
                     .text_sm()
                     .whitespace_nowrap()
-                    .font_family(theme.mono_font_family.clone())
+                    .font_features(crate::style::tnum())
                     .text_color(if available {
                         theme.foreground
                     } else {

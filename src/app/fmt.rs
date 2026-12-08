@@ -2,13 +2,12 @@
 
 use std::time::Duration;
 
+use super::ui::Help;
+use super::ui::help::HelpExt;
 use gpui_kit::{
     ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, StatefulInteractiveElement,
     Styled, TestSupportExt, Window, div, px,
 };
-
-use super::ui::Help;
-use super::ui::help::HelpExt;
 
 /// Below this window height the player drops to its compact type scale and spacing.
 pub(super) const COMPACT_HEIGHT: Pixels = px(480.);
@@ -17,11 +16,12 @@ pub(super) const COLLECTION_BREAKPOINT: Pixels = px(500.);
 pub(crate) const WINDOW_MIN_WIDTH: Pixels = px(420.);
 pub(crate) const WINDOW_MIN_HEIGHT: Pixels = COMPACT_HEIGHT;
 
-pub(super) fn heading_size(window: &Window) -> Pixels {
+/// Display scale (size, line height) for the track title and its idle headline.
+pub(super) fn heading_scale(window: &Window) -> (Pixels, Pixels) {
     if window.viewport_size().height <= COMPACT_HEIGHT {
-        px(20.)
+        (px(20.), px(25.))
     } else {
-        px(24.)
+        (px(22.), px(27.))
     }
 }
 

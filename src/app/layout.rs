@@ -1,6 +1,7 @@
 //! Region composition of the player window: notice, listening, composer and lists.
 
-use gpui_kit::component::ActiveTheme;
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render,
@@ -14,6 +15,42 @@ use super::fmt;
 use super::sections::Section;
 use super::ui;
 use super::ui::help::HelpExt;
+
+impl PlayerApp {
+    /// The persistent controller notice, as text on the card color.
+    fn notice(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let theme = cx.theme();
+        let notice = self.state.notice.as_ref()?;
+        let tip = notice.clone();
+        Some(
+            div()
+                .id("notice")
+                .role(gpui_kit::Role::Alert)
+                .flex_none()
+                .w_full()
+                .px_2()
+                .py_1()
+                .rounded(theme.radius)
+                .bg(theme.muted)
+                .flex()
+                .items_start()
+                .gap_1()
+                .text_xs()
+                .line_height(px(16.))
+                .text_color(theme.foreground)
+                .when_some(self.frame.notice_fade(), Styled::opacity)
+                .child(
+                    Icon::new(IconName::Info)
+                        .size(px(12.))
+                        .flex_none()
+                        .text_color(theme.muted_foreground),
+                )
+                .child(div().min_w_0().line_clamp(2).child(notice.clone()))
+                .help(tip, &self.help)
+                .test_support(),
+        )
+    }
+}
 
 impl Render for PlayerApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -83,19 +120,7 @@ impl Render for PlayerApp {
                 }
             }))
             .child(self.header(cx))
-            .children(self.state.notice.as_ref().map(|notice| {
-                div()
-                    .id("notice")
-                    .role(gpui_kit::Role::Alert)
-                    .flex_none()
-                    .text_xs()
-                    .text_color(theme.yellow)
-                    .line_clamp(2)
-                    .when_some(self.frame.notice_fade(), Styled::opacity)
-                    .child(notice.clone())
-                    .help(notice.clone(), &self.help)
-                    .test_support()
-            }))
+            .children(self.notice(cx))
             .when(has_listening, |root| {
                 root.child(div().mt(after_header).child(listening))
             })
