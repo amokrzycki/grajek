@@ -137,6 +137,10 @@ fn metadata_comes_from_the_extraction_json() -> Result<()> {
     let output: songbird::input::metadata::YoutubeDlOutput =
         serde_json::from_str(r#"{"url":"https://example.invalid/a","uploader":"Up"}"#)?;
     assert_eq!(channel_of(&output), Some("Up"));
+    let output: songbird::input::metadata::YoutubeDlOutput = serde_json::from_str(
+        r#"{"url":"https://example.invalid/a","channel":"  ","uploader":"Up"}"#,
+    )?;
+    assert_eq!(channel_of(&output), Some("Up"));
     let output: songbird::input::metadata::YoutubeDlOutput =
         serde_json::from_str(r#"{"url":"https://example.invalid/a"}"#)?;
     assert_eq!(channel_of(&output), None);

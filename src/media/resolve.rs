@@ -169,7 +169,10 @@ impl Drop for ResolutionGuard {
 
 /// The channel the video was published on; `uploader` is the fallback some extractors report.
 pub(super) fn channel_of(metadata: &YoutubeDlOutput) -> Option<&str> {
-    metadata.channel.as_deref().or(metadata.uploader.as_deref())
+    [&metadata.channel, &metadata.uploader]
+        .into_iter()
+        .filter_map(Option::as_deref)
+        .find(|name| !name.trim().is_empty())
 }
 
 fn stream_description(output: &std::process::Output) -> Result<serde_json::Value> {
