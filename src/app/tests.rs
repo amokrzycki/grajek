@@ -17,6 +17,7 @@ mod components;
 #[cfg(windows)]
 mod components_live;
 mod composition;
+mod copy;
 mod experience;
 mod favorites;
 mod height_reveal;
