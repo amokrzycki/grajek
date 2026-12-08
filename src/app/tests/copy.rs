@@ -1,9 +1,7 @@
-//! Ratchet for the forbidden separator character (U+00B7) in Rust sources.
+//! Ratchet on the middle dot (U+00B7) count in Rust sources.
 //!
-//! The baseline counts every middle dot in `src/` when Grajek 2.0 issue 3 landed.
-//! The count may only fall: removals (#26, #27) must never trip this test, and a
-//! rise or a new carrier file fails with the offending file and count. Issue 28
-//! deletes the baseline and fails on any occurrence.
+//! A file's count may only fall below its baseline; a rise or a new carrier file
+//! fails with the file and count.
 
 use std::fs;
 use std::path::{Path, PathBuf};

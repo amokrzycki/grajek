@@ -17,7 +17,6 @@ use super::ui;
 use super::ui::help::HelpExt;
 
 impl PlayerApp {
-    /// The persistent controller notice, as text on the card color.
     fn notice(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
         let theme = cx.theme();
         let notice = self.state.notice.as_ref()?;
@@ -107,7 +106,7 @@ impl Render for PlayerApp {
                     }
                 }
             })
-            // The kit's tabs cannot take focus, so Ctrl+1 / Ctrl+2 switch sections.
+            // The kit's tabs cannot take focus, so Ctrl+1/2/3 switch sections.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.search_escape(event, window, cx);
                 if event.keystroke.modifiers.control {

@@ -1,4 +1,4 @@
-//! Foundation palette. Keep the kit's native components and synchronized theme.
+//! Palette, spacing and radius tokens. Keep the kit's native components and synchronized theme.
 use std::sync::{Arc, OnceLock};
 
 use gpui_kit::component::{Theme, ThemeMode};
@@ -22,7 +22,7 @@ pub mod space {
     pub const WIDE: Pixels = px(24.);
 }
 
-/// Radii the theme slots do not cover: row hover and menu items, the stage card.
+/// Radii the theme slots do not cover.
 pub mod radius {
     use super::{Pixels, px};
 
@@ -188,7 +188,7 @@ pub fn danger_surface() -> Hsla {
     rgb(0x003a_2420).into()
 }
 
-/// Placeholder, counts and ordinals; see the contrast rule in DESIGN.md.
+/// Placeholder, counts and ordinals. Only on window, group, card and danger surfaces; below 4.5:1 on raised, hover and pressed.
 #[expect(
     dead_code,
     reason = "Foundation token for the Grajek 2.0 metadata text"
@@ -202,7 +202,7 @@ pub fn separator() -> Hsla {
     rgb(0x0026_2a22).into()
 }
 
-/// The resting peak of the brass queue wash, as the motion fade starts here.
+/// Peak opacity of the brass queue wash; the motion fade starts from it.
 #[expect(dead_code, reason = "Foundation token for the Grajek 2.0 surfaces")]
 pub fn accent_wash() -> Hsla {
     let accent: Hsla = rgb(0x00e4_c78d).into();
