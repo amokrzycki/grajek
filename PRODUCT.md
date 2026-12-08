@@ -51,7 +51,7 @@ Paste a YouTube video URL, import a public playlist into the pending queue, play
 Name: Grajek. Contemporary, elegant, premium, restrained and recognizable, with warmth from the Polish name. No retro hardware skin, cartoon, music-note ornament, SaaS dashboard or streaming-service clone.
 
 ## Evidence on Hand
-README.md, src/app.rs, src/app/{controls,queue,history,tests}.rs and controller tests. No committed screenshots or artwork. Supplied design brief is authoritative; design decisions are delegated to the implementer.
+README.md, src/app.rs, src/app/{transport,queue,history,progress}/, src/app/tests/ and controller tests. No committed screenshots or artwork. Supplied design brief is authoritative; design decisions are delegated to the implementer.
 
 ## Product Principles
 - Make the real track and transport state immediately readable.

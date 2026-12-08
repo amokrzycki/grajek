@@ -114,7 +114,7 @@ fn queue_next_is_disabled_offline_or_full_while_add_to_queue_keeps_its_rule(
     );
     assert_eq!(
         cx.update(|cx| view.read(cx).queue_next_help()),
-        "Queue full · remove a track to queue another"
+        "Queue is full. Remove a track to queue another."
     );
     type_link(cx, window, VIDEO);
     click(cx, window, "enqueue-next");

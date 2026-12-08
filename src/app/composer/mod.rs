@@ -324,7 +324,7 @@ impl PlayerApp {
 
     fn enqueue_help(&self) -> String {
         if crate::queue::is_full(self.state.queue.len()) {
-            "Queue full · remove a track to add another".into()
+            "Queue is full. Remove a track to add another.".into()
         } else {
             format!(
                 "Add this video to the end of the queue. Shortcut: {}.",
@@ -335,7 +335,7 @@ impl PlayerApp {
 
     pub(super) fn queue_next_help(&self) -> String {
         if crate::queue::is_full(self.state.queue.len()) {
-            return "Queue full · remove a track to queue another".into();
+            return "Queue is full. Remove a track to queue another.".into();
         }
         let mut help =
             String::from("Queue next · plays after the current track. Replaces nothing.");
