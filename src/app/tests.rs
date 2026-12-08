@@ -25,6 +25,7 @@ mod motion;
 mod native_favorites;
 mod native_search;
 mod native_ui;
+mod popover_spike;
 mod queue_next;
 mod queue_next_native;
 mod search;
