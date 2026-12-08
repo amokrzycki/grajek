@@ -6,9 +6,10 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::animation::{Lerp, ease_out_cubic};
-use gpui_kit::{App, Context, Div, Hsla, Styled, Window, px};
+use gpui_kit::{App, Context, Div, Hsla, SharedString, Styled, Window, px};
 
 mod reveal;
+mod rise;
 
 use super::PlayerApp;
 use crate::player::State;
@@ -121,6 +122,8 @@ pub(super) struct Motion {
     view: Option<(Direction, Pulse)>,
     /// The entry the user asked to move, its position then, and when.
     shift: Option<(u64, usize, Instant)>,
+    /// The confirmed track whose Up next row title is flying into the title slot.
+    rise: Option<(u64, SharedString)>,
 }
 
 impl Motion {
@@ -131,6 +134,23 @@ impl Motion {
             self.arrival = Some((next.track_id, Pulse { started: now }));
         } else if !playing(next) || self.arrival.is_some_and(|(key, _)| key != next.track_id) {
             self.arrival = None;
+        }
+        // The confirmed track was the first Up next row: its title flies into the slot.
+        if playing(next)
+            && next.track_id != previous.track_id
+            && previous
+                .queue
+                .first()
+                .is_some_and(|row| row.id == next.track_id)
+        {
+            self.rise = Some((next.track_id, previous.queue[0].label().into()));
+        }
+        if self
+            .rise
+            .as_ref()
+            .is_some_and(|(id, _)| *id != next.track_id || !playing(next))
+        {
+            self.rise = None;
         }
         if let Some((id, position, asked)) = self.shift {
             if now.saturating_duration_since(asked) >= SHIFT_WAIT {
@@ -176,6 +196,16 @@ impl Motion {
 
     pub(super) fn view_entered(&mut self, direction: Direction, now: Instant) {
         self.view = Some((direction, Pulse { started: now }));
+    }
+
+    /// The title currently rising into the now-playing slot, if any.
+    pub(super) fn rising(&self) -> Option<(u64, SharedString)> {
+        self.rise.clone()
+    }
+
+    /// Called by the render that watched the spring settle into the slot.
+    pub(super) fn end_rise(&mut self) {
+        self.rise = None;
     }
 
     /// Samples the clock and asks for the next frame only while a pulse runs.

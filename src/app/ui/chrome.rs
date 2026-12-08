@@ -173,10 +173,11 @@ impl PlayerApp {
 
     /// A long title can never widen the window or push the controls away.
     pub(in crate::app) fn now_playing(
-        &self,
-        window: &Window,
-        cx: &Context<Self>,
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let rise = self.rise(window, cx);
         let theme = cx.theme();
         let track_id = self.state.track_id;
         let resting = if self.state.error.is_some() {
@@ -218,6 +219,7 @@ impl PlayerApp {
         let symbol = state_symbol(self.state.phase);
         div().flex().flex_none().items_center().child(
             div()
+                .relative()
                 .flex_1()
                 .min_w_0()
                 .flex()
@@ -272,7 +274,9 @@ impl PlayerApp {
                                 .test_support()
                         }))
                         .children(self.progress_row(window, cx)),
-                ),
+                )
+                // The rising row title flies above everything in this column.
+                .children(rise),
         )
     }
 
@@ -309,9 +313,9 @@ impl PlayerApp {
     }
 
     pub(in crate::app) fn active_player(
-        &self,
-        window: &Window,
-        cx: &Context<Self>,
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
         div()
             .id("active-player")

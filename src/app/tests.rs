@@ -27,6 +27,7 @@ mod native_search;
 mod native_ui;
 mod queue_next;
 mod queue_next_native;
+mod rise;
 mod search;
 mod seek;
 mod support;

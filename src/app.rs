@@ -410,7 +410,6 @@ impl Render for PlayerApp {
             cx,
         );
         let help = self.help.clone();
-        let theme = cx.theme();
         if self.settings_open {
             return self.settings_surface(window, cx);
         }
@@ -431,6 +430,7 @@ impl Render for PlayerApp {
         } else {
             self.active_player(window, cx).into_any_element()
         };
+        let theme = cx.theme();
         self.entering_surface(div())
             .size_full()
             .bg(theme.background)

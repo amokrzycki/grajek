@@ -15,6 +15,10 @@ use gpui_kit::{TitlebarOptions, application};
     clippy::print_stderr,
     reason = "opt-in native check reports renderer/capture errors"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the S2 rise sequence keeps the offline fixture in one place"
+)]
 fn native_offline_animation_check() {
     let mut snapshot = with_lists(Phase::Playing, 100, 50);
     snapshot.track = playing(Phase::Playing, Some("Offline native check"), 0).track;
@@ -86,6 +90,21 @@ fn native_offline_animation_check() {
                 }
                 if frame % 60 == 0 {
                     snapshot.position += Duration::from_secs(1);
+                    states.send_replace(snapshot.clone());
+                }
+                // S2 spike: at frames 120, 300 and 480 the first Up next row is
+                // confirmed as the current track, and its title flies into the slot.
+                // The KWin capture script samples the flight from outside.
+                if matches!(frame, 120 | 300 | 480) {
+                    let risen = snapshot.queue.remove(0);
+                    let title = risen.title.clone();
+                    snapshot.track_id = risen.id;
+                    snapshot.track = Some(TrackInfo {
+                        title,
+                        duration: Some(Duration::from_secs(225)),
+                        seekable: true,
+                    });
+                    snapshot.phase = Phase::Playing;
                     states.send_replace(snapshot.clone());
                 }
                 if frame == 180 || frame == 360 {
