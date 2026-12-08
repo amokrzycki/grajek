@@ -55,6 +55,26 @@ pub(super) enum Resolution {
 }
 
 impl PlayerApp {
+    /// Enter and Ctrl+Enter follow the controller phase: while audio is live the plain key
+    /// queues, because adding is the common request; search queries always submit on Enter.
+    pub(super) fn enter(&mut self, secondary: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let query = LinkKind::of(&self.input_text(cx)) == LinkKind::Query;
+        let play_now = if query {
+            !secondary
+        } else {
+            secondary == self.playback_active()
+        };
+        if play_now {
+            self.play(window, cx);
+        } else {
+            self.enqueue(Placement::End, cx);
+        }
+    }
+
+    fn playback_active(&self) -> bool {
+        matches!(self.state.phase, Phase::Playing | Phase::Paused)
+    }
+
     /// Feedback follows the controller's snapshots only.
     pub(super) fn enqueue(&mut self, placement: Placement, cx: &mut Context<Self>) {
         let text = self.input_text(cx);
@@ -257,7 +277,13 @@ impl PlayerApp {
                     .label(if query { "Search YouTube" } else { "Play now" })
                     .flex_none()
                     .help(
-                        if query { "Search YouTube · Enter. Select a result, then Play now or Add to queue." } else { "Play this video now · Enter. Replaces what is playing; the queue is kept." },
+                        if query {
+                            "Search YouTube. Shortcut: Enter. Select a result, then Play now or Add to queue."
+                        } else if self.playback_active() {
+                            "Play this video now. Shortcut: Ctrl+Enter. Replaces what is playing; the queue is kept."
+                        } else {
+                            "Play this video now. Shortcut: Enter. Replaces what is playing; the queue is kept."
+                        },
                         &self.help,
                     )
                     .disabled(if query { !self.state.controller_ready } else { !self.play_enabled() })
@@ -282,14 +308,7 @@ impl PlayerApp {
                     .small()
                     .flex_none()
                     .disabled(!self.state.can_enqueue())
-                    .help(
-                        if crate::queue::is_full(self.state.queue.len()) {
-                            "Queue full · remove a track to add another"
-                        } else {
-                            "Add this video to the end of the queue · Ctrl+Enter"
-                        },
-                        &self.help,
-                    )
+                    .help(self.enqueue_help(), &self.help)
                     .on_click(cx.listener(|this, _, _, cx| this.enqueue(Placement::End, cx))),
             )
             .child(
@@ -305,6 +324,16 @@ impl PlayerApp {
                     .on_click(cx.listener(|this, _, _, cx| this.enqueue(Placement::Next, cx))),
             )
             .child(self.import_button(kind.is_playlist(), cx))
+    }
+
+    fn enqueue_help(&self) -> &'static str {
+        if crate::queue::is_full(self.state.queue.len()) {
+            "Queue full · remove a track to add another"
+        } else if self.playback_active() {
+            "Add this video to the end of the queue. Shortcut: Enter."
+        } else {
+            "Add this video to the end of the queue. Shortcut: Ctrl+Enter."
+        }
     }
 
     pub(super) fn queue_next_help(&self) -> String {

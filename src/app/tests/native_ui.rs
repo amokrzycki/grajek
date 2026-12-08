@@ -33,9 +33,7 @@ fn native_offline_animation_check() {
         crate::style::init(cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                MIN_WINDOW,
-                cx,
+                None, MIN_WINDOW, cx,
             ))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Grajek · offline animation check".into()),
@@ -664,10 +662,10 @@ fn native_player_redesign_evidence() {
                 view.update(cx, |app, cx| window.focus(&app.input.read(cx).focus_handle(cx), cx));
                 window.press("ctrl-a", cx);
                 window.input("https://youtu.be/aqz-KE-bpKQ", cx);
-                window.press("ctrl-enter", cx);
+                window.press("enter", cx);
             }).expect("native input and shortcut");
             assert!(matches!(receiver.try_recv(), Ok(Command::EnqueueRequest { value, .. }) if value == "https://youtu.be/aqz-KE-bpKQ"));
-            std::fs::write(directory.join("interactions.txt"), "Native Pause: one intent; confirmed Playing retained while pending.\nAcknowledged Paused snapshot: Resume rendered and enabled.\nNative typing + Ctrl+Enter: Enqueue submitted with unchanged URL.\n").expect("interaction evidence");
+            std::fs::write(directory.join("interactions.txt"), "Native Pause: one intent; confirmed Playing retained while pending.\nAcknowledged Paused snapshot: Resume rendered and enabled.\nNative typing + Enter while paused: Enqueue submitted with unchanged URL.\n").expect("interaction evidence");
             // Follow the real selector event/focus path, then acknowledge only controller snapshots.
             let mut destination = super::support::configured();
             snapshots.send_replace(destination.clone());

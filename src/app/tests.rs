@@ -1640,11 +1640,11 @@ fn playlist_import_is_explicit_and_cancellation_recovers_focus(cx: &mut TestAppC
             .ok(),
         Some(true)
     );
-    act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+    act(cx, window, |window, cx| window.press("enter", cx));
     assert!(
         matches!(received.try_recv(), Ok(Command::EnqueueRequest { value: url, placement: crate::player::Placement::End, .. }) if url.contains("list="))
     );
-    act(cx, window, |window, cx| window.press("enter", cx));
+    act(cx, window, |window, cx| window.press("ctrl-enter", cx));
     assert!(matches!(received.try_recv(), Ok(Command::Play(url)) if url.contains("list=")));
     assert_eq!(
         value(cx, window, "seek-slider"),

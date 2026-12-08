@@ -79,7 +79,7 @@ fn enqueue_result_survives_consumption_before_the_ui_reads_it(cx: &mut TestAppCo
     let initial = with_lists(Phase::Playing, 1, 0);
     let (window, _view, mut received, states) = open(cx, initial.clone());
     type_link(cx, window, VIDEO);
-    act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+    act(cx, window, |window, cx| window.press("enter", cx));
     assert!(matches!(
         received.try_recv(),
         Ok(Command::EnqueueRequest {
@@ -96,13 +96,67 @@ fn enqueue_result_survives_consumption_before_the_ui_reads_it(cx: &mut TestAppCo
     states.send_replace(consumed);
     settle(cx, window);
     assert_eq!(input(cx, window), "");
-    // The pending slot is released even when the entry was consumed before this read.
     type_link(cx, window, VIDEO);
-    act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+    act(cx, window, |window, cx| window.press("enter", cx));
     assert!(matches!(
         received.try_recv(),
         Ok(Command::EnqueueRequest { id: 2, .. })
     ));
+}
+
+#[gpui_kit::test]
+fn enter_and_ctrl_enter_follow_the_phase(cx: &mut TestAppContext) {
+    for phase in [Phase::Playing, Phase::Paused] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        type_link(cx, window, VIDEO);
+        act(cx, window, |window, cx| window.press("enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::EnqueueRequest { placement: crate::player::Placement::End, value: url, .. }) if url == VIDEO),
+            "{phase:?}: Enter adds to the queue"
+        );
+        act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::Play(url)) if url == VIDEO),
+            "{phase:?}: Ctrl+Enter plays now"
+        );
+    }
+    // Every other phase keeps the original mapping.
+    for phase in [Phase::Ready, Phase::Error] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        type_link(cx, window, VIDEO);
+        act(cx, window, |window, cx| window.press("enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::Play(url)) if url == VIDEO),
+            "{phase:?}: Enter plays now"
+        );
+        act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::EnqueueRequest { placement: crate::player::Placement::End, value: url, .. }) if url == VIDEO),
+            "{phase:?}: Ctrl+Enter adds to the queue"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn query_enter_searches_in_every_phase(cx: &mut TestAppContext) {
+    for phase in [Phase::Playing, Phase::Paused, Phase::Ready, Phase::Error] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        type_link(cx, window, "Bach cello");
+        act(cx, window, |window, cx| window.press("enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::Search { query, .. }) if query == "Bach cello"),
+            "{phase:?}: Enter searches"
+        );
+        act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+        assert!(
+            received.try_recv().is_err(),
+            "{phase:?}: Ctrl+Enter never sends a playback or queue command"
+        );
+        assert_eq!(
+            status(cx, window),
+            "Search, then select a result to add or queue next."
+        );
+    }
 }
 
 #[gpui_kit::test]

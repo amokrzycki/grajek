@@ -345,7 +345,7 @@ fn independent_scroll_positions_survive_playback_and_other_snapshots(cx: &mut Te
 
 #[gpui_kit::test]
 fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppContext) {
-    for enter in [false, true] {
+    for keyboard in [false, true] {
         let initial = long_lists(Phase::Playing, 5, 5);
         let (window, _view, mut received, states) = open(cx, initial.clone());
         act(cx, window, |window, cx| {
@@ -354,10 +354,10 @@ fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppCon
         });
         click(cx, window, "pause-resume");
         assert!(matches!(received.try_recv(), Ok(Command::Pause)));
-        if enter {
+        if keyboard {
             act(cx, window, |window, cx| {
                 window.click("url", cx);
-                window.press("enter", cx);
+                window.press("ctrl-enter", cx);
             });
         } else {
             click(cx, window, "play");
