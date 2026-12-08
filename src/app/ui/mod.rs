@@ -7,6 +7,8 @@ pub(super) mod menu;
 pub(in crate::app) mod row_probe;
 
 mod chrome;
+mod route;
+mod stage;
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
