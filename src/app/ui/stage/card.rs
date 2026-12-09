@@ -1,118 +1,288 @@
-//! The listening headline: the track title, its state line and its progress.
+//! The card surfaces: the active stage, the ready card and their reserved slots.
+use gpui_kit::assets::IconName as AudioIcon;
 use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Context, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
-
-use crate::player::Phase;
+use std::time::Duration;
 
 use crate::app::PlayerApp;
-use crate::app::fmt::{format_progress, heading_scale, label};
-use super::phase::state_symbol;
+use crate::app::fmt::{clock, format_remaining, heading_scale, label};
+use crate::app::ui::help::HelpExt;
+use crate::app::ui::route::{connection, connection_color};
+use crate::style::{self, display_font_family, space, tnum};
+
+use super::{CHANNEL_ROW, ROUTE_ROW, SEEK_ROW, StagePhase, StateMark, TIMES_ROW};
 
 impl PlayerApp {
-    /// A long title can never widen the window or push the controls away.
-    pub(in crate::app) fn now_playing(
+    fn card_shell(window: &Window, cx: &Context<Self>) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let compact = window.viewport_size().height <= crate::app::fmt::COMPACT_HEIGHT;
+        div()
+            .id("stage-card")
+            .flex()
+            .flex_none()
+            .flex_col()
+            .rounded(crate::style::radius::LG)
+            .bg(cx.theme().muted)
+            .p(if compact { px(12.) } else { px(16.) })
+    }
+
+    /// The route row holds today's connection text until the route pill lands.
+    fn route_row(&self, cx: &Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let color = connection_color(&self.state, theme);
+        div()
+            .id("stage-route")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .h(ROUTE_ROW)
+            .child(div().flex_none().size(px(5.)).rounded_full().bg(color))
+            .child(label(
+                "voice-status",
+                connection(&self.state).into(),
+                &self.help,
+            ))
+            .test_support()
+    }
+
+    pub(super) fn ready_card(
         &self,
         window: &Window,
         cx: &Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let theme = cx.theme();
+        let (title_size, title_line) = heading_scale(window);
+        let count = self.state.queue.len();
+        let count_line = if count == 1 {
+            "1 track in Up next".to_owned()
+        } else {
+            format!("{count} tracks in Up next")
+        };
+        let starts = match self
+            .state
+            .queue
+            .first()
+            .and_then(|item| item.title.as_deref())
+        {
+            Some(title) => format!("Starts with {title}"),
+            None => "Starts with the first queued track".to_owned(),
+        };
+        Self::card_shell(window, cx)
+            .child(self.route_row(cx))
+            .child(
+                div()
+                    .mt(px(10.))
+                    .flex_none()
+                    .text_xs()
+                    .line_height(px(16.))
+                    .text_color(style::tertiary())
+                    .child("Ready to play"),
+            )
+            .child(
+                div()
+                    .id("stage-ready")
+                    .mt(px(2.))
+                    .flex_none()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(title_size)
+                    .line_height(title_line)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .when_some(display_font_family(), Styled::font_family)
+                    .text_color(theme.foreground)
+                    .child(count_line)
+                    .test_support(),
+            )
+            .child(
+                div()
+                    .id("stage-starts")
+                    .mt(px(2.))
+                    .flex_none()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(13.))
+                    .line_height(CHANNEL_ROW)
+                    .text_color(theme.muted_foreground)
+                    .child(starts.clone())
+                    .help(starts, &self.help)
+                    .test_support(),
+            )
+            .child(
+                div()
+                    .mt(space::DETAIL)
+                    .flex()
+                    .flex_none()
+                    .child(self.play_queue_button(cx)),
+            )
+    }
+
+    pub(super) fn stage_card(
+        &self,
+        phase: StagePhase,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        let theme = cx.theme();
+        let (title_size, title_line) = heading_scale(window);
+        let (title, title_color) = self.stage_title(phase, theme);
+        let (mark, word, word_color) = self.stage_word(phase, theme);
+        let track = self.stage_track(phase);
+        let channel = track.and_then(|track| track.channel.clone());
+        let duration = track
+            .and_then(|track| track.duration)
+            .filter(|duration| !duration.is_zero());
+        let channel_row: gpui_kit::AnyElement = match channel {
+            Some(channel) => div()
+                .id("stage-channel")
+                .mt(px(2.))
+                .flex_none()
+                .h(CHANNEL_ROW)
+                .min_w_0()
+                .truncate()
+                .text_size(px(13.))
+                .line_height(CHANNEL_ROW)
+                .text_color(theme.muted_foreground)
+                .child(channel.clone())
+                .help(channel, &self.help)
+                .test_support()
+                .into_any_element(),
+            None => div()
+                .mt(px(2.))
+                .flex_none()
+                .h(CHANNEL_ROW)
+                .into_any_element(),
+        };
+        Self::card_shell(window, cx)
+            .child(self.route_row(cx))
+            .child(
+                div()
+                    .mt(px(10.))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("title")
+                            .flex_1()
+                            .min_w_0()
+                            .line_clamp(2)
+                            .min_h(title_line * 2.)
+                            .text_size(title_size)
+                            .line_height(title_line)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .when_some(display_font_family(), Styled::font_family)
+                            .text_color(title_color)
+                            .child(title.clone())
+                            .aria_label(title.clone())
+                            .help(title, &self.help)
+                            .test_support(),
+                    )
+                    .children(self.now_playing_favorite(cx)),
+            )
+            .child(channel_row)
+            .child(
+                div()
+                    .mt(px(6.))
+                    .flex()
+                    .flex_none()
+                    .h(SEEK_ROW)
+                    .items_center()
+                    .children(self.progress_row(window, cx, &word)),
+            )
+            .child(self.times_row(phase, &mark, word, word_color, duration, cx))
+            .child(
+                div()
+                    .mt(px(6.))
+                    .flex()
+                    .flex_none()
+                    .justify_center()
+                    .child(self.controls(cx)),
+            )
+    }
+
+    fn times_row(
+        &self,
+        phase: StagePhase,
+        mark: &StateMark,
+        word: String,
+        word_color: Hsla,
+        duration: Option<Duration>,
+        cx: &Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let track_id = self.state.track_id;
-        let resting = if self.state.error.is_some() {
-            theme.danger
-        } else if self.state.phase == Phase::Playing {
-            theme.primary
-        } else {
-            theme.muted_foreground
+        let measured = matches!(phase, StagePhase::Playing | StagePhase::Paused);
+        let elapsed = measured.then(|| clock(self.state.position));
+        let remaining = duration
+            .filter(|_| measured)
+            .map(|duration| format_remaining(self.state.position, duration));
+        let mark_element = match mark {
+            StateMark::Dot(color) => div()
+                .flex_none()
+                .size(px(8.))
+                .rounded_full()
+                .bg(*color)
+                .into_any_element(),
+            StateMark::Ellipsis => Icon::new(AudioIcon::Ellipsis)
+                .size(px(14.))
+                .flex_none()
+                .text_color(word_color)
+                .into_any_element(),
+            StateMark::Alert => Icon::new(AudioIcon::CircleAlert)
+                .size(px(14.))
+                .flex_none()
+                .text_color(theme.danger)
+                .into_any_element(),
         };
-        let phase_color = self.frame.settle(track_id, theme.muted_foreground, resting);
-        let track = self.state.visible_track();
-        let (title, title_color) = match track {
-            Some(info) => (
-                info.title
-                    .clone()
-                    .unwrap_or_else(|| "Untitled track".into()),
-                self.frame
-                    .settle(track_id, theme.muted_foreground, theme.foreground),
-            ),
-            None => (
-                match self.state.phase {
-                    Phase::Ready | Phase::Error if !self.state.available => "Connect to Discord",
-                    Phase::Ready => "Ready for a link",
-                    Phase::Initializing => "Starting Grajek…",
-                    Phase::Connecting => "Joining voice…",
-                    Phase::Resolving => "Preparing your track…",
-                    Phase::Stopping => "Stopping playback…",
-                    Phase::Disconnecting => "Leaving voice…",
-                    Phase::Error => "Playback stopped",
-                    Phase::Playing | Phase::Paused => "Untitled track",
-                }
-                .into(),
-                theme.muted_foreground,
-            ),
-        };
-        let progress = track.map(|info| format_progress(self.state.position, info.duration));
-        let symbol = state_symbol(self.state.phase);
-        let (title_size, title_line) = heading_scale(window);
-        div().flex().flex_none().items_center().child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .text_size(title_size)
-                        .line_height(title_line)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(title_color)
-                        .when_some(crate::style::display_font_family(), Styled::font_family)
-                        .child(label("title", title, &self.help))
-                        .children(self.now_playing_favorite(cx)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .text_xs()
-                        .line_height(px(16.))
-                        .child(Icon::new(symbol).size(px(12.)).text_color(phase_color))
-                        .child(
-                            div()
-                                .id("seek-status")
-                                .flex_none()
-                                .when(
-                                    track.is_some_and(|track| {
-                                        track.duration.is_some_and(|duration| !duration.is_zero())
-                                    }),
-                                    |status| status.w(px(104.)).truncate(),
-                                )
-                                .role(gpui_kit::Role::Status)
-                                .text_color(phase_color)
-                                .font_features(crate::style::tnum())
-                                .child(self.progress_status())
-                                .test_support(),
-                        )
-                        .children(progress.map(|progress| {
-                            div()
-                                .id("progress")
-                                .min_w_0()
-                                .truncate()
-                                .font_features(crate::style::tnum())
-                                .text_color(theme.muted_foreground)
-                                .child(progress)
-                                .test_support()
-                        }))
-                        .children(self.progress_row(window, cx)),
-                ),
-        )
+        div()
+            .id("stage-times")
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_between()
+            .text_size(px(13.))
+            .line_height(TIMES_ROW)
+            .font_features(tnum())
+            .child(
+                div()
+                    .id("stage-elapsed")
+                    .min_w(px(32.))
+                    .flex_none()
+                    .text_color(if phase == StagePhase::Paused {
+                        theme.muted_foreground
+                    } else {
+                        theme.foreground
+                    })
+                    .children(elapsed)
+                    .test_support(),
+            )
+            .child(
+                div()
+                    .id("seek-status")
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(6.))
+                    .role(gpui_kit::Role::Status)
+                    .text_color(word_color)
+                    .child(mark_element)
+                    .child(word.clone())
+                    .aria_label(word)
+                    .test_support(),
+            )
+            .child(
+                div()
+                    .id("stage-remaining")
+                    .min_w(px(36.))
+                    .flex_none()
+                    .text_color(theme.muted_foreground)
+                    .children(remaining)
+                    .test_support(),
+            )
+            .test_support()
     }
 }

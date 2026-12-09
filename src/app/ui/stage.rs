@@ -1,46 +1,138 @@
-//! The listening stage: the track headline, its state line, and the idle setup panel.
+//! The stage card: the current track as the hero, its confirmed phase, and the idle panels.
 
 mod card;
 mod phase;
 mod setup;
 
-use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, Styled, TestSupportExt, Window, div,
-};
-
 use crate::player::Phase;
-use crate::style::space;
+use gpui_kit::{
+    AnyElement, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Styled,
+    TestSupportExt, Window, div, px,
+};
 
 use super::super::PlayerApp;
 use super::super::transport::Pending;
 
+const ROUTE_ROW: Pixels = px(24.);
+const CHANNEL_ROW: Pixels = px(18.);
+/// The kit slider's 24 px hit area plus its reserved 1 px focus boundary.
+const SEEK_ROW: Pixels = px(26.);
+const TIMES_ROW: Pixels = px(18.);
+
+/// The controller phase as the stage card presents it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app) enum StagePhase {
+    /// Idle with a pending queue: the ready card.
+    Ready,
+    Initializing,
+    Joining,
+    Preparing,
+    Playing,
+    Paused,
+    Stopping,
+    Leaving,
+    Error,
+}
+
+/// The listening surface under the header; `Nothing` leaves the composer to lead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app) enum Listening {
+    Nothing,
+    Setup,
+    Stage(StagePhase),
+}
+
+/// The mark beside the state word in the times row.
+pub(super) enum StateMark {
+    Dot(Hsla),
+    Ellipsis,
+    Alert,
+}
+
 impl PlayerApp {
-    pub(in crate::app) fn idle(&self) -> bool {
-        self.state.visible_track().is_none()
-            && matches!(self.state.phase, Phase::Ready | Phase::Error)
-            && !matches!(self.pending, Some(Pending::Play | Pending::Next))
+    pub(in crate::app) fn listening(&self) -> Listening {
+        let state = &self.state;
+        if !state.available
+            && state.visible_track().is_none()
+            && matches!(state.phase, Phase::Ready | Phase::Error)
+        {
+            return Listening::Setup;
+        }
+        let phase = match state.phase {
+            Phase::Ready => {
+                // An accepted Play or Next has not been reported as a phase yet;
+                // the Starting card keeps Stop reachable until the controller speaks.
+                if matches!(self.pending, Some(Pending::Play | Pending::Next)) {
+                    return Listening::Stage(StagePhase::Initializing);
+                }
+                return if state.queue.is_empty() {
+                    Listening::Nothing
+                } else {
+                    Listening::Stage(StagePhase::Ready)
+                };
+            }
+            Phase::Initializing => StagePhase::Initializing,
+            Phase::Connecting => StagePhase::Joining,
+            Phase::Resolving => StagePhase::Preparing,
+            Phase::Playing => StagePhase::Playing,
+            Phase::Paused => StagePhase::Paused,
+            Phase::Stopping => StagePhase::Stopping,
+            Phase::Disconnecting => StagePhase::Leaving,
+            Phase::Error => StagePhase::Error,
+        };
+        Listening::Stage(phase)
     }
 
-    pub(in crate::app) fn active_player(
+    pub(in crate::app) fn listening_surface(
         &self,
         window: &Window,
         cx: &Context<Self>,
-    ) -> impl IntoElement {
+    ) -> Option<AnyElement> {
+        match self.listening() {
+            Listening::Nothing => self.error_only(cx),
+            Listening::Setup => Some(self.setup_panel(window, cx)),
+            Listening::Stage(phase) => Some(self.stage_region(phase, window, cx)),
+        }
+    }
+
+    fn error_only(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        self.error(cx).map(|callout| {
+            div()
+                .id("idle-player")
+                .flex()
+                .flex_none()
+                .flex_col()
+                .child(callout)
+                .test_support()
+                .into_any_element()
+        })
+    }
+
+    fn stage_region(&self, phase: StagePhase, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let card = match phase {
+            StagePhase::Ready => self
+                .ready_card(window, cx)
+                .test_support()
+                .into_any_element(),
+            _ => self
+                .stage_card(phase, window, cx)
+                .test_support()
+                .into_any_element(),
+        };
         div()
-            .id("active-player")
-            .flex_none()
+            .id(if phase == StagePhase::Ready {
+                "idle-player"
+            } else {
+                "active-player"
+            })
+            .track_focus(&self.controls_focus)
+            .tab_stop(false)
             .flex()
+            .flex_none()
             .flex_col()
-            .gap(space::TIGHT)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(space::TIGHT)
-                    .child(self.now_playing(window, cx)),
-            )
-            .child(self.controls(cx))
+            .child(card)
             .children(self.error(cx))
             .test_support()
+            .into_any_element()
     }
 }

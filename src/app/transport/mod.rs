@@ -100,7 +100,7 @@ impl PlayerApp {
             .small()
             .flex_none()
             .disabled(matches!(self.pending, Some(Pending::Leave)) || !self.state.can_leave_voice())
-            .help("Stop playback and leave Discord voice. Keeps the queue; Play now or Play Queue reconnects.", &self.help)
+            .help("Stop playback and leave Discord voice. Keeps the queue; Play now or Play queue reconnects.", &self.help)
             .on_click(cx.listener(|this, _, window, cx| this.leave_voice(window, cx)))
     }
 
@@ -158,6 +158,7 @@ impl PlayerApp {
         }
     }
 
+    /// Stop, Pause/Resume and Next as the controller currently allows them.
     pub(super) fn controls(&self, cx: &Context<Self>) -> impl IntoElement {
         let resume = self.state.phase == Phase::Paused;
         let toggle_enabled = self.controls_enabled()[0];
@@ -165,9 +166,21 @@ impl PlayerApp {
         div()
             .flex()
             .flex_none()
-            .gap(space::GROUP)
+            .items_center()
+            .justify_center()
+            .gap(space::LOOSE)
             .track_focus(&self.controls_focus)
             .tab_stop(false)
+            .child(
+                self.focus
+                    .button("stop")
+                    .ghost()
+                    .icon(SpeakerIcon::Square)
+                    .accessibility_label("Stop")
+                    .help("Stop playback; keep the queue", &self.help)
+                    .disabled(!self.controls_enabled()[2])
+                    .on_click(cx.listener(|this, _, window, cx| this.stop(window, cx))),
+            )
             .child(
                 self.focus
                     .button("pause-resume")
@@ -203,23 +216,13 @@ impl PlayerApp {
                     .disabled(!next_enabled)
                     .on_click(cx.listener(|this, _, window, cx| this.next(window, cx))),
             )
-            .child(
-                self.focus
-                    .button("stop")
-                    .ghost()
-                    .icon(SpeakerIcon::Square)
-                    .accessibility_label("Stop")
-                    .help("Stop playback; keep the queue", &self.help)
-                    .disabled(!self.controls_enabled()[2])
-                    .on_click(cx.listener(|this, _, window, cx| this.stop(window, cx))),
-            )
     }
 
     pub(super) fn play_queue_button(&self, cx: &Context<Self>) -> impl IntoElement {
         self.focus
             .button("next")
             .primary()
-            .label("Play Queue")
+            .label("Play queue")
             .icon(SpeakerIcon::Play)
             .disabled(!self.controls_enabled()[1])
             .help("Start the first pending track", &self.help)

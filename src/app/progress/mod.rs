@@ -163,13 +163,13 @@ impl PlayerApp {
         true
     }
 
-    pub(super) fn progress_status(&self) -> String {
+    pub(super) fn progress_status(&self, resting: &str) -> String {
         if let Some(target) = self.progress_preview {
             format!("Preview {}", clock(target))
         } else if matches!(self.state.seek, SeekStatus::Pending(_)) {
             "Seeking…".into()
         } else {
-            self.state.phase.label().into()
+            resting.into()
         }
     }
 
@@ -177,6 +177,7 @@ impl PlayerApp {
         &self,
         window: &Window,
         cx: &Context<Self>,
+        status: &str,
     ) -> Option<impl IntoElement> {
         let theme = cx.theme();
         let visible = self
@@ -189,7 +190,6 @@ impl PlayerApp {
         }
         let enabled = self.state.can_seek();
         let focus = self.progress_focus.clone().tab_stop(enabled);
-        let status = self.progress_status();
         let label = format!(
             "Playback position {}. {status} Left/Right: {} seconds; Page Up/Down: {} seconds; Home: start; End: one second before end.",
             clock(self.state.position),

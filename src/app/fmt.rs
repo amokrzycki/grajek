@@ -36,12 +36,9 @@ pub(super) fn clock(position: Duration) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
-/// `01:24 / 03:45`, or `01:24 (duration unavailable)` when yt-dlp gave no duration.
-pub(super) fn format_progress(position: Duration, duration: Option<Duration>) -> String {
-    match duration {
-        Some(duration) => format!("{} / {}", clock(position), clock(duration)),
-        None => format!("{} (duration unavailable)", clock(position)),
-    }
+/// `−2:21`, the time left of a known duration.
+pub(super) fn format_remaining(position: Duration, duration: Duration) -> String {
+    format!("\u{2212}{}", clock(duration.saturating_sub(position)))
 }
 
 /// A one-line, ellipsized label whose full text appears in a tooltip.

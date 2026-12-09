@@ -16,6 +16,7 @@ use gpui_kit::{
 use super::PlayerApp;
 use super::fmt::label;
 use super::ui::help::HelpExt;
+use super::ui::stage::{Listening, StagePhase};
 use crate::style::space;
 use keys::FieldKey;
 pub(super) use link::LinkKind;
@@ -230,7 +231,7 @@ impl PlayerApp {
         let boundary = self.focus.editing_border(focused, cx);
         let primary = self.state.available
             && !matches!(self.state.phase, Phase::Playing | Phase::Paused)
-            && (!self.idle() || self.state.queue.is_empty());
+            && !matches!(self.listening(), Listening::Stage(StagePhase::Ready));
         div()
             .id("url")
             .flex()

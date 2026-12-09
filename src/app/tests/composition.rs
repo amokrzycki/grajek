@@ -400,7 +400,8 @@ fn adding_nothing_says_so_locally(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
     for (width, height) in window_sizes() {
-        let ((window, _, _, _), _) = open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
+        let ((window, _, _, states), _) =
+            open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
         let before = bounds(cx, window, "queue-region");
         type_link(cx, window, PLAYLIST);
         assert_eq!(
@@ -414,6 +415,74 @@ fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
             before,
             "{width}: feedback shifts nothing"
         );
+        // A phase change re-cards the stage without moving the composer: the card
+        // reserves the title, channel, seek and times slots.
+        let stage = playing(
+            Phase::Playing,
+            Some(&"Żółć Привет 音楽 a long Unicode stage title ".repeat(6)),
+            84,
+        );
+        let mut six = with_lists(Phase::Playing, 6, 0);
+        six.track = stage.track.clone();
+        six.track_id = 1;
+        six.position = stage.position;
+        let composer = bounds(cx, window, "link-entry");
+        for snapshot in [
+            stage.clone(),
+            State {
+                phase: Phase::Paused,
+                ..stage.clone()
+            },
+            State {
+                phase: Phase::Connecting,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            State {
+                phase: Phase::Resolving,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            State {
+                phase: Phase::Error,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            stage,
+        ] {
+            let (expected_title, expected_word) = match snapshot.phase {
+                Phase::Connecting => (Some("Joining voice…"), Some("Joining voice…")),
+                Phase::Resolving => (Some("Preparing your track…"), Some("Preparing…")),
+                // The last confirmed title survives the error, per the stage contract.
+                Phase::Error => (None, Some("Error")),
+                _ => (None, None),
+            };
+            states.send_replace(snapshot);
+            settle(cx, window);
+            assert!(
+                present(cx, window, "stage-card"),
+                "{width}: the card is on stage"
+            );
+            if let Some(expected) = expected_word {
+                assert_eq!(text(cx, window, "seek-status"), expected);
+            }
+            if let Some(expected) = expected_title {
+                assert_eq!(text(cx, window, "title"), expected);
+            }
+            assert_eq!(
+                bounds(cx, window, "link-entry"),
+                composer,
+                "{width}: a phase change never moves the composer"
+            );
+            assert_eq!(
+                bounds(cx, window, "queue-region"),
+                before,
+                "{width}: a phase change never moves the queue"
+            );
+        }
     }
 }
 
