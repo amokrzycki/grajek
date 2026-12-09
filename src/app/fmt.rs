@@ -18,7 +18,6 @@ pub(crate) const WINDOW_MIN_HEIGHT: Pixels = COMPACT_HEIGHT;
 pub(crate) const DEFAULT_WINDOW: Size<Pixels> = size(px(520.), px(660.));
 pub(crate) const MIN_WINDOW: Size<Pixels> = size(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
 
-/// Whether the window renders at its compact type scale and spacing.
 pub(super) fn compact(window: &Window) -> bool {
     window.viewport_size().height <= COMPACT_HEIGHT
 }

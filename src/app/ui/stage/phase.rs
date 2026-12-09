@@ -66,7 +66,6 @@ pub(in crate::app) fn remembered_track(
     old.visible_track().cloned().or_else(|| previous.cloned())
 }
 
-/// The times-row state: the mark, the state word and the color they render in.
 pub(super) struct StageWord {
     pub(super) mark: StateMark,
     pub(super) word: String,
