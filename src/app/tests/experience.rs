@@ -29,7 +29,7 @@ fn idle_has_a_next_action_instead_of_disabled_transport(cx: &mut TestAppContext)
         queued.queue = with_lists(Phase::Ready, 2, 0).queue;
         updates.send_replace(queued);
         cx.run_until_parked();
-        assert_eq!(button(cx, window, "next"), ("Play Queue".into(), false));
+        assert_eq!(button(cx, window, "next"), ("Play queue".into(), false));
     }
 }
 

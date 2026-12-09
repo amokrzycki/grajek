@@ -70,23 +70,16 @@ impl Render for PlayerApp {
         if self.settings_open {
             return self.settings_surface(window, cx);
         }
-        // Related controls sit 4–8px apart; the three jobs (listening, adding music, up next)
-        // are separated by larger, unequal gaps so they read as regions without borders.
-        let compact = window.viewport_size().height <= fmt::COMPACT_HEIGHT;
+        // The three jobs (stage, adding music, up next) are separated by larger,
+        // unequal gaps so they read as regions without borders.
+        let compact = fmt::compact(window);
         let (after_header, before_composer, before_queue) = if compact {
-            (px(8.), px(12.), px(8.))
+            (px(8.), px(10.), px(8.))
         } else {
-            (px(12.), px(16.), px(12.))
+            (px(10.), px(12.), px(10.))
         };
-        let has_listening = !self.idle()
-            || !self.state.available
-            || !self.state.queue.is_empty()
-            || self.error(cx).is_some();
-        let listening = if self.idle() {
-            self.idle_player(window, cx)
-        } else {
-            self.active_player(window, cx).into_any_element()
-        };
+        let listening = self.listening_surface(window, cx);
+        let has_listening = listening.is_some();
         self.entering_surface(div())
             .size_full()
             .bg(theme.background)
@@ -120,7 +113,7 @@ impl Render for PlayerApp {
             }))
             .child(self.header(cx))
             .children(self.notice(cx))
-            .when(has_listening, |root| {
+            .when_some(listening, |root, listening| {
                 root.child(div().mt(after_header).child(listening))
             })
             .child(

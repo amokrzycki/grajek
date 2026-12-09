@@ -1,5 +1,5 @@
 use super::{Command, PlayerApp, Section, State, VolumeRequest};
-use crate::app::fmt::{DEFAULT_WINDOW, MIN_WINDOW, clock, format_progress};
+use crate::app::fmt::{DEFAULT_WINDOW, MIN_WINDOW, clock, format_remaining};
 use crate::player::Phase;
 use crate::{history::HistoryEntry, media::TrackInfo, queue::QueueItem};
 use gpui_kit::test::TestWindowExt;
@@ -358,12 +358,12 @@ fn position_is_formatted_as_minutes_and_seconds() {
     assert_eq!(clock(Duration::from_secs(84)), "01:24");
     assert_eq!(clock(Duration::from_secs(75 * 60 + 3)), "75:03");
     assert_eq!(
-        format_progress(Duration::from_secs(84), Some(Duration::from_secs(225))),
-        "01:24 / 03:45"
+        format_remaining(Duration::from_secs(84), Duration::from_secs(225)),
+        "\u{2212}2:21"
     );
     assert_eq!(
-        format_progress(Duration::from_secs(84), None),
-        "01:24 (duration unavailable)"
+        format_remaining(Duration::from_secs(300), Duration::from_secs(225)),
+        "\u{2212}0:00"
     );
 }
 
@@ -396,6 +396,8 @@ fn paste_enter_duplicate_play_and_stop(cx: &mut TestAppContext) {
         received.try_recv().is_err(),
         "busy UI must reject duplicate Play"
     );
+    states.send_replace(state(Phase::Connecting));
+    cx.run_until_parked();
     click(cx, window, "stop");
     assert!(matches!(received.try_recv(), Ok(Command::Stop)));
     states.send_replace(state(Phase::Ready));
@@ -448,8 +450,8 @@ fn failed_pause_never_leaves_a_false_paused_state(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(
-        !present(cx, window, "pause-resume"),
-        "no inactive transport without a track"
+        button(cx, window, "pause-resume").1,
+        "a failed pause never leaves a usable or claimed transport"
     );
     assert!(received.try_recv().is_err());
 }
@@ -710,7 +712,7 @@ fn next_follows_the_queue_and_ignores_rapid_clicks(cx: &mut TestAppContext) {
     assert!(received.try_recv().is_err());
     states.send_replace(with_lists(Phase::Ready, 2, 0));
     cx.run_until_parked();
-    assert_eq!(button(cx, window, "next"), ("Play Queue".into(), false));
+    assert_eq!(button(cx, window, "next"), ("Play queue".into(), false));
     click(cx, window, "next");
     click(cx, window, "next");
     assert!(matches!(received.try_recv(), Ok(Command::Next)));
@@ -1550,11 +1552,16 @@ fn queue_metadata_states_and_unicode_keep_row_actions_visible(cx: &mut TestAppCo
                 assert!(button(cx, window, ("queue-up", 10_u64)).1);
                 assert!(button(cx, window, ("queue-down", 12_u64)).1);
                 let voice = bounds(cx, window, "voice-status");
-                let leave = bounds(cx, window, "leave-voice");
+                let card = bounds(cx, window, "stage-card");
                 assert!(
-                    voice.right() <= leave.left()
-                        && leave.right() <= bounds(cx, window, "url").right(),
-                    "width={width} voice={voice:?} leave={leave:?}"
+                    voice.left() >= card.left() && voice.right() <= card.right(),
+                    "width={width} voice={voice:?} card={card:?}"
+                );
+                let leave = bounds(cx, window, "leave-voice");
+                let settings = bounds(cx, window, "settings");
+                assert!(
+                    leave.right() <= settings.left(),
+                    "width={width} leave={leave:?} settings={settings:?}"
                 );
                 assert_eq!(button(cx, window, "leave-voice").0, "Leave voice");
             }
@@ -1863,7 +1870,6 @@ fn full_queue_and_long_discord_context_fit_with_real_transport(cx: &mut TestAppC
         for id in [
             "title",
             "voice-status",
-            "voice-destination",
             "leave-voice",
             "settings",
             "pause-resume",
@@ -1902,7 +1908,7 @@ fn full_queue_and_long_discord_context_fit_with_real_transport(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn no_track_headline_follows_the_actual_phase(cx: &mut TestAppContext) {
-    // A ready bot needs no headline: the composer leads. Only setup and transitions speak.
+    // A ready bot needs no card: the composer leads. Only setup, transitions and errors speak.
     for (phase, available, expected) in [
         (Phase::Ready, true, None),
         (Phase::Initializing, false, Some("Starting Grajek…")),
@@ -1910,7 +1916,7 @@ fn no_track_headline_follows_the_actual_phase(cx: &mut TestAppContext) {
         (Phase::Resolving, true, Some("Preparing your track…")),
         (Phase::Stopping, true, Some("Stopping playback…")),
         (Phase::Disconnecting, false, Some("Leaving voice…")),
-        (Phase::Error, true, None),
+        (Phase::Error, true, Some("Playback stopped")),
         (Phase::Error, false, Some("Connect your Discord bot")),
     ] {
         let (window, _, _, _) = open(

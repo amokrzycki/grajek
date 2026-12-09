@@ -32,6 +32,7 @@ use sections::lists::ListNavigation;
 use sections::{CollectionSelect, Section};
 use settings::DestinationSelect;
 use transport::Pending;
+use ui::stage::remembered_track;
 use ui::{FocusPresentation, Help};
 
 #[expect(
@@ -77,6 +78,8 @@ pub struct PlayerApp {
     commands: mpsc::Sender<Command>,
     volume_requests: watch::Sender<VolumeRequest>,
     state: State,
+    /// The last track the snapshot confirmed playing; Error, Stopping and Leaving still name it.
+    last_track: Option<crate::media::TrackInfo>,
     motion: Motion,
     frame: Frame,
     height_reveals: motion::HeightReveals,
@@ -216,6 +219,7 @@ impl PlayerApp {
         });
         let transport_seq = state.transport_ack;
         let favorite_seq = state.favorite_result.as_ref().map_or(0, |r| r.request_id);
+        let last_track = state.visible_track().cloned();
         let shown_error = motion::displayed_error(&state);
         let shown_notice = state.notice.clone();
         let mut app = Self {
@@ -255,6 +259,7 @@ impl PlayerApp {
             commands,
             volume_requests,
             state,
+            last_track,
             motion: Motion::default(),
             frame: Frame::default(),
             height_reveals: motion::HeightReveals::default(),
@@ -336,6 +341,7 @@ impl PlayerApp {
         let now = cx.background_executor().now();
         self.motion.observe(&self.state, &state, now);
         self.observe_callouts(&state, now);
+        self.last_track = remembered_track(self.last_track.as_ref(), &self.state, &state);
         self.state = state;
         if let Some(resolution) = &resolution {
             self.finish_enqueue(resolution, window, cx);

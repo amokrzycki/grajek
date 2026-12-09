@@ -1,5 +1,6 @@
 //! Opt-in offline native window: no Discord, configuration, network, or persisted files.
 use super::*;
+use crate::app::ui::stage::Listening;
 use crate::media::{
     Tool,
     components::{
@@ -159,7 +160,7 @@ fn native_player_redesign_evidence() {
         })).expect("native window");
         let executor = cx.background_executor().clone();
         cx.spawn(async move |cx| {
-            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "long-title", "link-video", "link-playlist", "added", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode"];
+            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "channel-line"];
             cases.extend(super::native_search::CASES);
             cases.extend(super::native_favorites::CASES);
             cases.extend(super::queue_next_native::CASES);
@@ -204,10 +205,26 @@ fn native_player_redesign_evidence() {
                         let mut snapshot = super::support::configured();
                         if matches!(name, "destination" | "destination-player") { snapshot.setup.destination = None; snapshot.available = false; snapshot.setup.status = crate::discord::setup::Status::NeedsDestination; }
                         snapshot
-                    } else if matches!(name, "idle" | "idle-queued" | "idle-history" | "play-pointer" | "play-keyboard" | "qn-idle") || name.starts_with("focus-action-") {
+                    } else if matches!(name, "idle" | "idle-queued" | "idle-queued-card" | "idle-history" | "play-pointer" | "play-keyboard" | "qn-idle") || name.starts_with("focus-action-") {
                         let mut snapshot = super::support::configured();
-                        if matches!(name, "idle-queued" | "qn-idle") { snapshot.queue = with_lists(Phase::Ready, 3, 0).queue; }
+                        if matches!(name, "idle-queued" | "idle-queued-card" | "qn-idle") { snapshot.queue = with_lists(Phase::Ready, 3, 0).queue; }
+                        if name == "idle-queued-card" {
+                            snapshot.queue = with_lists(Phase::Ready, 12, 0).queue;
+                            snapshot.queue[0].title = Some("Ólafur Arnalds — Near Light (Official Music Video), Żółć Привет 音楽を楽しむ a long first title that must truncate gracefully".into());
+                        }
                         if name == "idle-history" { snapshot.history = with_lists(Phase::Ready, 0, 12).history; }
+                        snapshot
+                    } else if matches!(name, "stage-joining" | "stage-preparing" | "stage-error") {
+                        let phase = match name {
+                            "stage-joining" => Phase::Connecting,
+                            "stage-preparing" => Phase::Resolving,
+                            _ => Phase::Error,
+                        };
+                        let mut snapshot = with_lists(phase, 12, 12);
+                        if name == "stage-error" {
+                            snapshot.error = Some("Offline fixture: cannot join Discord voice. Check Connect/Speak permissions and channel capacity.".into());
+                        }
+                        snapshot.voice_connected = name != "stage-error";
                         snapshot
                     } else {
                         let phase = match name {
@@ -264,6 +281,9 @@ fn native_player_redesign_evidence() {
                     }
                     if name == "playing-empty" { snapshot.queue.clear(); }
                     if name == "long-title" { snapshot.track = playing(Phase::Playing, Some("Nils Frahm & Ólafur Arnalds — Collaborative Improvisation Sessions, Full Concert Recording (Live at the Funkhaus Berlin, 2019 — Remastered)"), 84).track; }
+                    if name == "channel-line" && let Some(track) = &mut snapshot.track {
+                        track.channel = Some("Nils Frahm, recorded live at the Funkhaus Berlin, a long channel name that must stay on one line".into());
+                    }
                     if name == "history-unicode" { snapshot.history[0].title = Some("Żółć · 音楽を楽しむ · Привет · A long Unicode track title ".repeat(12)); }
                     if matches!(name, "full" | "qn-full") { snapshot.queue = with_lists(Phase::Playing, 100, 0).queue; }
                     if name == "qn-move-deep" { snapshot.queue = with_lists(Phase::Playing, 60, 0).queue; }
@@ -526,7 +546,7 @@ fn native_player_redesign_evidence() {
                             assert!(window.try_find("components-later").is_some());
                             return;
                         }
-                        if view.read(cx).settings_open { assert!(window.try_find("bot-token").is_some() || window.try_find("server-selector").is_some() || window.try_find("confirm-setup").is_some()); } else if !view.read(cx).idle() {
+                        if view.read(cx).settings_open { assert!(window.try_find("bot-token").is_some() || window.try_find("server-selector").is_some() || window.try_find("confirm-setup").is_some()); } else if matches!(view.read(cx).listening(), Listening::Stage(_)) {
                             assert_eq!(window.find("pause-resume").label(), Some(if expected_phase == Phase::Paused { "Resume" } else { "Pause" }), "{name}: rendered transport matches snapshot");
                         }
                         if name == "history" { assert!(window.try_find("history-count").is_some()); }
@@ -536,7 +556,7 @@ fn native_player_redesign_evidence() {
                         let b = window.bounds();
                         geometry.insert("scale-factor".into(), serde_json::json!(window.scale_factor()));
                         geometry.insert("window-on-display".into(), serde_json::json!({ "x": b.origin.x.as_f32(), "y": b.origin.y.as_f32(), "width": b.size.width.as_f32(), "height": b.size.height.as_f32() }));
-                        for id in ["favorites-list", "collection-selector", "sections", "now-playing-favorite", "now-playing-saved", "search-favorite", "search-saved", "history-clear", "history-clear-cancel", "search-region", "search-list", "search-row-0", "search-row-4", "search-actions", "search-cancel", "search-play", "search-enqueue", "search-enqueue-next", "enqueue", "enqueue-next", "import-playlist", "link-status", "components-content", "components-download", "components-later", "player-header", "active-player", "idle-player", "link-entry", "url", "play", "pause-resume", "next", "queue-region", "queue-options-menu", "help-popup", "discord-settings", "server-selector", "channel-selector", "active-destination", "audio-footer", "volume", "volume-percent", "queue-list", "history-list", "track-options-menu"] {
+                        for id in ["favorites-list", "collection-selector", "sections", "now-playing-favorite", "now-playing-saved", "search-favorite", "search-saved", "history-clear", "history-clear-cancel", "search-region", "search-list", "search-row-0", "search-row-4", "search-actions", "search-cancel", "search-play", "search-enqueue", "search-enqueue-next", "enqueue", "enqueue-next", "import-playlist", "link-status", "components-content", "components-download", "components-later", "player-header", "stage-card", "stage-route", "title", "stage-channel", "stage-elapsed", "seek-status", "stage-remaining", "active-player", "idle-player", "link-entry", "url", "play", "pause-resume", "next", "queue-region", "queue-options-menu", "help-popup", "discord-settings", "server-selector", "channel-selector", "active-destination", "audio-footer", "volume", "volume-percent", "queue-list", "history-list", "track-options-menu"] {
                             if let Some(element) = window.try_find(id) {
                                 let b = element.bounds();
                                 geometry.insert(id.into(), serde_json::json!({ "x": b.origin.x.as_f32(), "y": b.origin.y.as_f32(), "width": b.size.width.as_f32(), "height": b.size.height.as_f32() }));

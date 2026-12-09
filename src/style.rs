@@ -13,10 +13,6 @@ pub mod space {
     pub const DETAIL: Pixels = px(12.);
     pub const SECTION: Pixels = px(16.);
     pub const INSET: Pixels = px(16.);
-    #[expect(
-        dead_code,
-        reason = "Spacing for the Grajek 2.0 transport and settings screens"
-    )]
     pub const LOOSE: Pixels = px(20.);
     #[expect(dead_code, reason = "Spacing for the Grajek 2.0 settings screens")]
     pub const WIDE: Pixels = px(24.);
@@ -31,7 +27,7 @@ pub mod radius {
         reason = "Radius for Grajek 2.0 row hover, menus and segments"
     )]
     pub const XS: Pixels = px(6.);
-    #[expect(dead_code, reason = "Radius for the Grajek 2.0 stage card")]
+    /// The stage card.
     pub const LG: Pixels = px(14.);
 }
 
@@ -188,11 +184,7 @@ pub fn danger_surface() -> Hsla {
     rgb(0x003a_2420).into()
 }
 
-/// Placeholder, counts and ordinals. Only on window, group, card and danger surfaces; below 4.5:1 on raised, hover and pressed.
-#[expect(
-    dead_code,
-    reason = "Foundation token for the Grajek 2.0 metadata text"
-)]
+/// Placeholder, counts, ordinals and the Paused state dot. Only on window, group, card and danger surfaces; below 4.5:1 on raised, hover and pressed.
 pub fn tertiary() -> Hsla {
     rgb(0x008f_9184).into()
 }

@@ -400,7 +400,8 @@ fn adding_nothing_says_so_locally(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
     for (width, height) in window_sizes() {
-        let ((window, _, _, _), _) = open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
+        let ((window, _, _, states), _) =
+            open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
         let before = bounds(cx, window, "queue-region");
         type_link(cx, window, PLAYLIST);
         assert_eq!(
@@ -413,6 +414,104 @@ fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
             bounds(cx, window, "queue-region"),
             before,
             "{width}: feedback shifts nothing"
+        );
+        // A phase change re-cards the stage without moving the composer: the card
+        // reserves the title, channel, seek and times slots.
+        let long_title = "Żółć Привет 音楽 a long Unicode stage title ".repeat(6);
+        let stage = playing(Phase::Playing, Some(&long_title), 84);
+        let mut six = with_lists(Phase::Playing, 6, 0);
+        six.track = stage.track.clone();
+        six.track_id = 1;
+        six.position = stage.position;
+        let composer = bounds(cx, window, "link-entry");
+        for snapshot in [
+            stage.clone(),
+            State {
+                phase: Phase::Paused,
+                ..stage.clone()
+            },
+            State {
+                phase: Phase::Connecting,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            State {
+                phase: Phase::Resolving,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            State {
+                phase: Phase::Error,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            stage,
+        ] {
+            let (expected_title, expected_word) = match snapshot.phase {
+                Phase::Connecting => (Some("Joining voice…"), Some("Joining voice…")),
+                Phase::Resolving => (Some("Preparing your track…"), Some("Preparing…")),
+                // The last confirmed title survives the error, per the stage contract.
+                Phase::Error => (Some(long_title.as_str()), Some("Error")),
+                _ => (None, None),
+            };
+            states.send_replace(snapshot);
+            settle(cx, window);
+            assert!(
+                present(cx, window, "stage-card"),
+                "{width}: the card is on stage"
+            );
+            if let Some(expected) = expected_word {
+                assert_eq!(text(cx, window, "seek-status"), expected);
+            }
+            if let Some(expected) = expected_title {
+                assert_eq!(text(cx, window, "title"), expected);
+            }
+            assert_eq!(
+                bounds(cx, window, "link-entry"),
+                composer,
+                "{width}: a phase change never moves the composer"
+            );
+            assert_eq!(
+                bounds(cx, window, "queue-region"),
+                before,
+                "{width}: a phase change never moves the queue"
+            );
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_ready_card_reserves_the_stage_card_height(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, states), _) =
+            open_at(cx, with_lists(Phase::Ready, 6, 0), width, height);
+        assert!(
+            present(cx, window, "stage-card"),
+            "{width}: the ready card is on stage"
+        );
+        assert_eq!(text(cx, window, "stage-ready"), "6 tracks in Up next");
+        let composer = bounds(cx, window, "link-entry");
+
+        states.send_replace(with_lists(Phase::Initializing, 6, 0));
+        settle(cx, window);
+        assert_eq!(text(cx, window, "title"), "Starting Grajek…");
+        assert_eq!(
+            bounds(cx, window, "link-entry"),
+            composer,
+            "{width}: Initializing keeps the composer seated"
+        );
+
+        let long_title = "Żółć Привет 音楽 a long Unicode stage title ".repeat(6);
+        states.send_replace(playing(Phase::Playing, Some(&long_title), 84));
+        settle(cx, window);
+        assert_eq!(text(cx, window, "seek-status"), "Playing");
+        assert_eq!(
+            bounds(cx, window, "link-entry"),
+            composer,
+            "{width}: Playing keeps the composer seated"
         );
     }
 }

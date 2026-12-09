@@ -412,7 +412,7 @@ Motion is clocked by the window or the view rather than element state, so virtua
 
 Native hover/focus and existing kit loading behavior remain. Preserve elapsed snapshots, controller-owned seek behavior and volume coalescing. Search results and Components do not fade, and Settings only enters through the view transition. The playback-state symbol is never an audio meter; the Playing dot may pulse only while the position advances, and it is otherwise static. Do not infer changes to kit animation defaults from the redesign. Reduced motion — the platform preference (the XDG portal on Linux, SPI on Windows, NSWorkspace on macOS) or `GRAJEK_REDUCE_MOTION` set to anything other than empty/0 — jumps straight to the resting values and requests no frame. Evidence boundary: stills and headless tests establish pulse identities, durations and lifecycle; live compositor motion is not captured.
 
-The composer's 10px step when audio confirms (the 16px status row growing to 26px with the slider) is a known measured behaviour pending a user decision, not a guarantee of a fixed row.
+The composer's 10px step when audio confirms is closed by the stage card: its title, channel, seek and times slots are reserved, so a phase change never moves the composer or the collections below it (see Stage card, header and phases).
 
 ## Decisions — Grajek 2.0
 
@@ -472,3 +472,57 @@ Favorites is a local, newest-first collection of deliberately saved videos. It r
 **Data.** Canonical URL identity collapses alternate supported URL forms into one entry. Repeated Save keeps the entry and its position; a later explicit Save may fill missing facts from metadata the controller already knows, in the order selected search result, then matching current playback facts, History and queue, without overwriting known facts, reordering or starting a lookup. Favorites persists independently of the queue and History projection, survives their clearing and restart, and never autoplays on restore. Disk-write failures stay visible through the existing persistent notice. An oversized edited list is reduced to the first 500 valid unique entries only after an exact original-file backup; a failed backup keeps the original, disables persistent writes with an explanation and still permits local management. An older release that rewrites state can discard favorites, so downgrade is not promised lossless.
 
 **Evidence boundary.** Offline native GPUI interactions and compositor captures cover 520×560 and 420×480 on KDE Wayland and XWayland at scale 1, with maximum counts, History confirmation, chooser keyboard confirmation and URL-keyed focus recovery. Boundary checks cover 480/481/500/501/520px. These scripted snapshots do not establish controller persistence, Windows desktop interaction or live Discord audio; controller/storage tests establish persistence independently. Detailed commands, fingerprints and captures are retained in `.impeccable/review/favorites-2026-11-17/`.
+
+## Stage card, header and phases — 2026-12-09
+
+The Grajek 2.0 stage (issue #35). This section supersedes the listening-region,
+header and transport-order descriptions in Main player cohesion; the Signal Ledger
+palette, native controls and controller ownership remain.
+
+**Header.** A 24px row: "Grajek" in the title style (17/22, 600, display family)
+left, a 28px settings icon button right (ArrowLeft with "Back to player" semantics
+while settings is open). Leave voice stays a visible small ghost action beside
+settings until the route menu (issue #37) owns it. While a stage card is on
+screen the connection dot and status live in the card's route row and the header
+shows no destination line; with no card (idle with an empty queue, or Discord
+unavailable) the header keeps today's connection status and destination lines
+until the route pill (issue #37) replaces them.
+
+**Stage card.** Muted surface, 14px radius, 16px padding (12 compact), no border
+or shadow. Every slot is reserved, so a phase change never moves the composer:
+a 24px route row (today's connection text until the route pill lands), the
+display-family title on at most two lines at 22/27 (20/25 compact) with the full
+title in its tooltip and accessible name, a channel line that keeps a reserved
+18px slot and stays empty when the channel is unknown so a phase change never
+moves the composer, a 26px seek row holding the kit slider only with a
+confirmed nonzero duration, a 13/18 tabular times row (elapsed left, state mark
+and word centered, remaining as −2:21 right; elapsed and remaining count
+minutes without a leading zero; live and unknown durations show the elapsed time
+only, with no slider), and the transport row centered with a 20px gap. The
+transport order is Stop, play/pause, Next; the round restyle is issue #36. The
+playback error callout stays below the card, outside it, and is not
+slot-reserved.
+
+**Phases.** `StagePhase` maps the controller snapshot; the card never shows
+anything the snapshot has not confirmed, and an accepted Play or Next does not
+invent a phase — only the transport's Stop follows the accepted request. The
+card appears once the controller reports Initializing. Initializing shows
+"Starting Grajek…" and an ellipsis mark with "Starting…". Connecting shows the
+known title else "Joining voice…" with "Joining {channel}…"; Resolving shows the
+known title else "Preparing your track…" with "Preparing…"; both keep only Stop
+enabled. Playing shows the title in text colour with a static brass dot and
+"Playing" in accent; Paused dims the title to secondary, greys the dot and offers
+Resume; Stopping and Disconnecting show the known title in secondary (else
+"Stopping playback…" and "Leaving voice…") with "Stopping…" and "Leaving voice…"
+as the state word, the channel line kept while known, and the transport
+disabled; Error keeps the last confirmed title (or "Playback stopped") with a
+danger alert mark and transport per the controller. Seek gestures still occupy
+the word slot with Preview and Seeking text.
+
+**Ready card.** An idle pending queue shows the ready card: "Ready to play"
+(footnote, tertiary), "{n} tracks in Up next" (display style), "Starts with
+{first title}" (callout, secondary) and a primary Play queue action. It reserves
+the same title, channel, seek, times and action slots as the stage card, so
+replacing it with any phase card never moves the composer. Idle with an
+empty queue shows no card at all. Setup guidance while Discord is unavailable is
+unchanged.
