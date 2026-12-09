@@ -1,4 +1,5 @@
 mod connection;
+mod credentials;
 mod destination;
 mod preferences;
 mod reveal;
