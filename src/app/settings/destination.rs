@@ -12,12 +12,12 @@ use crate::discord::setup::Request;
 use crate::player::Command;
 use crate::style;
 
-use super::super::ui::help::HelpExt;
 use super::PlayerApp;
 use super::detail;
 use super::group;
 use super::heading;
 use super::reveal::RevealExt;
+use crate::app::ui::help::HelpExt;
 
 fn footnote(text: &'static str) -> gpui_kit::Div {
     div().text_xs().line_height(px(16.)).child(text)

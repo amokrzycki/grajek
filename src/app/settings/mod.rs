@@ -24,7 +24,7 @@ use crate::style::{self, space};
 
 use super::PlayerApp;
 use super::components::ComponentsAction;
-use super::fmt::COMPACT_HEIGHT;
+use super::fmt::compact;
 use super::ui::escape;
 
 impl PlayerApp {
@@ -68,13 +68,16 @@ impl PlayerApp {
 
     pub(super) fn settings_surface(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let compact = window.viewport_size().height <= COMPACT_HEIGHT;
         self.entering_surface(div())
             .size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
             .font_family(theme.font_family.clone())
-            .p(if compact { space::DETAIL } else { space::INSET })
+            .p(if compact(window) {
+                space::DETAIL
+            } else {
+                space::INSET
+            })
             .flex()
             .flex_col()
             .gap(space::WIDE)

@@ -12,8 +12,8 @@ use crate::media::{
     components::{self, download::Progress, status::ComponentState, system_override},
 };
 
-use super::super::ui::escape;
 use super::PlayerApp;
+use crate::app::ui::escape;
 
 impl PlayerApp {
     pub(in crate::app) fn component_rows(&self, cx: &Context<Self>) -> AnyElement {
