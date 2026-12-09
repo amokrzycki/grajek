@@ -17,16 +17,17 @@ use super::reveal::RevealExt;
 /// The bot connection's visible state, derived once from the snapshot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BotState {
-    /// The setup request is in flight.
     Busy,
-    /// Credentials are being checked.
     Checking,
     /// A bot is configured and the status is healthy.
     Connected,
     /// No bot is configured yet, including a failure before one connected.
     Unconnected,
-    /// The last request failed.
-    Failed { connected: bool },
+    /// `connected` records whether a bot is still configured, choosing between
+    /// the "Discord needs attention" and "Connect your Discord bot" labels.
+    Failed {
+        connected: bool,
+    },
 }
 
 impl BotState {
