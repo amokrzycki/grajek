@@ -160,7 +160,7 @@ pub fn menu(state: &player::State) -> Vec<Item> {
     [
         (
             MenuItem::Status,
-            format!("{} · {destination}", state.phase.label()),
+            format!("{}, {destination}", state.phase.label()),
             false,
         ),
         (MenuItem::Show, "Show Grajek".into(), true),

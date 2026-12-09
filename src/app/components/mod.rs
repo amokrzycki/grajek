@@ -122,6 +122,29 @@ impl PlayerApp {
         }
     }
 
+    pub(super) fn components_settings_action(&self) -> &'static str {
+        if self.components.busy() {
+            return "Download progress";
+        }
+        if self
+            .components
+            .reports
+            .iter()
+            .any(|r| matches!(r.state, ComponentState::NeedsRepair(_)))
+        {
+            "Repair"
+        } else if self
+            .components
+            .reports
+            .iter()
+            .any(|r| r.state == ComponentState::Missing)
+        {
+            "Download"
+        } else {
+            "Repair"
+        }
+    }
+
     pub(super) fn check_components(&mut self, cx: &mut Context<Self>) {
         let startup = std::mem::take(&mut self.components.check_pending);
         if self.components.busy() {

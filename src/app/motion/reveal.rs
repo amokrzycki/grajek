@@ -55,7 +55,8 @@ pub(in crate::app) struct RevealFrame {
 
 impl RevealFrame {
     /// Reduced motion mounts the content bare: the kit reveal asks for a frame
-    /// to measure it.
+    /// to measure it. A panel at rest mounts bare too, because the kit's
+    /// measured clip can under-report wrapped text and stay short forever.
     pub(in crate::app) fn panel(
         self,
         id: &'static str,
@@ -63,7 +64,7 @@ impl RevealFrame {
         open: bool,
         content: impl FnOnce() -> AnyElement,
     ) -> Option<AnyElement> {
-        if !self.animated {
+        if !self.animated || (open && progress >= 1.0) {
             return open.then(content);
         }
         (open || progress > 0.0)

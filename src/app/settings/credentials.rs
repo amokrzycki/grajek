@@ -24,19 +24,19 @@ impl PlayerApp {
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let busy = self.state.setup_busy;
-        div().flex().flex_none().flex_col().gap_2()
+        div().flex().flex_col().gap_2()
             .when(self.state.setup.bot.is_none(), |panel| panel.child(detail("Play YouTube in a Discord voice channel through your own bot.", cx)))
             .child(div().flex().flex_col().gap_1()
                 .child("Bot token")
                 .child(Input::new(&self.token).focus_bordered(self.focus.keyboard || self.token_error).border_color(self.focus.editing_border(self.token.read(cx).focus_handle(cx).is_focused(window), cx)).id("bot-token").aria_label("Discord bot token").disabled(busy).reveal("token-control", &self.settings_scroll)))
             .when(self.token_error, |panel| panel.child(div().id("token-error").role(gpui_kit::Role::Alert).text_xs().text_color(cx.theme().danger).child("Paste a bot token before connecting.").test_support()))
             .child(div().flex().flex_wrap().gap_2()
-                .child(self.focus.button("save-token").primary().label("Connect and remember").disabled(busy)
+                .child(self.focus.button("save-token").primary().label("Save in the system keychain").disabled(busy)
                     .on_click(cx.listener(|this, _, window, cx| this.authenticate(true, window, cx))).reveal("save-control", &self.settings_scroll))
-                .child(self.focus.button("session-token").label("Use for this session").disabled(busy)
+                .child(self.focus.button("session-token").label("Use for this session only").disabled(busy)
                     .on_click(cx.listener(|this, _, window, cx| this.authenticate(false, window, cx))).reveal("session-control", &self.settings_scroll)))
-            .child(detail("Remember stores the token in your OS credential vault. Session-only lasts until Quit; an older saved token may return next launch. Never use a personal Discord token or password.", cx))
-            .child(div().flex().child(self.focus.button("setup-help").ghost().small().label(if self.setup_help { "Hide bot setup guide" } else { "Create and invite a bot…" })
+            .child(detail("The keychain keeps the token in your OS credential vault. Session-only lasts until Quit; an older saved token may return next launch. Never use a personal Discord token or password.", cx))
+            .child(div().flex().child(self.focus.button("setup-help").ghost().small().label(if self.setup_help { "Hide bot setup guide" } else { "How to create a bot" })
                 .on_click(cx.listener(|this, _, _, cx| { this.setup_help = !this.setup_help; cx.notify(); })).reveal("guide-control", &self.settings_scroll)))
             .children(self.reveal.panel("guide-reveal", self.reveal.guide, self.setup_help, || {
                 div().flex().flex_col().gap_2()

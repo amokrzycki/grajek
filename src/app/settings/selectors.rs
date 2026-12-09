@@ -95,7 +95,8 @@ impl SelectDelegate for Choices {
             div()
                 .id(("destination-choice", item.id))
                 .w_full()
-                .h(px(48.))
+                .min_h(px(48.))
+                .py_1()
                 .flex()
                 .items_center()
                 .gap_2()
@@ -245,7 +246,7 @@ impl PlayerApp {
                     id: server.id.get(),
                     name: server.name.clone(),
                     reason: (!server.available)
-                        .then(|| "Temporarily unavailable · refresh to retry".into()),
+                        .then(|| "Temporarily unavailable. Refresh to retry.".into()),
                 })
                 .collect(),
         );
