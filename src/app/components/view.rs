@@ -234,7 +234,7 @@ impl PlayerApp {
                     .label(if matches!(self.components.progress, Progress::Failed(_)) {
                         "Try again"
                     } else {
-                        self.components_action()
+                        self.components_action().surface_label()
                     })
                     .on_click(
                         cx.listener(|this, _, window, cx| this.download_components(window, cx)),

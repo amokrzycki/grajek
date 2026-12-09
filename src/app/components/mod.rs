@@ -82,6 +82,62 @@ impl Drop for Panel {
     }
 }
 
+/// The single action the Playback components group offers, derived once from the
+/// panel state and mapped to labels by each surface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ComponentsAction {
+    /// A download or check is running; settings shows progress without the accent.
+    Busy,
+    /// A component exists but failed, so repairing is the screen's accent action.
+    Repair,
+    /// A component is absent, so downloading is the screen's accent action.
+    Download,
+    /// Nothing needs work; settings shows no components action.
+    UpToDate,
+}
+
+impl ComponentsAction {
+    fn derive(busy: bool, reports: &[ComponentReport]) -> Self {
+        if busy {
+            return Self::Busy;
+        }
+        if reports
+            .iter()
+            .any(|r| matches!(r.state, ComponentState::NeedsRepair(_)))
+        {
+            Self::Repair
+        } else if reports.iter().any(|r| r.state == ComponentState::Missing) {
+            Self::Download
+        } else {
+            Self::UpToDate
+        }
+    }
+
+    /// Whether this action owns the settings screen's one accent button.
+    pub(super) fn takes_accent(self) -> bool {
+        matches!(self, Self::Repair | Self::Download)
+    }
+
+    /// The long labels the components surface keeps.
+    pub(super) fn surface_label(self) -> &'static str {
+        match self {
+            Self::Busy => "Download progress",
+            Self::Repair | Self::UpToDate => "Repair components",
+            Self::Download => "Download missing components",
+        }
+    }
+
+    /// The short settings labels; no button while both components are up to date.
+    pub(super) fn settings_label(self) -> Option<&'static str> {
+        match self {
+            Self::Busy => Some("Download progress"),
+            Self::Repair => Some("Repair"),
+            Self::Download => Some("Download"),
+            Self::UpToDate => None,
+        }
+    }
+}
+
 impl PlayerApp {
     pub(super) fn components_busy(&self) -> bool {
         self.components.busy()
@@ -99,50 +155,8 @@ impl PlayerApp {
         self
     }
 
-    pub(super) fn components_action(&self) -> &'static str {
-        if self.components.busy() {
-            return "Download progress";
-        }
-        if self
-            .components
-            .reports
-            .iter()
-            .any(|r| matches!(r.state, ComponentState::NeedsRepair(_)))
-        {
-            "Repair components"
-        } else if self
-            .components
-            .reports
-            .iter()
-            .any(|r| r.state == ComponentState::Missing)
-        {
-            "Download missing components"
-        } else {
-            "Repair components"
-        }
-    }
-
-    pub(super) fn components_settings_action(&self) -> &'static str {
-        if self.components.busy() {
-            return "Download progress";
-        }
-        if self
-            .components
-            .reports
-            .iter()
-            .any(|r| matches!(r.state, ComponentState::NeedsRepair(_)))
-        {
-            "Repair"
-        } else if self
-            .components
-            .reports
-            .iter()
-            .any(|r| r.state == ComponentState::Missing)
-        {
-            "Download"
-        } else {
-            "Repair"
-        }
+    pub(super) fn components_action(&self) -> ComponentsAction {
+        ComponentsAction::derive(self.components.busy(), &self.components.reports)
     }
 
     pub(super) fn check_components(&mut self, cx: &mut Context<Self>) {

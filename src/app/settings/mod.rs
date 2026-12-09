@@ -13,6 +13,7 @@ pub(super) use selectors::{DestinationSelect, selectors};
 use gpui_kit::component::{
     ActiveTheme, Disableable, button::ButtonVariants, scroll::ScrollableElement,
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
@@ -22,6 +23,7 @@ use crate::player::Command;
 use crate::style::{self, space};
 
 use super::PlayerApp;
+use super::components::ComponentsAction;
 use super::fmt::COMPACT_HEIGHT;
 use super::ui::escape;
 
@@ -128,6 +130,7 @@ impl PlayerApp {
         if configured {
             panel = panel.child(self.destination_settings(window, cx));
         }
+        let action = self.components_action();
         panel = panel.child(self.preferences_settings(cx)).child(
             div()
                 .id("playback-components")
@@ -143,16 +146,20 @@ impl PlayerApp {
                             .flex_wrap()
                             .gap_2()
                             .mt_2()
-                            .child(
+                            .children(action.settings_label().map(|label| {
                                 self.focus
                                     .button("manage-components")
-                                    .primary()
-                                    .label(self.components_settings_action())
+                                    .when(action.takes_accent(), ButtonVariants::primary)
+                                    .when(
+                                        matches!(action, ComponentsAction::Busy),
+                                        ButtonVariants::secondary,
+                                    )
+                                    .label(label)
                                     .on_click(
                                         cx.listener(|this, _, _, cx| this.open_components(cx)),
                                     )
-                                    .reveal("reveal-manage-components", &self.settings_scroll),
-                            )
+                                    .reveal("reveal-manage-components", &self.settings_scroll)
+                            }))
                             .child(
                                 self.focus
                                     .button("check-components")
