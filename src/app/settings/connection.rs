@@ -39,9 +39,13 @@ impl BotState {
                 connected: configured,
             },
             Status::Checking => Self::Checking,
-            Status::NeedsToken | Status::NeedsDestination | Status::Ready => configured
-                .then_some(Self::Connected)
-                .unwrap_or(Self::Unconnected),
+            Status::NeedsToken | Status::NeedsDestination | Status::Ready => {
+                if configured {
+                    Self::Connected
+                } else {
+                    Self::Unconnected
+                }
+            }
         }
     }
 
@@ -50,9 +54,8 @@ impl BotState {
             Self::Busy => "Connecting or updating Discord…",
             Self::Checking => "Checking bot credentials…",
             Self::Connected => "Bot connected",
-            Self::Unconnected => "Connect your Discord bot",
+            Self::Unconnected | Self::Failed { connected: false } => "Connect your Discord bot",
             Self::Failed { connected: true } => "Discord needs attention",
-            Self::Failed { connected: false } => "Connect your Discord bot",
         }
     }
 
@@ -187,5 +190,54 @@ impl PlayerApp {
             .flex_none()
             .child(heading("Bot"))
             .child(connection)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bot_state_covers_every_snapshot_combination() {
+        use BotState::{Busy, Connected, Failed, Unconnected};
+        use Status::{Failed as FailedStatus, NeedsDestination, NeedsToken, Ready};
+
+        assert_eq!(BotState::derive(true, &Ready, true), Busy);
+        assert_eq!(
+            BotState::derive(true, &FailedStatus("offline".into()), false),
+            Busy
+        );
+        assert_eq!(
+            BotState::derive(false, &Status::Checking, false),
+            BotState::Checking
+        );
+        assert_eq!(BotState::derive(false, &Ready, true), Connected);
+        assert_eq!(BotState::derive(false, &NeedsDestination, true), Connected);
+        assert_eq!(BotState::derive(false, &NeedsToken, false), Unconnected);
+        assert_eq!(
+            BotState::derive(false, &FailedStatus("offline".into()), true),
+            Failed { connected: true }
+        );
+        assert_eq!(
+            BotState::derive(false, &FailedStatus("offline".into()), false),
+            Failed { connected: false }
+        );
+    }
+
+    #[test]
+    fn every_state_maps_to_its_visible_label() {
+        use BotState::{Busy, Checking, Connected, Failed, Unconnected};
+        assert_eq!(Busy.label(), "Connecting or updating Discord…");
+        assert_eq!(Checking.label(), "Checking bot credentials…");
+        assert_eq!(Connected.label(), "Bot connected");
+        assert_eq!(Unconnected.label(), "Connect your Discord bot");
+        assert_eq!(
+            Failed { connected: true }.label(),
+            "Discord needs attention"
+        );
+        assert_eq!(
+            Failed { connected: false }.label(),
+            "Connect your Discord bot"
+        );
     }
 }

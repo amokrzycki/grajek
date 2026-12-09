@@ -293,3 +293,95 @@ impl PlayerApp {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::media::Tool;
+
+    fn report(state: ComponentState) -> ComponentReport {
+        ComponentReport {
+            tool: Tool::YtDlp,
+            state,
+            version: None,
+        }
+    }
+
+    #[test]
+    fn the_action_follows_the_worst_component_state() {
+        assert_eq!(
+            ComponentsAction::derive(true, &[report(ComponentState::Missing)]),
+            ComponentsAction::Busy
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                false,
+                &[
+                    report(ComponentState::Ready),
+                    report(ComponentState::NeedsRepair("interrupted".into()))
+                ]
+            ),
+            ComponentsAction::Repair
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                false,
+                &[
+                    report(ComponentState::NeedsRepair("interrupted".into())),
+                    report(ComponentState::Missing)
+                ]
+            ),
+            ComponentsAction::Repair
+        );
+        assert_eq!(
+            ComponentsAction::derive(false, &[report(ComponentState::Missing)]),
+            ComponentsAction::Download
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                false,
+                &[
+                    report(ComponentState::Ready),
+                    report(ComponentState::Checking),
+                    report(ComponentState::NotChecked)
+                ]
+            ),
+            ComponentsAction::UpToDate
+        );
+    }
+
+    #[test]
+    fn the_components_surface_keeps_its_long_labels() {
+        assert_eq!(ComponentsAction::Busy.surface_label(), "Download progress");
+        assert_eq!(
+            ComponentsAction::Repair.surface_label(),
+            "Repair components"
+        );
+        assert_eq!(
+            ComponentsAction::Download.surface_label(),
+            "Download missing components"
+        );
+        assert_eq!(
+            ComponentsAction::UpToDate.surface_label(),
+            "Repair components"
+        );
+    }
+
+    #[test]
+    fn settings_labels_stay_short_and_take_the_accent_only_for_work() {
+        assert_eq!(ComponentsAction::Repair.settings_label(), Some("Repair"));
+        assert_eq!(
+            ComponentsAction::Download.settings_label(),
+            Some("Download")
+        );
+        assert_eq!(
+            ComponentsAction::Busy.settings_label(),
+            Some("Download progress")
+        );
+        assert_eq!(ComponentsAction::UpToDate.settings_label(), None);
+        assert!(ComponentsAction::Repair.takes_accent());
+        assert!(ComponentsAction::Download.takes_accent());
+        assert!(!ComponentsAction::Busy.takes_accent());
+        assert!(!ComponentsAction::UpToDate.takes_accent());
+    }
+}

@@ -10,8 +10,19 @@ use crate::style::{self, space};
 
 use super::PlayerApp;
 
+/// The one consequence sentence, naming both channels when both are known.
+fn switch_consequence(current: Option<&str>, chosen: Option<&str>) -> String {
+    match (current, chosen) {
+        (Some(current), Some(chosen)) => {
+            format!("Music stops in {current}. The queue stays and you can start it in {chosen}.")
+        }
+        (Some(current), None) => format!("Music stops in {current}. The queue stays."),
+        _ => "The current track stops. The queue stays.".into(),
+    }
+}
+
 impl PlayerApp {
-    fn switch_consequence(&self, cx: &Context<Self>) -> String {
+    fn consequence(&self, cx: &Context<Self>) -> String {
         let setup = &self.state.setup;
         let current = setup
             .destination
@@ -28,13 +39,7 @@ impl PlayerApp {
                     .find(|channel| channel.id.get() == *id)
             })
             .map(|channel| channel.name.as_str());
-        match (current, chosen) {
-            (Some(current), Some(chosen)) => format!(
-                "Music stops in {current}. The queue stays and you can start it in {chosen}."
-            ),
-            (Some(current), None) => format!("Music stops in {current}. The queue stays."),
-            _ => "The current track stops. The queue stays.".into(),
-        }
+        switch_consequence(current, chosen)
     }
 
     pub(super) fn confirmation(&self, cx: &Context<Self>) -> impl IntoElement {
@@ -54,7 +59,7 @@ impl PlayerApp {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Stop playback and switch?"),
             )
-            .child(self.switch_consequence(cx))
+            .child(self.consequence(cx))
             .child(
                 div()
                     .flex()
@@ -91,5 +96,38 @@ impl PlayerApp {
                             })),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::switch_consequence;
+
+    #[test]
+    fn the_consequence_names_both_channels_when_both_are_known() {
+        assert_eq!(
+            switch_consequence(Some("Music room"), Some("Lounge")),
+            "Music stops in Music room. The queue stays and you can start it in Lounge."
+        );
+    }
+
+    #[test]
+    fn an_unknown_new_channel_keeps_the_shortened_consequence() {
+        assert_eq!(
+            switch_consequence(Some("Music room"), None),
+            "Music stops in Music room. The queue stays."
+        );
+    }
+
+    #[test]
+    fn an_unknown_current_channel_falls_back_to_one_truthful_sentence() {
+        assert_eq!(
+            switch_consequence(None, Some("Lounge")),
+            "The current track stops. The queue stays."
+        );
+        assert_eq!(
+            switch_consequence(None, None),
+            "The current track stops. The queue stays."
+        );
     }
 }

@@ -54,6 +54,12 @@ pub(in crate::app) struct RevealFrame {
 }
 
 impl RevealFrame {
+    /// Whether the panel skips the kit reveal: reduced motion, or an open panel
+    /// at rest whose measured clip can under-report wrapped text and stay short.
+    fn bare(self, open: bool, progress: f32) -> bool {
+        !self.animated || (open && progress >= 1.0)
+    }
+
     /// Reduced motion mounts the content bare: the kit reveal asks for a frame
     /// to measure it. A panel at rest mounts bare too, because the kit's
     /// measured clip can under-report wrapped text and stay short forever.
@@ -64,7 +70,7 @@ impl RevealFrame {
         open: bool,
         content: impl FnOnce() -> AnyElement,
     ) -> Option<AnyElement> {
-        if !self.animated || (open && progress >= 1.0) {
+        if self.bare(open, progress) {
             return open.then(content);
         }
         (open || progress > 0.0)
@@ -138,5 +144,40 @@ mod tests {
         let later = slot.sample(false, start + REVEAL / 2 + REVEAL / 4);
         assert!(later < half, "the collapse heads back down, got {later}");
         assert!(slot.sample(false, start + REVEAL * 2).abs() < f32::EPSILON);
+    }
+
+    fn animated_frame(animated: bool) -> RevealFrame {
+        RevealFrame {
+            credentials: 0.,
+            preferences: 0.,
+            guide: 0.,
+            animated,
+        }
+    }
+
+    #[test]
+    fn an_open_panel_at_rest_mounts_bare_but_mid_reveal_stays_animated() {
+        use gpui_kit::div;
+
+        let frame = animated_frame(true);
+        assert!(
+            frame.bare(true, 1.0),
+            "an open panel at rest skips the clip"
+        );
+        assert!(
+            !frame.bare(true, 0.5),
+            "an open panel mid reveal still animates"
+        );
+        assert!(!frame.bare(false, 0.5), "a collapsing panel still animates");
+        assert!(
+            animated_frame(false).bare(true, 0.0),
+            "reduced motion mounts bare"
+        );
+        assert!(
+            animated_frame(true)
+                .panel("resting", 0.0, false, || div().into_any_element())
+                .is_none(),
+            "a closed panel at rest mounts nothing"
+        );
     }
 }
