@@ -5,7 +5,6 @@ use std::time::Duration;
 use super::phase::remembered_track;
 use super::{Listening, StagePhase, StateMark, listening};
 use crate::app::fmt::{format_remaining, stage_clock};
-use crate::app::transport::Pending;
 use crate::media::TrackInfo;
 use crate::player::{Phase, State};
 use crate::queue::QueueItem;
@@ -51,34 +50,19 @@ fn every_phase_maps_to_its_card_and_a_pending_request_invents_nothing() {
         (Phase::Disconnecting, Listening::Stage(StagePhase::Leaving)),
         (Phase::Error, Listening::Stage(StagePhase::Error)),
     ] {
-        assert_eq!(listening(&snapshot(phase), None), expected);
-        for pending in [
-            Some(Pending::Play),
-            Some(Pending::Next),
-            Some(Pending::Stop),
-        ] {
-            assert_eq!(listening(&snapshot(phase), pending), expected, "{phase:?}");
-        }
+        assert_eq!(listening(&snapshot(phase)), expected, "{phase:?}");
     }
 }
 
 #[test]
 fn idle_ready_shows_nothing_or_the_ready_card() {
     let empty = snapshot(Phase::Ready);
-    assert_eq!(listening(&empty, None), Listening::Nothing);
-    assert_eq!(listening(&empty, Some(Pending::Play)), Listening::Nothing);
+    assert_eq!(listening(&empty), Listening::Nothing);
     let queued = State {
         queue: vec![queued_item()],
         ..empty
     };
-    assert_eq!(
-        listening(&queued, None),
-        Listening::Stage(StagePhase::Ready)
-    );
-    assert_eq!(
-        listening(&queued, Some(Pending::Next)),
-        Listening::Stage(StagePhase::Ready)
-    );
+    assert_eq!(listening(&queued), Listening::Stage(StagePhase::Ready));
 }
 
 #[test]
@@ -88,7 +72,7 @@ fn an_unavailable_controller_with_nothing_confirmed_shows_setup() {
             available: false,
             ..snapshot(phase)
         };
-        assert_eq!(listening(&state, None), Listening::Setup);
+        assert_eq!(listening(&state), Listening::Setup);
     }
 }
 

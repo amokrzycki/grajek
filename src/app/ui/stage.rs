@@ -15,7 +15,6 @@ use gpui_kit::{
 };
 
 use super::super::PlayerApp;
-use super::super::transport::Pending;
 
 const ROUTE_ROW: Pixels = px(24.);
 const CHANNEL_ROW: Pixels = px(18.);
@@ -59,7 +58,7 @@ pub(super) enum StateMark {
 }
 
 /// The card follows the confirmed snapshot alone; an accepted request never invents a phase.
-pub(in crate::app) fn listening(state: &State, _pending: Option<Pending>) -> Listening {
+pub(in crate::app) fn listening(state: &State) -> Listening {
     if !state.available
         && state.visible_track().is_none()
         && matches!(state.phase, Phase::Ready | Phase::Error)
@@ -88,7 +87,7 @@ pub(in crate::app) fn listening(state: &State, _pending: Option<Pending>) -> Lis
 
 impl PlayerApp {
     pub(in crate::app) fn listening(&self) -> Listening {
-        listening(&self.state, self.pending)
+        listening(&self.state)
     }
 
     pub(in crate::app) fn listening_surface(
