@@ -6,6 +6,8 @@ mod setup;
 #[cfg(test)]
 mod tests;
 
+pub(in crate::app) use phase::remembered_track;
+
 use crate::player::{Phase, State};
 use gpui_kit::{
     AnyElement, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Styled,
@@ -45,6 +47,7 @@ pub(in crate::app) enum Listening {
 }
 
 /// The mark beside the state word in the times row.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum StateMark {
     Dot(Hsla),
     Ellipsis,
@@ -115,7 +118,14 @@ impl PlayerApp {
                 .ready_card(window, cx)
                 .test_support()
                 .into_any_element(),
-            _ => self
+            StagePhase::Initializing
+            | StagePhase::Joining
+            | StagePhase::Preparing
+            | StagePhase::Playing
+            | StagePhase::Paused
+            | StagePhase::Stopping
+            | StagePhase::Leaving
+            | StagePhase::Error => self
                 .stage_card(phase, window, cx)
                 .test_support()
                 .into_any_element(),

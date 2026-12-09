@@ -3,7 +3,7 @@ use gpui_kit::assets::IconName as AudioIcon;
 use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 use std::time::Duration;
@@ -14,6 +14,7 @@ use crate::app::ui::help::HelpExt;
 use crate::app::ui::route::{connection, connection_color};
 use crate::style::{self, display_font_family, space, tnum};
 
+use super::phase::StageWord;
 use super::{CHANNEL_ROW, ROUTE_ROW, SEEK_ROW, StagePhase, StateMark, TIMES_ROW};
 
 impl PlayerApp {
@@ -29,7 +30,6 @@ impl PlayerApp {
             .p(if compact { px(12.) } else { px(16.) })
     }
 
-    /// The route row holds today's connection text until the route pill lands.
     fn route_row(&self, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let color = connection_color(&self.state, theme);
@@ -129,7 +129,7 @@ impl PlayerApp {
         let theme = cx.theme();
         let (title_size, title_line) = heading_scale(window);
         let (title, title_color) = self.stage_title(phase, theme);
-        let (mark, word, word_color) = self.stage_word(phase, theme);
+        let word = self.stage_word(phase, theme);
         let track = self.stage_track(phase);
         let channel = track.and_then(|track| track.channel.clone());
         let duration = track
@@ -192,9 +192,9 @@ impl PlayerApp {
                     .flex_none()
                     .h(SEEK_ROW)
                     .items_center()
-                    .children(self.progress_row(window, cx, &word)),
+                    .children(self.progress_row(window, cx, &word.word)),
             )
-            .child(self.times_row(phase, &mark, word, word_color, duration, cx))
+            .child(self.times_row(phase, word, duration, cx))
             .child(
                 div()
                     .mt(px(6.))
@@ -208,9 +208,7 @@ impl PlayerApp {
     fn times_row(
         &self,
         phase: StagePhase,
-        mark: &StateMark,
-        word: String,
-        word_color: Hsla,
+        word: StageWord,
         duration: Option<Duration>,
         cx: &Context<Self>,
     ) -> impl IntoElement {
@@ -220,17 +218,17 @@ impl PlayerApp {
         let remaining = duration
             .filter(|_| measured)
             .map(|duration| format_remaining(self.state.position, duration));
-        let mark_element = match mark {
+        let mark_element = match word.mark {
             StateMark::Dot(color) => div()
                 .flex_none()
                 .size(px(8.))
                 .rounded_full()
-                .bg(*color)
+                .bg(color)
                 .into_any_element(),
             StateMark::Ellipsis => Icon::new(AudioIcon::Ellipsis)
                 .size(px(14.))
                 .flex_none()
-                .text_color(word_color)
+                .text_color(word.color)
                 .into_any_element(),
             StateMark::Alert => Icon::new(AudioIcon::CircleAlert)
                 .size(px(14.))
@@ -268,10 +266,10 @@ impl PlayerApp {
                     .items_center()
                     .gap(px(6.))
                     .role(gpui_kit::Role::Status)
-                    .text_color(word_color)
+                    .text_color(word.color)
                     .child(mark_element)
-                    .child(word.clone())
-                    .aria_label(word)
+                    .child(word.word.clone())
+                    .aria_label(word.word)
                     .test_support(),
             )
             .child(

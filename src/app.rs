@@ -22,7 +22,7 @@ use gpui_kit::{AppContext, Context, Entity, FocusHandle, Focusable, Subscription
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
-use crate::player::{Command, Phase, State, VolumeRequest};
+use crate::player::{Command, State, VolumeRequest};
 
 use components::Panel;
 use composer::{Landing, PendingEnqueue, Resolution};
@@ -32,6 +32,7 @@ use sections::lists::ListNavigation;
 use sections::{CollectionSelect, Section};
 use settings::DestinationSelect;
 use transport::Pending;
+use ui::stage::remembered_track;
 use ui::{FocusPresentation, Help};
 
 #[expect(
@@ -77,7 +78,7 @@ pub struct PlayerApp {
     commands: mpsc::Sender<Command>,
     volume_requests: watch::Sender<VolumeRequest>,
     state: State,
-    /// The last track confirmed while playing, so an error card can still name it.
+    /// The last track the snapshot confirmed playing; Error, Stopping and Leaving still name it.
     last_track: Option<crate::media::TrackInfo>,
     motion: Motion,
     frame: Frame,
@@ -340,12 +341,7 @@ impl PlayerApp {
         let now = cx.background_executor().now();
         self.motion.observe(&self.state, &state, now);
         self.observe_callouts(&state, now);
-        if let Some(track) = self.state.visible_track() {
-            self.last_track = Some(track.clone());
-        }
-        if matches!(state.phase, Phase::Initializing | Phase::Ready) {
-            self.last_track = None;
-        }
+        self.last_track = remembered_track(self.last_track.as_ref(), &self.state, &state);
         self.state = state;
         if let Some(resolution) = &resolution {
             self.finish_enqueue(resolution, window, cx);

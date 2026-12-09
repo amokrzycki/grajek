@@ -417,11 +417,8 @@ fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
         );
         // A phase change re-cards the stage without moving the composer: the card
         // reserves the title, channel, seek and times slots.
-        let stage = playing(
-            Phase::Playing,
-            Some(&"Żółć Привет 音楽 a long Unicode stage title ".repeat(6)),
-            84,
-        );
+        let long_title = "Żółć Привет 音楽 a long Unicode stage title ".repeat(6);
+        let stage = playing(Phase::Playing, Some(&long_title), 84);
         let mut six = with_lists(Phase::Playing, 6, 0);
         six.track = stage.track.clone();
         six.track_id = 1;
@@ -457,7 +454,7 @@ fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
                 Phase::Connecting => (Some("Joining voice…"), Some("Joining voice…")),
                 Phase::Resolving => (Some("Preparing your track…"), Some("Preparing…")),
                 // The last confirmed title survives the error, per the stage contract.
-                Phase::Error => (None, Some("Error")),
+                Phase::Error => (Some(long_title.as_str()), Some("Error")),
                 _ => (None, None),
             };
             states.send_replace(snapshot);

@@ -11,7 +11,6 @@ use crate::app::fmt::{heading_scale, label};
 use crate::style::{display_font_family, space};
 
 impl PlayerApp {
-    /// The controller owns every fact shown here.
     pub(super) fn setup_panel(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let (title, guidance, action) = if self.state.setup.bot.is_none() {

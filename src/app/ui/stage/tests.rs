@@ -1,7 +1,11 @@
 //! The stage mapping and copy as pure functions over the controller snapshot.
 
-use super::{Listening, StagePhase, listening};
+use std::time::Duration;
+
+use super::phase::remembered_track;
+use super::{Listening, StagePhase, StateMark, listening};
 use crate::app::transport::Pending;
+use crate::media::TrackInfo;
 use crate::player::{Phase, State};
 use crate::queue::QueueItem;
 
@@ -19,6 +23,15 @@ fn queued_item() -> QueueItem {
         url: "https://www.youtube.com/watch?v=kJQP7kiw5Fk".into(),
         title: Some("Pending track".into()),
         title_unavailable: false,
+    }
+}
+
+fn track(title: &str) -> TrackInfo {
+    TrackInfo {
+        title: Some(title.into()),
+        channel: Some("Channel".into()),
+        duration: Some(Duration::from_secs(225)),
+        seekable: true,
     }
 }
 
@@ -72,4 +85,98 @@ fn an_unavailable_controller_with_nothing_confirmed_shows_setup() {
         };
         assert_eq!(listening(&state, None), Listening::Setup);
     }
+}
+
+#[test]
+fn every_phase_carries_its_title_word_and_mark() {
+    let dot = crate::style::tertiary();
+    for (phase, title, word, mark) in [
+        (
+            StagePhase::Ready,
+            "Ready to play",
+            "Ready to play",
+            StateMark::Dot(dot),
+        ),
+        (
+            StagePhase::Initializing,
+            "Starting Grajek…",
+            "Starting…",
+            StateMark::Ellipsis,
+        ),
+        (
+            StagePhase::Joining,
+            "Joining voice…",
+            "Joining voice…",
+            StateMark::Ellipsis,
+        ),
+        (
+            StagePhase::Preparing,
+            "Preparing your track…",
+            "Preparing…",
+            StateMark::Ellipsis,
+        ),
+        (
+            StagePhase::Playing,
+            "Untitled track",
+            "Playing",
+            StateMark::Dot(dot),
+        ),
+        (
+            StagePhase::Paused,
+            "Untitled track",
+            "Paused",
+            StateMark::Dot(dot),
+        ),
+        (
+            StagePhase::Stopping,
+            "Stopping playback…",
+            "Stopping…",
+            StateMark::Ellipsis,
+        ),
+        (
+            StagePhase::Leaving,
+            "Leaving voice…",
+            "Leaving voice…",
+            StateMark::Ellipsis,
+        ),
+        (
+            StagePhase::Error,
+            "Playback stopped",
+            "Error",
+            StateMark::Alert,
+        ),
+    ] {
+        assert_eq!(phase.fallback_title(), title, "{phase:?}");
+        assert_eq!(phase.resting_word(), word, "{phase:?}");
+        assert_eq!(phase.mark(dot), mark, "{phase:?}");
+    }
+}
+
+#[test]
+fn closing_phases_keep_the_last_confirmed_track() {
+    let confirmed = track("Confirmed title");
+    let mut playing_state = snapshot(Phase::Playing);
+    playing_state.track = Some(confirmed.clone());
+    let stopping = snapshot(Phase::Stopping);
+
+    assert_eq!(
+        remembered_track(None, &playing_state, &stopping).as_ref(),
+        Some(&confirmed),
+        "the old snapshot's visible track becomes the remembered one"
+    );
+    assert_eq!(
+        remembered_track(Some(&confirmed), &stopping, &snapshot(Phase::Error)).as_ref(),
+        Some(&confirmed),
+        "an unrelated snapshot keeps the remembered track"
+    );
+    assert_eq!(
+        remembered_track(Some(&confirmed), &stopping, &snapshot(Phase::Initializing)),
+        None,
+        "a fresh start forgets it"
+    );
+    assert_eq!(
+        remembered_track(Some(&confirmed), &stopping, &snapshot(Phase::Ready)),
+        None,
+        "going idle forgets it"
+    );
 }
