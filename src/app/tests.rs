@@ -359,11 +359,11 @@ fn position_is_formatted_as_minutes_and_seconds() {
     assert_eq!(clock(Duration::from_secs(75 * 60 + 3)), "75:03");
     assert_eq!(
         format_remaining(Duration::from_secs(84), Duration::from_secs(225)),
-        "\u{2212}02:21"
+        "\u{2212}2:21"
     );
     assert_eq!(
         format_remaining(Duration::from_secs(300), Duration::from_secs(225)),
-        "\u{2212}00:00"
+        "\u{2212}0:00"
     );
 }
 

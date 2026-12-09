@@ -63,7 +63,7 @@ pub(in crate::app) fn remembered_track(
     if matches!(next.phase, Phase::Initializing | Phase::Ready) {
         return None;
     }
-    old.visible_track().cloned().or(previous.cloned())
+    old.visible_track().cloned().or_else(|| previous.cloned())
 }
 
 /// The times-row state: the mark, the state word and the color they render in.
@@ -96,7 +96,9 @@ impl PlayerApp {
             .and_then(|track| track.title.clone())
             .unwrap_or_else(|| phase.fallback_title().into());
         let color = match phase {
-            StagePhase::Playing => self.frame.settle(self.state.track_id, muted, theme.foreground),
+            StagePhase::Playing => self
+                .frame
+                .settle(self.state.track_id, muted, theme.foreground),
             _ => muted,
         };
         (title, color)
@@ -105,8 +107,8 @@ impl PlayerApp {
     pub(super) fn stage_word(&self, phase: StagePhase, theme: &Theme) -> StageWord {
         let muted = theme.muted_foreground;
         let (dot, resting, color): (Hsla, String, Hsla) = match phase {
-            StagePhase::Ready => (muted, phase.resting_word().into(), muted),
-            StagePhase::Initializing
+            StagePhase::Ready
+            | StagePhase::Initializing
             | StagePhase::Preparing
             | StagePhase::Stopping
             | StagePhase::Leaving => (muted, phase.resting_word().into(), muted),

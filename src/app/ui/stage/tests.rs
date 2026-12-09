@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use super::phase::remembered_track;
 use super::{Listening, StagePhase, StateMark, listening};
+use crate::app::fmt::{format_remaining, stage_clock};
 use crate::app::transport::Pending;
 use crate::media::TrackInfo;
 use crate::player::{Phase, State};
@@ -47,14 +48,15 @@ fn every_phase_maps_to_its_card_and_a_pending_request_invents_nothing() {
         (Phase::Playing, Listening::Stage(StagePhase::Playing)),
         (Phase::Paused, Listening::Stage(StagePhase::Paused)),
         (Phase::Stopping, Listening::Stage(StagePhase::Stopping)),
-        (
-            Phase::Disconnecting,
-            Listening::Stage(StagePhase::Leaving),
-        ),
+        (Phase::Disconnecting, Listening::Stage(StagePhase::Leaving)),
         (Phase::Error, Listening::Stage(StagePhase::Error)),
     ] {
         assert_eq!(listening(&snapshot(phase), None), expected);
-        for pending in [Some(Pending::Play), Some(Pending::Next), Some(Pending::Stop)] {
+        for pending in [
+            Some(Pending::Play),
+            Some(Pending::Next),
+            Some(Pending::Stop),
+        ] {
             assert_eq!(listening(&snapshot(phase), pending), expected, "{phase:?}");
         }
     }
@@ -67,9 +69,12 @@ fn idle_ready_shows_nothing_or_the_ready_card() {
     assert_eq!(listening(&empty, Some(Pending::Play)), Listening::Nothing);
     let queued = State {
         queue: vec![queued_item()],
-        ..empty.clone()
+        ..empty
     };
-    assert_eq!(listening(&queued, None), Listening::Stage(StagePhase::Ready));
+    assert_eq!(
+        listening(&queued, None),
+        Listening::Stage(StagePhase::Ready)
+    );
     assert_eq!(
         listening(&queued, Some(Pending::Next)),
         Listening::Stage(StagePhase::Ready)
@@ -150,6 +155,18 @@ fn every_phase_carries_its_title_word_and_mark() {
         assert_eq!(phase.resting_word(), word, "{phase:?}");
         assert_eq!(phase.mark(dot), mark, "{phase:?}");
     }
+}
+
+#[test]
+fn the_times_row_counts_minutes_without_a_leading_zero() {
+    assert_eq!(stage_clock(Duration::ZERO), "0:00");
+    assert_eq!(stage_clock(Duration::from_millis(59_999)), "0:59");
+    assert_eq!(stage_clock(Duration::from_secs(84)), "1:24");
+    assert_eq!(stage_clock(Duration::from_secs(75 * 60 + 3)), "75:03");
+    assert_eq!(
+        format_remaining(Duration::from_secs(84), Duration::from_secs(225)),
+        "\u{2212}2:21"
+    );
 }
 
 #[test]

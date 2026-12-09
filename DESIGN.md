@@ -492,30 +492,37 @@ until the route pill (issue #37) replaces them.
 or shadow. Every slot is reserved, so a phase change never moves the composer:
 a 24px route row (today's connection text until the route pill lands), the
 display-family title on at most two lines at 22/27 (20/25 compact) with the full
-title in its tooltip and accessible name, a 13/18 channel line that is empty when
-the channel is unknown, a 26px seek row holding the kit slider only with a
+title in its tooltip and accessible name, a channel line that keeps a reserved
+18px slot and stays empty when the channel is unknown so a phase change never
+moves the composer, a 26px seek row holding the kit slider only with a
 confirmed nonzero duration, a 13/18 tabular times row (elapsed left, state mark
-and word centered, remaining as −2:21 right; live and unknown durations show the
-elapsed time only, with no slider), and the transport row centered with a 20px gap. The transport
-order is Stop, play/pause, Next; the round restyle is issue #36. The playback
-error callout stays below the card, outside it, and is not slot-reserved.
+and word centered, remaining as −2:21 right; elapsed and remaining count
+minutes without a leading zero; live and unknown durations show the elapsed time
+only, with no slider), and the transport row centered with a 20px gap. The
+transport order is Stop, play/pause, Next; the round restyle is issue #36. The
+playback error callout stays below the card, outside it, and is not
+slot-reserved.
 
 **Phases.** `StagePhase` maps the controller snapshot; the card never shows
-anything the snapshot has not confirmed. Initializing shows "Starting Grajek…"
-and an ellipsis mark with "Starting…"; an accepted Play or Next that the
-controller has not yet reported uses the same presentation so Stop stays
-reachable. Connecting shows the known title else "Joining voice…" with
-"Joining {channel}…"; Resolving shows the known title else "Preparing your
-track…" with "Preparing…"; both keep only Stop enabled. Playing shows the title
-in text colour with a static brass dot and "Playing" in accent; Paused dims the
-title to secondary, greys the dot and offers Resume; Stopping and Disconnecting
-show "Stopping playback…" and "Leaving voice…" with the transport disabled;
-Error keeps the last confirmed title (or "Playback stopped") with a danger alert
-mark and transport per the controller. Seek gestures still occupy the word slot
-with Preview and Seeking text.
+anything the snapshot has not confirmed, and an accepted Play or Next does not
+invent a phase — only the transport's Stop follows the accepted request. The
+card appears once the controller reports Initializing. Initializing shows
+"Starting Grajek…" and an ellipsis mark with "Starting…". Connecting shows the
+known title else "Joining voice…" with "Joining {channel}…"; Resolving shows the
+known title else "Preparing your track…" with "Preparing…"; both keep only Stop
+enabled. Playing shows the title in text colour with a static brass dot and
+"Playing" in accent; Paused dims the title to secondary, greys the dot and offers
+Resume; Stopping and Disconnecting show the known title in secondary (else
+"Stopping playback…" and "Leaving voice…") with "Stopping…" and "Leaving voice…"
+as the state word, the channel line kept while known, and the transport
+disabled; Error keeps the last confirmed title (or "Playback stopped") with a
+danger alert mark and transport per the controller. Seek gestures still occupy
+the word slot with Preview and Seeking text.
 
 **Ready card.** An idle pending queue shows the ready card: "Ready to play"
 (footnote, tertiary), "{n} tracks in Up next" (display style), "Starts with
-{first title}" (callout, secondary) and a primary Play queue action. Idle with an
+{first title}" (callout, secondary) and a primary Play queue action. It reserves
+the same title, channel, seek, times and action slots as the stage card, so
+replacing it with any phase card never moves the composer. Idle with an
 empty queue shows no card at all. Setup guidance while Discord is unavailable is
 unchanged.

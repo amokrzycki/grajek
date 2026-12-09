@@ -22,6 +22,10 @@ const CHANNEL_ROW: Pixels = px(18.);
 /// The kit slider's 24 px hit area plus its reserved 1 px focus boundary.
 const SEEK_ROW: Pixels = px(26.);
 const TIMES_ROW: Pixels = px(18.);
+const TITLE_GAP: Pixels = px(10.);
+const ROW_GAP: Pixels = px(2.);
+const SLOT_GAP: Pixels = px(6.);
+const WORD_GAP: Pixels = px(6.);
 
 /// The controller phase as the stage card presents it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

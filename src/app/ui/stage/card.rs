@@ -9,17 +9,19 @@ use gpui_kit::{
 use std::time::Duration;
 
 use crate::app::PlayerApp;
-use crate::app::fmt::{clock, format_remaining, heading_scale, label};
+use crate::app::fmt::{compact, format_remaining, heading_scale, label, stage_clock};
 use crate::app::ui::help::HelpExt;
 use crate::app::ui::route::{connection, connection_color};
-use crate::style::{self, display_font_family, space, tnum};
+use crate::style::{self, display_font_family, tnum};
 
 use super::phase::StageWord;
-use super::{CHANNEL_ROW, ROUTE_ROW, SEEK_ROW, StagePhase, StateMark, TIMES_ROW};
+use super::{
+    CHANNEL_ROW, ROUTE_ROW, ROW_GAP, SEEK_ROW, SLOT_GAP, StagePhase, StateMark, TIMES_ROW,
+    TITLE_GAP, WORD_GAP,
+};
 
 impl PlayerApp {
     fn card_shell(window: &Window, cx: &Context<Self>) -> gpui_kit::Stateful<gpui_kit::Div> {
-        let compact = window.viewport_size().height <= crate::app::fmt::COMPACT_HEIGHT;
         div()
             .id("stage-card")
             .flex()
@@ -27,7 +29,7 @@ impl PlayerApp {
             .flex_col()
             .rounded(crate::style::radius::LG)
             .bg(cx.theme().muted)
-            .p(if compact { px(12.) } else { px(16.) })
+            .p(if compact(window) { px(12.) } else { px(16.) })
     }
 
     fn route_row(&self, cx: &Context<Self>) -> impl IntoElement {
@@ -75,33 +77,40 @@ impl PlayerApp {
             .child(self.route_row(cx))
             .child(
                 div()
-                    .mt(px(10.))
+                    .mt(TITLE_GAP)
                     .flex_none()
-                    .text_xs()
-                    .line_height(px(16.))
-                    .text_color(style::tertiary())
-                    .child("Ready to play"),
-            )
-            .child(
-                div()
-                    .id("stage-ready")
-                    .mt(px(2.))
-                    .flex_none()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(title_size)
-                    .line_height(title_line)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .when_some(display_font_family(), Styled::font_family)
-                    .text_color(theme.foreground)
-                    .child(count_line)
-                    .test_support(),
+                    .min_h(title_line * 2.)
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_xs()
+                            .line_height(px(16.))
+                            .text_color(style::tertiary())
+                            .child("Ready to play"),
+                    )
+                    .child(
+                        div()
+                            .id("stage-ready")
+                            .mt(ROW_GAP)
+                            .flex_none()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(title_size)
+                            .line_height(title_line)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .when_some(display_font_family(), Styled::font_family)
+                            .text_color(theme.foreground)
+                            .child(count_line.clone())
+                            .aria_label(count_line)
+                            .test_support(),
+                    ),
             )
             .child(
                 div()
                     .id("stage-starts")
-                    .mt(px(2.))
+                    .mt(ROW_GAP)
                     .flex_none()
+                    .h(CHANNEL_ROW)
                     .min_w_0()
                     .truncate()
                     .text_size(px(13.))
@@ -111,11 +120,14 @@ impl PlayerApp {
                     .help(starts, &self.help)
                     .test_support(),
             )
+            .child(div().mt(SLOT_GAP).flex_none().h(SEEK_ROW))
+            .child(div().flex_none().h(TIMES_ROW))
             .child(
                 div()
-                    .mt(space::DETAIL)
+                    .mt(SLOT_GAP)
                     .flex()
                     .flex_none()
+                    .justify_center()
                     .child(self.play_queue_button(cx)),
             )
     }
@@ -138,7 +150,7 @@ impl PlayerApp {
         let channel_row: gpui_kit::AnyElement = match channel {
             Some(channel) => div()
                 .id("stage-channel")
-                .mt(px(2.))
+                .mt(ROW_GAP)
                 .flex_none()
                 .h(CHANNEL_ROW)
                 .min_w_0()
@@ -151,7 +163,7 @@ impl PlayerApp {
                 .test_support()
                 .into_any_element(),
             None => div()
-                .mt(px(2.))
+                .mt(ROW_GAP)
                 .flex_none()
                 .h(CHANNEL_ROW)
                 .into_any_element(),
@@ -160,7 +172,7 @@ impl PlayerApp {
             .child(self.route_row(cx))
             .child(
                 div()
-                    .mt(px(10.))
+                    .mt(TITLE_GAP)
                     .flex()
                     .flex_none()
                     .items_center()
@@ -187,7 +199,7 @@ impl PlayerApp {
             .child(channel_row)
             .child(
                 div()
-                    .mt(px(6.))
+                    .mt(SLOT_GAP)
                     .flex()
                     .flex_none()
                     .h(SEEK_ROW)
@@ -197,7 +209,7 @@ impl PlayerApp {
             .child(self.times_row(phase, word, duration, cx))
             .child(
                 div()
-                    .mt(px(6.))
+                    .mt(SLOT_GAP)
                     .flex()
                     .flex_none()
                     .justify_center()
@@ -214,7 +226,7 @@ impl PlayerApp {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let measured = matches!(phase, StagePhase::Playing | StagePhase::Paused);
-        let elapsed = measured.then(|| clock(self.state.position));
+        let elapsed = measured.then(|| stage_clock(self.state.position));
         let remaining = duration
             .filter(|_| measured)
             .map(|duration| format_remaining(self.state.position, duration));
@@ -264,7 +276,7 @@ impl PlayerApp {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(WORD_GAP)
                     .role(gpui_kit::Role::Status)
                     .text_color(word.color)
                     .child(mark_element)

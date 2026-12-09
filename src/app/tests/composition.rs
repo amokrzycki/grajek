@@ -484,6 +484,39 @@ fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_ready_card_reserves_the_stage_card_height(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, states), _) =
+            open_at(cx, with_lists(Phase::Ready, 6, 0), width, height);
+        assert!(
+            present(cx, window, "stage-card"),
+            "{width}: the ready card is on stage"
+        );
+        assert_eq!(text(cx, window, "stage-ready"), "6 tracks in Up next");
+        let composer = bounds(cx, window, "link-entry");
+
+        states.send_replace(with_lists(Phase::Initializing, 6, 0));
+        settle(cx, window);
+        assert_eq!(text(cx, window, "title"), "Starting Grajek…");
+        assert_eq!(
+            bounds(cx, window, "link-entry"),
+            composer,
+            "{width}: Initializing keeps the composer seated"
+        );
+
+        let long_title = "Żółć Привет 音楽 a long Unicode stage title ".repeat(6);
+        states.send_replace(playing(Phase::Playing, Some(&long_title), 84));
+        settle(cx, window);
+        assert_eq!(text(cx, window, "seek-status"), "Playing");
+        assert_eq!(
+            bounds(cx, window, "link-entry"),
+            composer,
+            "{width}: Playing keeps the composer seated"
+        );
+    }
+}
+
+#[gpui_kit::test]
 fn alt_arrows_and_delete_act_on_the_focused_entry(cx: &mut TestAppContext) {
     let (window, _, mut received, _) = open(cx, with_lists(Phase::Ready, 3, 0));
     tab_until(cx, window, ("queue-more", 10_u64));

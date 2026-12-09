@@ -9,7 +9,7 @@ use gpui_kit::{
 use std::time::Duration;
 
 use super::PlayerApp;
-use super::fmt::clock;
+use super::fmt::{clock, stage_clock};
 use crate::player::{Command, SeekStatus, seek_target};
 
 /// Slider positions are normalized to this range; seconds come from the track duration.
@@ -165,7 +165,7 @@ impl PlayerApp {
 
     pub(super) fn progress_status(&self, resting: &str) -> String {
         if let Some(target) = self.progress_preview {
-            format!("Preview {}", clock(target))
+            format!("Preview {}", stage_clock(target))
         } else if matches!(self.state.seek, SeekStatus::Pending(_)) {
             "Seeking…".into()
         } else {

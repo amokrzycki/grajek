@@ -72,7 +72,7 @@ impl Render for PlayerApp {
         }
         // The three jobs (stage, adding music, up next) are separated by larger,
         // unequal gaps so they read as regions without borders.
-        let compact = window.viewport_size().height <= fmt::COMPACT_HEIGHT;
+        let compact = fmt::compact(window);
         let (after_header, before_composer, before_queue) = if compact {
             (px(8.), px(10.), px(8.))
         } else {
