@@ -3,8 +3,10 @@
 mod card;
 mod phase;
 mod setup;
+#[cfg(test)]
+mod tests;
 
-use crate::player::Phase;
+use crate::player::{Phase, State};
 use gpui_kit::{
     AnyElement, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Styled,
     TestSupportExt, Window, div, px,
@@ -49,38 +51,37 @@ pub(super) enum StateMark {
     Alert,
 }
 
+/// The card follows the confirmed snapshot alone; an accepted request never invents a phase.
+pub(in crate::app) fn listening(state: &State, _pending: Option<Pending>) -> Listening {
+    if !state.available
+        && state.visible_track().is_none()
+        && matches!(state.phase, Phase::Ready | Phase::Error)
+    {
+        return Listening::Setup;
+    }
+    let phase = match state.phase {
+        Phase::Ready => {
+            return if state.queue.is_empty() {
+                Listening::Nothing
+            } else {
+                Listening::Stage(StagePhase::Ready)
+            };
+        }
+        Phase::Initializing => StagePhase::Initializing,
+        Phase::Connecting => StagePhase::Joining,
+        Phase::Resolving => StagePhase::Preparing,
+        Phase::Playing => StagePhase::Playing,
+        Phase::Paused => StagePhase::Paused,
+        Phase::Stopping => StagePhase::Stopping,
+        Phase::Disconnecting => StagePhase::Leaving,
+        Phase::Error => StagePhase::Error,
+    };
+    Listening::Stage(phase)
+}
+
 impl PlayerApp {
     pub(in crate::app) fn listening(&self) -> Listening {
-        let state = &self.state;
-        if !state.available
-            && state.visible_track().is_none()
-            && matches!(state.phase, Phase::Ready | Phase::Error)
-        {
-            return Listening::Setup;
-        }
-        let phase = match state.phase {
-            Phase::Ready => {
-                // An accepted Play or Next has not been reported as a phase yet;
-                // the Starting card keeps Stop reachable until the controller speaks.
-                if matches!(self.pending, Some(Pending::Play | Pending::Next)) {
-                    return Listening::Stage(StagePhase::Initializing);
-                }
-                return if state.queue.is_empty() {
-                    Listening::Nothing
-                } else {
-                    Listening::Stage(StagePhase::Ready)
-                };
-            }
-            Phase::Initializing => StagePhase::Initializing,
-            Phase::Connecting => StagePhase::Joining,
-            Phase::Resolving => StagePhase::Preparing,
-            Phase::Playing => StagePhase::Playing,
-            Phase::Paused => StagePhase::Paused,
-            Phase::Stopping => StagePhase::Stopping,
-            Phase::Disconnecting => StagePhase::Leaving,
-            Phase::Error => StagePhase::Error,
-        };
-        Listening::Stage(phase)
+        listening(&self.state, self.pending)
     }
 
     pub(in crate::app) fn listening_surface(

@@ -22,7 +22,7 @@ use keys::FieldKey;
 pub(super) use link::LinkKind;
 
 use crate::{
-    player::{Command, Phase, Placement, RepeatMode},
+    player::{Command, Placement, RepeatMode},
     playlist::ImportStatus,
 };
 
@@ -230,8 +230,20 @@ impl PlayerApp {
         let query = LinkKind::of(&self.input_text(cx)) == LinkKind::Query;
         let boundary = self.focus.editing_border(focused, cx);
         let primary = self.state.available
-            && !matches!(self.state.phase, Phase::Playing | Phase::Paused)
-            && !matches!(self.listening(), Listening::Stage(StagePhase::Ready));
+            && match self.listening() {
+                Listening::Stage(StagePhase::Playing | StagePhase::Paused | StagePhase::Ready) => {
+                    false
+                }
+                Listening::Stage(
+                    StagePhase::Initializing
+                    | StagePhase::Joining
+                    | StagePhase::Preparing
+                    | StagePhase::Stopping
+                    | StagePhase::Leaving
+                    | StagePhase::Error,
+                ) => true,
+                Listening::Nothing | Listening::Setup => true,
+            };
         div()
             .id("url")
             .flex()

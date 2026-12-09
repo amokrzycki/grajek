@@ -4,7 +4,7 @@ use gpui_kit::assets::IconName as AudioIcon;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, Size, button::ButtonVariants};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, TestSupportExt, div, px,
 };
 
@@ -15,7 +15,7 @@ use super::route::{connection, connection_color};
 use super::stage::Listening;
 
 impl PlayerApp {
-    /// Today's connection context, kept in the header only while no stage card exists.
+    /// The connection context while no stage card exists.
     fn header_connection(&self, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let status_color = connection_color(&self.state, theme);
@@ -74,9 +74,10 @@ impl PlayerApp {
         } else {
             (AudioIcon::Settings, "Discord settings")
         };
-        // With no stage card the header keeps the connection context until the
-        // route pill takes the slot.
-        let show_connection = matches!(self.listening(), Listening::Nothing | Listening::Setup);
+        let middle: AnyElement = match self.listening() {
+            Listening::Nothing | Listening::Setup => self.header_connection(cx).into_any_element(),
+            Listening::Stage(_) => div().flex_1().h(px(24.)).into_any_element(),
+        };
         div()
             .id("player-header")
             .test_support()
@@ -93,12 +94,7 @@ impl PlayerApp {
                     .when_some(crate::style::display_font_family(), Styled::font_family)
                     .child("Grajek"),
             )
-            .when(show_connection, |header| {
-                header.child(self.header_connection(cx))
-            })
-            .when(!show_connection, |header| {
-                header.child(div().flex_1()).h(px(24.))
-            })
+            .child(middle)
             .child(
                 div()
                     .flex()

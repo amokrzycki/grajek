@@ -396,6 +396,8 @@ fn paste_enter_duplicate_play_and_stop(cx: &mut TestAppContext) {
         received.try_recv().is_err(),
         "busy UI must reject duplicate Play"
     );
+    states.send_replace(state(Phase::Connecting));
+    cx.run_until_parked();
     click(cx, window, "stop");
     assert!(matches!(received.try_recv(), Ok(Command::Stop)));
     states.send_replace(state(Phase::Ready));
