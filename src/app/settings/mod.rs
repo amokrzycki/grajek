@@ -77,7 +77,7 @@ impl PlayerApp {
             .p(if compact { space::DETAIL } else { space::INSET })
             .flex()
             .flex_col()
-            .gap(space::DETAIL)
+            .gap(space::WIDE)
             .on_key_down(
                 cx.listener(|this, event: &gpui_kit::KeyDownEvent, window, cx| {
                     if escape(&event.keystroke.key) {

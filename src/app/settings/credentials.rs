@@ -28,7 +28,7 @@ impl PlayerApp {
             .when(self.state.setup.bot.is_none(), |panel| panel.child(detail("Play YouTube in a Discord voice channel through your own bot.", cx)))
             .child(div().flex().flex_col().gap_1()
                 .child("Bot token")
-                .child(Input::new(&self.token).focus_bordered(self.focus.keyboard || self.token_error).border_color(self.focus.editing_border(self.token.read(cx).focus_handle(cx).is_focused(window), cx)).id("bot-token").aria_label("Discord bot token").disabled(busy).reveal("token-control", &self.settings_scroll)))
+                .child(Input::new(&self.token).focus_bordered(self.focus.keyboard || self.token_error).border_color(self.focus.editing_border(self.token.read(cx).focus_handle(cx).is_focused(window), cx)).id("bot-token").aria_label("Bot token").disabled(busy).reveal("token-control", &self.settings_scroll)))
             .when(self.token_error, |panel| panel.child(div().id("token-error").role(gpui_kit::Role::Alert).text_xs().text_color(cx.theme().danger).child("Paste a bot token before connecting.").test_support()))
             .child(div().flex().flex_wrap().gap_2()
                 .child(self.focus.button("save-token")

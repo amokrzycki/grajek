@@ -95,8 +95,7 @@ impl SelectDelegate for Choices {
             div()
                 .id(("destination-choice", item.id))
                 .w_full()
-                .min_h(px(48.))
-                .py_1()
+                .h(px(48.))
                 .flex()
                 .items_center()
                 .gap_2()
@@ -138,6 +137,8 @@ impl SelectDelegate for Choices {
                         .children(reason.map(|reason| {
                             div()
                                 .id(("destination-reason", item.id))
+                                .min_w_0()
+                                .truncate()
                                 .text_xs()
                                 .line_height(px(16.))
                                 .text_color(cx.theme().muted_foreground)

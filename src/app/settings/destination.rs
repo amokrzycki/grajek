@@ -28,7 +28,7 @@ impl PlayerApp {
         &self,
         id: &'static str,
         label: &'static str,
-        disabled: bool,
+        request: Option<Request>,
         cx: &Context<Self>,
     ) -> gpui_kit::component::button::Button {
         self.focus
@@ -39,9 +39,11 @@ impl PlayerApp {
             .rounded(px(16.))
             .accessibility_label(label)
             .help(label, &self.help)
-            .disabled(disabled)
-            .on_click(cx.listener(|this, _, _, _| {
-                this.send(Command::Setup(Request::Refresh));
+            .disabled(request.is_none() || self.state.setup_busy)
+            .on_click(cx.listener(move |this, _, _, _| {
+                if let Some(request) = request.clone() {
+                    this.send(Command::Setup(request));
+                }
             }))
     }
 
@@ -67,7 +69,7 @@ impl PlayerApp {
                         .bg(cx.theme().muted).text_color(cx.theme().foreground).rounded(cx.theme().radius)
                         .border_1().border_color(self.focus.editing_border(self.server_select.read(cx).focus_handle(cx).is_focused(window), cx)).id("server-selector").w_full().flex_1().min_w_0().h(px(32.)).accessibility_label("Discord server")
                         .placeholder("Choose a server").menu_max_h(px(224.)).when(busy || setup.servers.is_empty(), |select| select.opacity(0.5)).disabled(busy || setup.servers.is_empty()).reveal("server-control", &self.settings_scroll)))
-                    .child(self.destination_refresh("refresh-servers", "Refresh servers", busy, cx).reveal("refresh-server-control", &self.settings_scroll)),
+                    .child(self.destination_refresh("refresh-servers", "Refresh servers", Some(Request::Refresh), cx).reveal("refresh-server-control", &self.settings_scroll)),
             )
             .when(setup.servers.is_empty() && !busy, |panel| panel.child(detail("No servers found. Invite this bot to your server, then refresh.", cx)))
             .child(
@@ -83,18 +85,11 @@ impl PlayerApp {
                         .border_1().border_color(self.focus.editing_border(self.channel_select.read(cx).focus_handle(cx).is_focused(window), cx)).id("channel-selector").w_full().flex_1().min_w_0().h(px(32.)).accessibility_label("Discord voice channel")
                         .placeholder(if setup.browsing.is_none() { "Choose a server first" } else { "Choose a voice channel" })
                         .menu_max_h(px(224.)).when(busy || setup.browsing.is_none() || setup.channels.is_empty(), |select| select.opacity(0.5)).disabled(busy || setup.browsing.is_none() || setup.channels.is_empty()).reveal("channel-control", &self.settings_scroll)))
-                    .child(self.destination_refresh("refresh-channels", "Refresh channels", busy || setup.browsing.is_none(), cx).on_click(cx.listener(|this, _, _, _| {
-                        if let Some(guild) = this.state.setup.browsing {
-                            this.send(Command::Setup(Request::Channels(guild)));
-                        }
-                    })).reveal("refresh-channel-control", &self.settings_scroll)),            )
+                    .child(self.destination_refresh("refresh-channels", "Refresh channels", setup.browsing.map(Request::Channels), cx).reveal("refresh-channel-control", &self.settings_scroll)),            )
             .when(setup.browsing.is_some() && setup.channels.is_empty() && !busy, |panel| panel.child(detail("No voice channels found. Check the bot’s access in this server, then refresh.", cx)))
             .child(
-                div()
-                    .text_xs()
-                    .line_height(px(16.))
-                    .text_color(style::tertiary())
-                    .child("Unavailable channels show the reason in the list."),
+                footnote("Unavailable channels show the reason in the list.")
+                    .text_color(style::tertiary()),
             );
         if let Some(destination_info) = &setup.destination {
             destination = destination.child(
