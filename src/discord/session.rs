@@ -50,6 +50,7 @@ impl Discord {
                 ready: ready_tx,
                 health: health_tx.clone(),
                 user: user.id,
+                probe: Default::default(),
             })
             .register_songbird_with(manager.clone())
             .await

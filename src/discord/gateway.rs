@@ -1,6 +1,7 @@
 use serenity::{
     all::{
-        ConnectionStage, Context, EventHandler, Ready, ShardStageUpdateEvent, UserId, VoiceState,
+        ChannelId, ConnectionStage, Context, EventHandler, GuildId, Ready, ResumedEvent,
+        ShardStageUpdateEvent, UserId, VoiceState,
     },
     async_trait,
 };
@@ -14,6 +15,52 @@ pub(super) struct GatewayEvents {
     pub(super) ready: watch::Sender<bool>,
     pub(super) health: watch::Sender<Health>,
     pub(super) user: UserId,
+    pub(super) probe: std::sync::Mutex<Probe>,
+}
+
+/// Spike S4 only: who sits in which voice channel, per guild, as the gateway reports it.
+#[derive(Default)]
+pub(super) struct Probe {
+    channels:
+        std::collections::HashMap<GuildId, std::collections::HashMap<UserId, (ChannelId, bool)>>,
+}
+
+impl GatewayEvents {
+    fn report(&self, event: &str, guild: GuildId) {
+        let health = self.health.borrow();
+        let Some(destination) = &health.setup.destination else {
+            tracing::info!(target: "listeners", event, "no destination selected");
+            return;
+        };
+        if destination.guild != guild {
+            return;
+        }
+        let probe = self.probe.lock().expect("probe lock");
+        let members = probe.channels.get(&guild);
+        let in_channel = members
+            .into_iter()
+            .flatten()
+            .filter(|(_, (channel, _))| *channel == destination.channel);
+        let (mut humans, mut bots, mut me) = (0, 0, false);
+        for (user, (_, bot)) in in_channel {
+            if *user == self.user {
+                me = true;
+            } else if *bot {
+                bots += 1;
+            } else {
+                humans += 1;
+            }
+        }
+        tracing::info!(
+            target: "listeners",
+            event,
+            channel = %destination.channel,
+            listeners = humans,
+            other_bots = bots,
+            grajek_in_channel = me,
+            guild_voice_states = members.map_or(0, |m| m.len()),
+        );
+    }
 }
 
 #[async_trait]
@@ -32,6 +79,21 @@ impl EventHandler for GatewayEvents {
     }
 
     async fn guild_create(&self, _: Context, guild: serenity::all::Guild, _: Option<bool>) {
+        {
+            let mut probe = self.probe.lock().expect("probe lock");
+            let seeded = guild
+                .voice_states
+                .values()
+                .filter_map(|state| {
+                    let bot = state.member.as_ref().is_some_and(|member| member.user.bot);
+                    state
+                        .channel_id
+                        .map(|channel| (state.user_id, (channel, bot)))
+                })
+                .collect();
+            probe.channels.insert(guild.id, seeded);
+        }
+        self.report("seed from GUILD_CREATE", guild.id);
         self.health.send_modify(|health| {
             if health.session_epoch != self.epoch {
                 return;
@@ -158,7 +220,43 @@ impl EventHandler for GatewayEvents {
         });
     }
 
-    async fn voice_state_update(&self, _: Context, _: Option<VoiceState>, new: VoiceState) {
+    async fn resume(&self, _: Context, _: ResumedEvent) {
+        tracing::info!(target: "listeners", "gateway RESUMED; missed events replay next");
+        let guilds: Vec<GuildId> = self
+            .probe
+            .lock()
+            .expect("probe lock")
+            .channels
+            .keys()
+            .copied()
+            .collect();
+        for guild in guilds {
+            self.report("after resume", guild);
+        }
+    }
+
+    async fn voice_state_update(&self, _: Context, old: Option<VoiceState>, new: VoiceState) {
+        if let Some(guild) = new.guild_id {
+            let event = {
+                let mut probe = self.probe.lock().expect("probe lock");
+                let members = probe.channels.entry(guild).or_default();
+                let before = members.get(&new.user_id).map(|(channel, _)| *channel);
+                let bot = new.member.as_ref().is_some_and(|member| member.user.bot);
+                match new.channel_id {
+                    Some(channel) => members.insert(new.user_id, (channel, bot)),
+                    None => members.remove(&new.user_id),
+                };
+                match (before, new.channel_id) {
+                    (None, Some(_)) => "join",
+                    (Some(_), None) => "leave",
+                    (Some(a), Some(b)) if a != b => "move",
+                    _ => "state change (mute, deafen or stream)",
+                }
+            };
+            let _ = old;
+            tracing::info!(target: "listeners", event, user = %new.user_id, "voice state");
+            self.report(event, guild);
+        }
         if new.user_id == self.user {
             self.health.send_if_modified(|health| {
                 if health.session_epoch != self.epoch {
