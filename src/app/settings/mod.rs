@@ -1,6 +1,8 @@
+mod confirmation;
 mod connection;
 mod credentials;
 mod destination;
+mod header;
 mod preferences;
 mod reveal;
 mod selectors;
@@ -8,9 +10,8 @@ use reveal::RevealExt;
 
 pub(super) use selectors::{DestinationSelect, selectors};
 
-use gpui_kit::assets::IconName as AudioIcon;
 use gpui_kit::component::{
-    ActiveTheme, Disableable, Sizable, button::ButtonVariants, scroll::ScrollableElement,
+    ActiveTheme, Disableable, button::ButtonVariants, scroll::ScrollableElement,
 };
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -23,7 +24,6 @@ use crate::style::{self, space};
 use super::PlayerApp;
 use super::fmt::COMPACT_HEIGHT;
 use super::ui::escape;
-use super::ui::help::HelpExt;
 
 impl PlayerApp {
     /// The motion frame asks Settings which disclosure heights to sample; the
@@ -62,120 +62,6 @@ impl PlayerApp {
 
     pub(super) fn credentials_visible(&self) -> bool {
         !self.state.setup.external && (self.state.setup.bot.is_none() || self.credentials_open)
-    }
-
-    fn settings_header(&self, cx: &Context<Self>) -> impl IntoElement {
-        div()
-            .id("settings-header")
-            .test_support()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap_2()
-            .child(
-                self.focus
-                    .button("settings")
-                    .icon(AudioIcon::ArrowLeft)
-                    .ghost()
-                    .with_size(px(28.))
-                    .rounded(px(6.))
-                    .accessibility_label("Back to player")
-                    .help("Back to player", &self.help)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.leave_settings(window, cx);
-                        this.help.dismiss(cx);
-                        cx.notify();
-                    })),
-            )
-            .child(
-                div()
-                    .text_size(px(17.))
-                    .line_height(px(22.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Discord settings"),
-            )
-    }
-
-    fn switch_consequence(&self, cx: &Context<Self>) -> String {
-        let setup = &self.state.setup;
-        let current = setup
-            .destination
-            .as_ref()
-            .map(|destination| destination.channel_name.as_str());
-        let chosen = self
-            .channel_select
-            .read(cx)
-            .selected_value()
-            .and_then(|id| {
-                setup
-                    .channels
-                    .iter()
-                    .find(|channel| channel.id.get() == *id)
-            })
-            .map(|channel| channel.name.as_str());
-        match (current, chosen) {
-            (Some(current), Some(chosen)) => format!(
-                "Music stops in {current}. The queue stays and you can start it in {chosen}."
-            ),
-            (Some(current), None) => format!("Music stops in {current}. The queue stays."),
-            _ => "The current track stops. The queue stays.".into(),
-        }
-    }
-
-    fn confirmation(&self, cx: &Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        div()
-            .id("setup-confirmation")
-            .test_support()
-            .role(gpui_kit::Role::Alert)
-            .flex()
-            .flex_col()
-            .gap_2()
-            .bg(style::danger_surface())
-            .rounded(theme.radius_lg)
-            .p(space::DETAIL)
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Stop playback and switch?"),
-            )
-            .child(self.switch_consequence(cx))
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(
-                        gpui_kit::base::Button::new("confirm-setup")
-                            .track_focus(&self.confirm_setup_focus)
-                            .accessibility_label("Stop and switch")
-                            .h(px(32.))
-                            .px_3()
-                            .rounded(theme.radius)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(theme.button_danger)
-                            .text_color(theme.button_danger_foreground)
-                            .border_1()
-                            .border_color(theme.button_danger)
-                            .hover(|button| button.bg(theme.button_danger_hover))
-                            .active(|button| button.bg(theme.button_danger_active))
-                            .focus_visible(|button| button.border_2().border_color(theme.primary))
-                            .child("Stop and switch")
-                            .on_click(cx.listener(|this, _, _, _| {
-                                this.send(Command::ConfirmSetup(true));
-                            })),
-                    )
-                    .child(
-                        self.focus
-                            .button("cancel-setup")
-                            .secondary()
-                            .label("Keep playing")
-                            .on_click(cx.listener(|this, _, _, _| {
-                                this.send(Command::ConfirmSetup(false));
-                            })),
-                    ),
-            )
     }
 
     pub(super) fn settings_surface(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
