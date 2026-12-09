@@ -22,7 +22,7 @@ impl PlayerApp {
         } else {
             (
                 "Choose where to play",
-                "Select a server and voice channel in Discord settings.",
+                "Pick the Discord server and voice channel where Grajek plays.",
                 "Choose destination",
             )
         };
