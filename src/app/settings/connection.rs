@@ -14,39 +14,70 @@ use super::group;
 use super::heading;
 use super::reveal::RevealExt;
 
-impl PlayerApp {
-    fn setup_status(&self) -> &'static str {
-        if self.state.setup_busy {
-            "Connecting or updating Discord…"
-        } else {
-            match self.state.setup.status {
-                Status::NeedsToken => "Connect a bot to get started",
-                Status::Checking => "Checking bot credentials…",
-                Status::NeedsDestination | Status::Ready => "Bot connected",
-                Status::Failed(_) if self.state.setup.bot.is_some() => "Discord needs attention",
-                Status::Failed(_) => "Couldn’t connect the bot",
-            }
+/// The bot connection's visible state, derived once from the snapshot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BotState {
+    /// The setup request is in flight.
+    Busy,
+    /// Credentials are being checked.
+    Checking,
+    /// A bot is configured and the status is healthy.
+    Connected,
+    /// No bot is configured yet, including a failure before one connected.
+    Unconnected,
+    /// The last request failed.
+    Failed { connected: bool },
+}
+
+impl BotState {
+    fn derive(busy: bool, status: &Status, configured: bool) -> Self {
+        if busy {
+            return Self::Busy;
+        }
+        match status {
+            Status::Failed(_) => Self::Failed {
+                connected: configured,
+            },
+            Status::Checking => Self::Checking,
+            Status::NeedsToken | Status::NeedsDestination | Status::Ready => configured
+                .then_some(Self::Connected)
+                .unwrap_or(Self::Unconnected),
         }
     }
 
-    fn bot_dot(&self, theme: &gpui_kit::component::Theme, busy: bool) -> gpui_kit::Hsla {
-        if matches!(self.state.setup.status, Status::Failed(_)) {
-            theme.danger
-        } else if self.state.setup.bot.is_some()
-            && !busy
-            && !matches!(self.state.setup.status, Status::Checking)
-        {
-            theme.green
-        } else {
-            theme.muted_foreground
+    fn label(self) -> &'static str {
+        match self {
+            Self::Busy => "Connecting or updating Discord…",
+            Self::Checking => "Checking bot credentials…",
+            Self::Connected => "Bot connected",
+            Self::Unconnected => "Connect your Discord bot",
+            Self::Failed { connected: true } => "Discord needs attention",
+            Self::Failed { connected: false } => "Connect your Discord bot",
         }
+    }
+
+    fn dot_color(self, theme: &gpui_kit::component::Theme) -> gpui_kit::Hsla {
+        match self {
+            Self::Connected => theme.green,
+            Self::Failed { .. } => theme.danger,
+            Self::Busy | Self::Checking | Self::Unconnected => theme.muted_foreground,
+        }
+    }
+}
+
+impl PlayerApp {
+    fn bot_state(&self) -> BotState {
+        BotState::derive(
+            self.state.setup_busy,
+            &self.state.setup.status,
+            self.state.setup.bot.is_some(),
+        )
     }
 
     fn bot_row(&self, cx: &Context<Self>) -> impl IntoElement {
         let setup = &self.state.setup;
-        let busy = self.state.setup_busy;
+        let state = self.bot_state();
         let configured = setup.bot.is_some();
-        let status = self.setup_status();
         div()
             .flex()
             .items_center()
@@ -56,7 +87,7 @@ impl PlayerApp {
                     .size(px(8.))
                     .flex_none()
                     .rounded_full()
-                    .bg(self.bot_dot(cx.theme(), busy)),
+                    .bg(state.dot_color(cx.theme())),
             )
             .child(
                 div()
@@ -65,13 +96,7 @@ impl PlayerApp {
                     .flex_1()
                     .min_w_0()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(
-                        if configured || busy || matches!(setup.status, Status::Checking) {
-                            status
-                        } else {
-                            "Connect your Discord bot"
-                        },
-                    ),
+                    .child(state.label()),
             )
             .when(configured && !setup.external, |row| {
                 row.child(
