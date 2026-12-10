@@ -42,6 +42,16 @@ struct ControlCopy {
     stop_tip: &'static str,
 }
 
+/// The toggle's glyph: Pause only while Playing is confirmed; a disabled
+/// button in any other phase shows Play.
+fn toggle_glyph(phase: Phase) -> AudioIcon {
+    if phase == Phase::Playing {
+        AudioIcon::Pause
+    } else {
+        AudioIcon::Play
+    }
+}
+
 fn control_copy(state: &State, pending: Option<Pending>, enabled: [bool; 3]) -> ControlCopy {
     let [toggle_enabled, next_enabled, stop_enabled] = enabled;
     let waiting = "Waiting for the player to answer.";
@@ -274,12 +284,8 @@ impl PlayerApp {
             .frame
             .swap_for(self.state.track_id)
             .map_or(1., |swap| swap.scale);
-        let toggle_icon = Icon::new(if resume {
-            AudioIcon::Play
-        } else {
-            AudioIcon::Pause
-        })
-        .transform(Transformation::scale(size(swap_scale, swap_scale)));
+        let toggle_icon = Icon::new(toggle_glyph(self.state.phase))
+            .transform(Transformation::scale(size(swap_scale, swap_scale)));
         div()
             .flex()
             .flex_none()

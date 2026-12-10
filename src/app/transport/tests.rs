@@ -1,6 +1,7 @@
-use super::{Pending, control_copy};
+use super::{Pending, control_copy, toggle_glyph};
 use crate::player::{Phase, State};
 use crate::queue::QueueItem;
+use gpui_kit::assets::IconName as AudioIcon;
 
 const SKIP: &str = "Skip to the next queued track. Repeat is bypassed.";
 
@@ -64,4 +65,21 @@ fn pending_and_joining_explain_the_waiting_buttons() {
     assert_eq!(pending.toggle_tip, "Waiting for the player to answer.");
     let joining = control_copy(&snapshot(Phase::Connecting, 1), None, [false, false, false]);
     assert_eq!(joining.toggle_tip, "Playback hasn't started.");
+}
+
+#[test]
+fn only_a_confirmed_playing_phase_shows_the_pause_glyph() {
+    assert_eq!(toggle_glyph(Phase::Playing), AudioIcon::Pause);
+    for phase in [
+        Phase::Ready,
+        Phase::Initializing,
+        Phase::Connecting,
+        Phase::Resolving,
+        Phase::Paused,
+        Phase::Stopping,
+        Phase::Disconnecting,
+        Phase::Error,
+    ] {
+        assert_eq!(toggle_glyph(phase), AudioIcon::Play, "{phase:?}");
+    }
 }
