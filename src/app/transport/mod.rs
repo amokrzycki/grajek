@@ -5,11 +5,12 @@ mod tests;
 
 use gpui_kit::assets::IconName as AudioIcon;
 use gpui_kit::component::{
-    Disableable, Icon, Sizable, Size, button::ButtonRounded, button::ButtonVariants,
+    ActiveTheme, Disableable, Icon, Sizable, Size, button::Button, button::ButtonRounded,
+    button::ButtonVariants,
 };
 use gpui_kit::{
-    Context, Focusable, InteractiveElement, IntoElement, ParentElement, Pixels, Styled,
-    TestSupportExt, Transformation, Window, div, prelude::FluentBuilder, px, size,
+    Context, Div, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Styled, TestSupportExt, Transformation, Window, div, prelude::FluentBuilder, px, size,
 };
 
 use crate::player::{Command, Phase, State};
@@ -18,6 +19,7 @@ use crate::style::space;
 use super::PlayerApp;
 use super::composer::LinkKind;
 use super::fmt::compact;
+use super::ui::FocusPresentation;
 use super::ui::help::HelpExt;
 
 /// The transport row's compact and rest heights; the accent button fills the row.
@@ -44,6 +46,23 @@ struct ControlCopy {
 
 /// The toggle's glyph: Pause only while Playing is confirmed; a disabled
 /// button in any other phase shows Play.
+/// A fixed-size round transport button. The kit sizes an icon-only button's
+/// icon at three quarters of its edge, so the kit size is scaled to the
+/// requested icon and the edge is pinned after it. The kit's own focus ring
+/// stays off; the app paints the keyboard line on the wrapper.
+fn round_button(
+    id: &'static str,
+    icon: impl Into<Icon>,
+    edge: Pixels,
+    icon_size: Pixels,
+) -> Button {
+    FocusPresentation::plain_button(id)
+        .icon(icon)
+        .with_size(Size::Size(icon_size * EDGE_OF_ICON))
+        .size(edge)
+        .rounded(ButtonRounded::Size(edge / 2.))
+}
+
 fn toggle_glyph(phase: Phase) -> AudioIcon {
     if phase == Phase::Playing {
         AudioIcon::Pause
@@ -250,22 +269,40 @@ impl PlayerApp {
         if compact(window) { COMPACT_ROW } else { ROW }
     }
 
-    /// A fixed-size round transport button. The kit sizes an icon-only button's
-    /// icon at three quarters of its edge, so the kit size is scaled to the
-    /// requested icon and the edge is pinned after it.
-    fn round_button(
+    /// Wraps a transport button and paints a 2px inner line while keyboard
+    /// focus is on it: on-accent on the accent button, accent on raised ones.
+    fn focus_wrap(
         &self,
-        id: &'static str,
-        icon: impl Into<Icon>,
+        (handle, line_id): (&FocusHandle, &'static str),
         edge: Pixels,
-        icon_size: Pixels,
-    ) -> gpui_kit::component::button::Button {
-        self.focus
-            .button(id)
-            .icon(icon)
-            .with_size(Size::Size(icon_size * EDGE_OF_ICON))
-            .size(edge)
-            .rounded(ButtonRounded::Size(edge / 2.))
+        color: Hsla,
+        button: Button,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Div {
+        div()
+            .relative()
+            .flex_none()
+            .track_focus(handle)
+            .when(
+                self.focus.keyboard && handle.contains_focused(window, cx),
+                |wrap| {
+                    wrap.child(
+                        div()
+                            .id(line_id)
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .border_2()
+                            .border_color(color)
+                            .rounded(edge / 2. - px(1.))
+                            .test_support(),
+                    )
+                },
+            )
+            .child(button)
     }
 
     /// Stop, play/pause and Next as the controller currently allows them.
@@ -286,6 +323,35 @@ impl PlayerApp {
             .map_or(1., |swap| swap.scale);
         let toggle_icon = Icon::new(toggle_glyph(self.state.phase))
             .transform(Transformation::scale(size(swap_scale, swap_scale)));
+        let [stop_focus, toggle_focus, next_focus] = &self.transport_focus;
+        let theme = cx.theme();
+        let stop = round_button("stop", AudioIcon::Square, edge, RAISED_ICON)
+            .secondary()
+            .accessibility_label("Stop playback and keep the queue")
+            .help(copy.stop_tip, &self.help)
+            .disabled(!stop_enabled)
+            .on_click(cx.listener(|this, _, window, cx| this.stop(window, cx)));
+        let toggle = round_button("pause-resume", toggle_icon, accent_edge, accent_icon)
+            .when(toggle_enabled, ButtonVariants::primary)
+            .accessibility_label(if resume { "Resume" } else { "Pause" })
+            .help(copy.toggle_tip, &self.help)
+            .disabled(!toggle_enabled)
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx)));
+        let next = round_button(
+            "next",
+            if self.state.next_starts_queue() {
+                AudioIcon::Play
+            } else {
+                AudioIcon::SkipForward
+            },
+            edge,
+            RAISED_ICON,
+        )
+        .secondary()
+        .accessibility_label(copy.next_name)
+        .help(copy.next_tip, &self.help)
+        .disabled(!next_enabled)
+        .on_click(cx.listener(|this, _, window, cx| this.next(window, cx)));
         div()
             .flex()
             .flex_none()
@@ -294,39 +360,30 @@ impl PlayerApp {
             .gap(space::LOOSE)
             .track_focus(&self.controls_focus)
             .tab_stop(false)
-            .child(
-                self.round_button("stop", AudioIcon::Square, edge, RAISED_ICON)
-                    .secondary()
-                    .accessibility_label("Stop playback and keep the queue")
-                    .help(copy.stop_tip, &self.help)
-                    .disabled(!stop_enabled)
-                    .on_click(cx.listener(|this, _, window, cx| this.stop(window, cx))),
-            )
-            .child(
-                self.round_button("pause-resume", toggle_icon, accent_edge, accent_icon)
-                    .when(toggle_enabled, ButtonVariants::primary)
-                    .accessibility_label(if resume { "Resume" } else { "Pause" })
-                    .help(copy.toggle_tip, &self.help)
-                    .disabled(!toggle_enabled)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx))),
-            )
-            .child(
-                self.round_button(
-                    "next",
-                    if self.state.next_starts_queue() {
-                        AudioIcon::Play
-                    } else {
-                        AudioIcon::SkipForward
-                    },
-                    edge,
-                    RAISED_ICON,
-                )
-                .secondary()
-                .accessibility_label(copy.next_name)
-                .help(copy.next_tip, &self.help)
-                .disabled(!next_enabled)
-                .on_click(cx.listener(|this, _, window, cx| this.next(window, cx))),
-            )
+            .child(self.focus_wrap(
+                (stop_focus, "stop-focus"),
+                edge,
+                theme.primary,
+                stop,
+                window,
+                cx,
+            ))
+            .child(self.focus_wrap(
+                (toggle_focus, "pause-resume-focus"),
+                accent_edge,
+                theme.primary_foreground,
+                toggle,
+                window,
+                cx,
+            ))
+            .child(self.focus_wrap(
+                (next_focus, "next-focus"),
+                edge,
+                theme.primary,
+                next,
+                window,
+                cx,
+            ))
     }
 
     pub(super) fn play_queue_button(&self, cx: &Context<Self>) -> impl IntoElement {

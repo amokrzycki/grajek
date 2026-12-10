@@ -73,6 +73,8 @@ pub struct PlayerApp {
     progress_preview: Option<Duration>,
     /// Tracks the Pause/Next/Stop row, to rescue keyboard focus from a control that turns off.
     controls_focus: FocusHandle,
+    /// One handle per transport button, so keyboard focus can paint its own line.
+    transport_focus: [FocusHandle; 3],
     voice_focus: FocusHandle,
     import_focus: FocusHandle,
     commands: mpsc::Sender<Command>,
@@ -254,6 +256,7 @@ impl PlayerApp {
             progress_gesture: None,
             progress_preview: None,
             controls_focus: cx.focus_handle(),
+            transport_focus: std::array::from_fn(|_| cx.focus_handle()),
             voice_focus: cx.focus_handle(),
             import_focus: cx.focus_handle(),
             commands,
