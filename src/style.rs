@@ -11,10 +11,13 @@ pub mod space {
     pub const TIGHT: Pixels = px(4.);
     pub const GROUP: Pixels = px(8.);
     pub const DETAIL: Pixels = px(12.);
+    #[expect(
+        dead_code,
+        reason = "Spacing for the Grajek 2.0 composer and collection screens"
+    )]
     pub const SECTION: Pixels = px(16.);
     pub const INSET: Pixels = px(16.);
     pub const LOOSE: Pixels = px(20.);
-    #[expect(dead_code, reason = "Spacing for the Grajek 2.0 settings screens")]
     pub const WIDE: Pixels = px(24.);
 }
 
@@ -162,10 +165,6 @@ pub fn tnum() -> gpui_kit::FontFeatures {
 }
 
 /// Grouped list container.
-#[expect(
-    dead_code,
-    reason = "Foundation token for the Grajek 2.0 collection screens"
-)]
 pub fn group() -> Hsla {
     rgb(0x001a_1c17).into()
 }

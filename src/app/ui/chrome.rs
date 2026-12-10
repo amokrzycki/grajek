@@ -69,11 +69,6 @@ impl PlayerApp {
     }
 
     pub(in crate::app) fn header(&self, cx: &Context<Self>) -> impl IntoElement {
-        let (settings_icon, settings_label) = if self.settings_open {
-            (AudioIcon::ArrowLeft, "Back to player")
-        } else {
-            (AudioIcon::Settings, "Discord settings")
-        };
         let middle: AnyElement = match self.listening() {
             Listening::Nothing | Listening::Setup => self.header_connection(cx).into_any_element(),
             Listening::Stage(_) => div().flex_1().h(px(24.)).into_any_element(),
@@ -109,9 +104,9 @@ impl PlayerApp {
                     .child(
                         self.focus
                             .button("settings")
-                            .icon(settings_icon)
-                            .accessibility_label(settings_label)
-                            .help(settings_label, &self.help)
+                            .icon(AudioIcon::Settings)
+                            .accessibility_label("Discord settings")
+                            .help("Discord settings", &self.help)
                             .ghost()
                             .with_size(Size::Size(px(28.)))
                             .flex_none()

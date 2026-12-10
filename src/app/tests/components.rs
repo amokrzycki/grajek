@@ -81,7 +81,11 @@ fn background_download_keeps_progress_when_closed_and_reopened(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn components_repair_is_available_in_first_run_settings_without_a_token(cx: &mut TestAppContext) {
-    let ((window, _app, mut commands, _), _) = open_full(cx, State::default());
+    let ((window, app, mut commands, _), _) = open_full(cx, State::default());
+    app.update(cx, |app, cx| {
+        app.components.reports = reports();
+        cx.notify();
+    });
     click(cx, window, "settings");
     cx.run_until_parked();
     assert!(present(cx, window, "manage-components"));
@@ -195,4 +199,42 @@ fn failed_download_can_be_retried_and_success_returns_without_playing(cx: &mut T
     assert!(text(cx, window, "components-later").contains("Back to music"));
     click(cx, window, "components-later");
     assert!(commands.try_recv().is_err());
+}
+
+#[gpui_kit::test]
+fn without_a_bot_the_settings_screen_keeps_exactly_one_accent_button(cx: &mut TestAppContext) {
+    let ((window, app, _commands, _), _) = open_full(cx, State::default());
+    app.update(cx, |app, cx| {
+        app.settings_open = true;
+        app.components.reports = vec![
+            ComponentReport {
+                tool: Tool::YtDlp,
+                state: ComponentState::Ready,
+                version: None,
+            },
+            ComponentReport {
+                tool: Tool::Deno,
+                state: ComponentState::Ready,
+                version: None,
+            },
+        ];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    // Both components ready: no components action competes with the connect flow,
+    // which owns the screen's one accent through the connect-token button.
+    assert!(!cx.update(|cx| app.read(cx).components_action().takes_accent()));
+    assert!(!present(cx, window, "manage-components"));
+    assert!(present(cx, window, "connect-token"));
+
+    app.update(cx, |app, cx| {
+        app.components.reports = reports();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    // A missing component takes over the accent; the connect flow yields it.
+    assert!(cx.update(|cx| app.read(cx).components_action().takes_accent()));
+    assert!(present(cx, window, "manage-components"));
+    assert!(present(cx, window, "check-components"));
+    assert!(present(cx, window, "connect-token"));
 }

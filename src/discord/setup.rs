@@ -39,6 +39,7 @@ pub struct Setup {
     pub destination: Option<Destination>,
 }
 
+#[derive(Clone)]
 pub enum Request {
     Restore {
         config: crate::config::Config,

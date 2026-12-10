@@ -137,6 +137,8 @@ impl SelectDelegate for Choices {
                         .children(reason.map(|reason| {
                             div()
                                 .id(("destination-reason", item.id))
+                                .min_w_0()
+                                .truncate()
                                 .text_xs()
                                 .line_height(px(16.))
                                 .text_color(cx.theme().muted_foreground)
@@ -245,7 +247,7 @@ impl PlayerApp {
                     id: server.id.get(),
                     name: server.name.clone(),
                     reason: (!server.available)
-                        .then(|| "Temporarily unavailable · refresh to retry".into()),
+                        .then(|| "Temporarily unavailable. Refresh to retry.".into()),
                 })
                 .collect(),
         );

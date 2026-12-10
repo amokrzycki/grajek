@@ -245,7 +245,7 @@ fn help_flips_and_clamps_at_every_window_corner(cx: &mut TestAppContext) {
 fn empty_credentials_report_the_problem_without_sending_a_secret(cx: &mut TestAppContext) {
     let (window, _, mut received, _) = open(cx, State::default());
     click(cx, window, "settings");
-    click(cx, window, "session-token");
+    click(cx, window, "connect-token");
     assert!(received.try_recv().is_err());
     assert!(present(cx, window, "token-error"));
     assert!(present(cx, window, "bot-token"));
@@ -358,4 +358,41 @@ fn rejected_saved_credentials_can_still_be_removed(cx: &mut TestAppContext) {
         present(cx, window, "remove-token"),
         "failed authentication must not strand saved credentials"
     );
+}
+
+#[gpui_kit::test]
+fn settings_groups_contain_their_controls(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, _), _) = open_at(cx, configured(), width, height);
+        click(cx, window, "settings");
+        click(cx, window, "change-credentials");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(500));
+        cx.run_until_parked();
+        let contains = |cx: &mut TestAppContext, group: &str, ids: &[&str]| {
+            let outer = bounds(cx, window, group.to_owned());
+            for id in ids {
+                let inner = bounds(cx, window, (*id).to_owned());
+                assert!(
+                    inner.top() >= outer.top() && inner.bottom() <= outer.bottom(),
+                    "{width}x{height}: {id} {inner:?} escapes {group} {outer:?}"
+                );
+            }
+            outer
+        };
+        contains(
+            cx,
+            "bot-group",
+            &["bot-token", "token-storage", "connect-token"],
+        );
+        let destination = contains(
+            cx,
+            "destination-group",
+            &["server-selector", "channel-selector", "active-destination"],
+        );
+        assert!(
+            destination.bottom() <= bounds(cx, window, "preferences-section").top(),
+            "{width}x{height}: the destination group overlaps Preferences"
+        );
+    }
 }

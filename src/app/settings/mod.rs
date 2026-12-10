@@ -1,24 +1,31 @@
+mod confirmation;
 mod connection;
+mod credentials;
 mod destination;
+mod header;
 mod preferences;
 mod reveal;
 mod selectors;
 use reveal::RevealExt;
 
+pub(super) use credentials::TokenStorage;
 pub(super) use selectors::{DestinationSelect, selectors};
 
 use gpui_kit::component::{
     ActiveTheme, Disableable, button::ButtonVariants, scroll::ScrollableElement,
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 
 use crate::player::Command;
-use crate::style::space;
+use crate::style::{self, space};
 
 use super::PlayerApp;
+use super::components::ComponentsAction;
+use super::fmt::compact;
 use super::ui::escape;
 
 impl PlayerApp {
@@ -67,10 +74,14 @@ impl PlayerApp {
             .bg(theme.background)
             .text_color(theme.foreground)
             .font_family(theme.font_family.clone())
-            .p_4()
+            .p(if compact(window) {
+                space::DETAIL
+            } else {
+                space::INSET
+            })
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(space::WIDE)
             .on_key_down(
                 cx.listener(|this, event: &gpui_kit::KeyDownEvent, window, cx| {
                     if escape(&event.keystroke.key) {
@@ -87,7 +98,7 @@ impl PlayerApp {
                     }
                 }),
             )
-            .child(self.header(cx))
+            .child(self.settings_header(cx))
             .child(self.settings(window, cx))
             .child(self.help.overlay.clone())
             .into_any_element()
@@ -96,7 +107,6 @@ impl PlayerApp {
     pub(super) fn settings(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let setup = &self.state.setup;
         let configured = setup.bot.is_some();
-        let theme = cx.theme();
         let mut panel = div()
             .id("discord-settings")
             .test_support()
@@ -109,37 +119,13 @@ impl PlayerApp {
             .vertical_scrollbar(&self.settings_scroll)
             .flex()
             .flex_col()
-            .gap(space::SECTION)
+            .gap(space::WIDE)
             .text_sm()
             .line_height(px(20.))
             .track_focus(&self.settings_focus)
-            .tab_stop(false)
-            .child(
-                div()
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Discord settings"),
-            );
+            .tab_stop(false);
         if self.state.confirm_setup {
-            return panel.child(div().id("setup-confirmation").flex().flex_col().gap_2().role(gpui_kit::Role::Alert)
-                .child(div().font_weight(FontWeight::SEMIBOLD).child("Stop playback and switch?"))
-                .child("The current track will stop and Grajek will leave voice. Your queue stays. Start playback again when you’re ready.")
-                .child(div().flex().gap_2()
-                    .child(gpui_kit::base::Button::new("confirm-setup").track_focus(&self.confirm_setup_focus)
-                        .accessibility_label("Stop and switch").h(px(32.)).px_3().rounded(theme.radius)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(theme.button_primary)
-                        .text_color(theme.button_primary_foreground)
-                        .border_1().border_color(theme.button_primary)
-                        .hover(|button| button.bg(theme.button_primary_hover))
-                        .active(|button| button.bg(theme.button_primary_active))
-                        .focus_visible(|button| button.border_2().border_color(theme.button_primary_foreground))
-                        .child("Stop and switch")
-                        .on_click(cx.listener(|this, _, _, _| { this.send(Command::ConfirmSetup(true)); })))
-                    .child(self.focus.button("cancel-setup").label("Keep playing")
-                        .on_click(cx.listener(|this, _, _, _| { this.send(Command::ConfirmSetup(false)); })))));
+            return panel.child(self.confirmation(cx));
         }
         panel = panel.child(self.connection_settings(window, cx));
         if let Some(notice) = &self.state.notice {
@@ -148,44 +134,71 @@ impl PlayerApp {
         if configured {
             panel = panel.child(self.destination_settings(window, cx));
         }
+        let action = self.components_action();
         panel = panel.child(self.preferences_settings(cx)).child(
             div()
                 .id("playback-components")
                 .test_support()
                 .flex()
                 .flex_col()
-                .gap_3()
+                .flex_none()
+                .child(heading("Playback components"))
                 .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Playback components"),
-                )
-                .child(self.component_rows(cx))
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(
-                            self.focus
-                                .button("manage-components")
-                                .label(self.components_action())
-                                .on_click(cx.listener(|this, _, _, cx| this.open_components(cx)))
-                                .reveal("reveal-manage-components", &self.settings_scroll),
-                        )
-                        .child(
-                            self.focus
-                                .button("check-components")
-                                .ghost()
-                                .label("Check components")
-                                .disabled(self.components_busy())
-                                .on_click(cx.listener(|this, _, _, cx| this.check_components(cx)))
-                                .reveal("reveal-check-components", &self.settings_scroll),
-                        ),
+                    group(cx).flex_col().child(self.component_rows(cx)).child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .mt_2()
+                            .children(action.settings_label().map(|label| {
+                                self.focus
+                                    .button("manage-components")
+                                    .when(action.takes_accent(), ButtonVariants::primary)
+                                    .when(
+                                        matches!(action, ComponentsAction::Busy),
+                                        ButtonVariants::secondary,
+                                    )
+                                    .label(label)
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.open_components(cx)),
+                                    )
+                                    .reveal("reveal-manage-components", &self.settings_scroll)
+                            }))
+                            .child(
+                                self.focus
+                                    .button("check-components")
+                                    .ghost()
+                                    .label("Check components")
+                                    .disabled(self.components_busy())
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.check_components(cx)),
+                                    )
+                                    .reveal("reveal-check-components", &self.settings_scroll),
+                            ),
+                    ),
                 ),
         );
         panel
     }
+}
+
+pub(super) fn heading(text: &'static str) -> gpui_kit::Div {
+    div()
+        .text_size(px(15.))
+        .line_height(px(20.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text)
+}
+
+pub(super) fn group(cx: &Context<PlayerApp>) -> gpui_kit::Div {
+    div()
+        .flex()
+        .flex_none()
+        .mt_2()
+        .bg(style::group())
+        .rounded(cx.theme().radius_lg)
+        .p(space::DETAIL)
+        .gap(px(6.))
 }
 
 fn detail(text: impl Into<SharedString>, cx: &Context<PlayerApp>) -> impl IntoElement {

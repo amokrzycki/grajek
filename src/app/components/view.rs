@@ -12,21 +12,17 @@ use crate::media::{
     components::{self, download::Progress, status::ComponentState, system_override},
 };
 
-use super::super::ui::escape;
 use super::PlayerApp;
+use crate::app::ui::escape;
 
 impl PlayerApp {
     pub(in crate::app) fn component_rows(&self, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let mut rows = div().flex().flex_col().gap_3();
+        let mut rows = div().flex().flex_col().gap_2();
         for report in &self.components.reports {
             let name = match report.tool {
                 Tool::YtDlp => "yt-dlp",
                 Tool::Deno => "Deno",
-            };
-            let description = match report.tool {
-                Tool::YtDlp => "Finds YouTube audio and playlist information",
-                Tool::Deno => "Runs the JavaScript needed by YouTube",
             };
             let id = match report.tool {
                 Tool::YtDlp => "component-yt-dlp",
@@ -42,10 +38,11 @@ impl PlayerApp {
                 .gap_1()
                 .child(
                     div()
+                        .h(px(40.))
                         .flex()
-                        .justify_between()
+                        .items_center()
                         .gap_2()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                        .child(div().flex_1().min_w_0().truncate().child(name))
                         .child(
                             div()
                                 .text_size(px(12.))
@@ -58,12 +55,6 @@ impl PlayerApp {
                                 })
                                 .child(report.state.label()),
                         ),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme.muted_foreground)
-                        .child(description),
                 );
             if let ComponentState::NeedsRepair(reason) = &report.state {
                 row = row.child(
@@ -105,7 +96,7 @@ impl PlayerApp {
                 .component_path(report.tool)
                 .map_or_else(|| "Not found".into(), |p| p.display().to_string());
             details = details.child(format!(
-                "{}: {} · {}",
+                "{}: {}, {}",
                 report.tool.name(),
                 report.version.as_deref().unwrap_or("Version not verified"),
                 path
@@ -118,7 +109,7 @@ impl PlayerApp {
             details = details.child(reason.clone());
         }
         details
-            .child("Licenses: yt-dlp GPLv3+ · Deno MIT. EJS is bundled with yt-dlp.")
+            .child("Licenses: yt-dlp GPLv3+, Deno MIT. EJS is bundled with yt-dlp.")
             .into_any_element()
     }
 
@@ -243,7 +234,7 @@ impl PlayerApp {
                     .label(if matches!(self.components.progress, Progress::Failed(_)) {
                         "Try again"
                     } else {
-                        self.components_action()
+                        self.components_action().surface_label()
                     })
                     .on_click(
                         cx.listener(|this, _, window, cx| this.download_components(window, cx)),
