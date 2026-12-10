@@ -9,6 +9,7 @@ mod selectors;
 use reveal::RevealExt;
 
 pub(super) use credentials::TokenStorage;
+pub(in crate::app) use destination::destination_label;
 pub(super) use selectors::{DestinationSelect, selectors};
 
 use gpui_kit::component::{
