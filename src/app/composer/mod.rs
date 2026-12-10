@@ -387,4 +387,19 @@ impl PlayerApp {
             "Add a link or search YouTube"
         }
     }
+
+    /// The kit repaints the placeholder on every render, so a resize must re-send
+    /// the width's text or the initial one stays up.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "The bounds observer hands the window over for the kit's placeholder update"
+    )]
+    pub(super) fn sync_placeholder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let placeholder = Self::link_placeholder(window);
+        if self.input.read(cx).presentation().placeholder().as_ref() != placeholder {
+            self.input.update(cx, |input, cx| {
+                input.set_placeholder(placeholder, &mut *window, cx);
+            });
+        }
+    }
 }

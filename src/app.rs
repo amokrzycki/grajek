@@ -167,6 +167,9 @@ impl PlayerApp {
         });
         let subscriptions = vec![
             cx.observe_window_activation(window, |this, _, cx| this.help.dismiss(cx)),
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.sync_placeholder(window, cx);
+            }),
             cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
                 InputEvent::PressEnter { secondary, .. } => {
                     this.enter(*secondary, window, cx);

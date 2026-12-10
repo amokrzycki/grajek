@@ -407,6 +407,46 @@ fn adding_nothing_says_so_locally(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_placeholder_follows_the_window_across_420px(cx: &mut TestAppContext) {
+    let ((window, view, ..), _) = open_full(cx, state(Phase::Ready));
+    let placeholder = |cx: &TestAppContext, view: &Entity<PlayerApp>| {
+        cx.update(|cx| {
+            view.read(cx)
+                .input
+                .read(cx)
+                .presentation()
+                .placeholder()
+                .to_string()
+        })
+    };
+    assert_eq!(
+        placeholder(cx, &view),
+        "Add a link or search YouTube",
+        "the default width keeps the long placeholder"
+    );
+    act(cx, window, |window, cx| {
+        window.resize(MIN_WINDOW);
+        window.bounds_changed(cx);
+    });
+    settle(cx, window);
+    assert_eq!(
+        placeholder(cx, &view),
+        "Add a link or search",
+        "the minimum width shortens the placeholder"
+    );
+    act(cx, window, |window, cx| {
+        window.resize(DEFAULT_WINDOW);
+        window.bounds_changed(cx);
+    });
+    settle(cx, window);
+    assert_eq!(
+        placeholder(cx, &view),
+        "Add a link or search YouTube",
+        "growing back restores the long placeholder"
+    );
+}
+
+#[gpui_kit::test]
 fn the_row_keeps_its_8px_gap_under_the_field(cx: &mut TestAppContext) {
     for (width, height) in window_sizes() {
         let ((window, ..), _) = open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
