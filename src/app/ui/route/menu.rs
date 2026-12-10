@@ -23,6 +23,20 @@ use super::state::{
 use crate::app::Popup;
 
 impl PlayerApp {
+    /// Opens or closes the route menu; no other popup may stay open beside it.
+    fn set_route_menu(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.popup = open.then_some(Popup::Route);
+        self.help.dismiss(cx);
+        if open && window.last_input_was_keyboard() {
+            cx.on_next_frame(window, |this, window, cx| {
+                if this.route_menu_open() {
+                    window.focus_next(cx);
+                }
+            });
+        }
+        cx.notify();
+    }
+
     /// Opens the settings surface from the route row.
     fn open_route_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.retire_search(cx);
@@ -110,19 +124,7 @@ impl PlayerApp {
         Popover::new("route-menu-popover")
             .open(self.route_menu_open())
             .on_open_change(cx.listener(|this, open: &bool, window, cx| {
-                if *open {
-                    this.close_popups();
-                }
-                this.popup = open.then_some(Popup::Route);
-                this.help.dismiss(cx);
-                if *open && window.last_input_was_keyboard() {
-                    cx.on_next_frame(window, |this, window, cx| {
-                        if this.route_menu_open() {
-                            window.focus_next(cx);
-                        }
-                    });
-                }
-                cx.notify();
+                this.set_route_menu(*open, window, cx);
             }))
             .anchor(gpui_kit::Anchor::TopLeft)
             .rounded(theme.radius_lg)
