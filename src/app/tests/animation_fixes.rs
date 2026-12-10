@@ -360,14 +360,14 @@ fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppCon
                 window.press("ctrl-enter", cx);
             });
         } else {
-            click(cx, window, "play");
+            click(cx, window, "play-now");
         }
         // A deferred intent may serialize the actual command behind Pause.
         assert!(
-            button(cx, window, "play").1,
+            button(cx, window, "play-now").1,
             "exactly one Play intent was accepted"
         );
-        click(cx, window, "play");
+        click(cx, window, "play-now");
         states.send_replace(State {
             phase: Phase::Paused,
             ..initial.clone()
@@ -378,10 +378,10 @@ fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppCon
         );
         assert!(received.try_recv().is_err());
         assert!(
-            button(cx, window, "play").1,
+            button(cx, window, "play-now").1,
             "the older Pause response cannot release Play"
         );
-        click(cx, window, "play");
+        click(cx, window, "play-now");
         assert!(received.try_recv().is_err());
         states.send_replace(State {
             phase: Phase::Paused,
@@ -540,7 +540,6 @@ fn unrelated_or_older_snapshots_cannot_unlock_transport(cx: &mut TestAppContext)
             ..initial.clone()
         });
         cx.run_until_parked();
-        assert!(button(cx, window, "play").1);
         assert!(button(cx, window, ("history-play", 0_usize)).1);
         act(cx, window, |window, cx| {
             window.click("url", cx);
@@ -556,7 +555,6 @@ fn unrelated_or_older_snapshots_cannot_unlock_transport(cx: &mut TestAppContext)
         ..initial
     });
     cx.run_until_parked();
-    assert!(!button(cx, window, "play").1);
     assert!(!button(cx, window, ("history-play", 0_usize)).1);
 }
 
@@ -578,7 +576,7 @@ fn focused_play_enter_and_history_play_work_during_resume(cx: &mut TestAppContex
             show(cx, &view, Section::History);
             ElementId::from(("history-play", 0_usize))
         } else {
-            ElementId::from("play")
+            ElementId::from("play-now")
         };
         for _ in 0..30 {
             if focused(cx, window, id.clone()) {

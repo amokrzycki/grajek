@@ -3,20 +3,16 @@ use std::time::{Duration, Instant};
 use gpui_kit::Hsla;
 use gpui_kit::base::animation::{Lerp, ease_out_cubic};
 
-use super::{Frame, Pulse};
+use super::{Frame, Pulse, spring_progress, spring_settled};
 
 /// The title and slider colours travel this far on a confirmed Pause/Resume.
 const SWAP: Duration = Duration::from_millis(200);
-const SWAP_RESPONSE_SECS: f32 = 0.25;
-/// Critically damped, so the icon never overshoots.
+const SWAP_RESPONSE: f32 = 0.25;
 const SWAP_FROM_SCALE: f32 = 0.8;
-const SPRING_EPSILON: f32 = 0.001;
-const SWAP_OMEGA: f32 = std::f32::consts::TAU / SWAP_RESPONSE_SECS;
 
 /// Critically damped from `SWAP_FROM_SCALE` to 1, so the icon never overshoots.
 pub(super) fn spring_scale(elapsed: Duration) -> f32 {
-    let step = SWAP_OMEGA * elapsed.as_secs_f32();
-    1. - (1. - SWAP_FROM_SCALE) * (1. + step) * (-step).exp()
+    SWAP_FROM_SCALE + (1. - SWAP_FROM_SCALE) * spring_progress(elapsed, SWAP_RESPONSE)
 }
 
 /// The direction of a confirmed Pause/Resume of the same track.
@@ -82,15 +78,16 @@ pub(super) fn sample_swap(slot: &mut Option<SwapPulse>, now: Instant) -> Option<
         pulse: Pulse { started },
     } = current;
     let elapsed = now.saturating_duration_since(started);
-    let remaining = 1. - spring_scale(elapsed);
-    if elapsed >= SWAP && remaining < SPRING_EPSILON {
+    // Critically damped spring: the scale travels from SWAP_FROM_SCALE to 1.
+    let progress = spring_progress(elapsed, SWAP_RESPONSE);
+    if spring_settled(elapsed, SWAP, progress) {
         *slot = None;
         return None;
     }
     Some(SwapSample {
         track_id,
         way,
-        scale: 1. - remaining,
+        scale: SWAP_FROM_SCALE + (1. - SWAP_FROM_SCALE) * progress,
         color: ease_out_cubic((elapsed.as_secs_f32() / SWAP.as_secs_f32()).min(1.)),
     })
 }

@@ -15,7 +15,7 @@ pub(in crate::app) struct SearchUi {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Choice {
+pub(in crate::app) enum Choice {
     Play,
     Enqueue(Placement),
 }
@@ -162,18 +162,29 @@ impl PlayerApp {
         }
     }
 
-    pub(super) fn search_phase(&self) -> Option<&SearchPhase> {
+    pub(in crate::app) fn search_phase(&self) -> Option<&SearchPhase> {
         let session = self.search_ui.current.as_ref()?;
         (session.id == self.state.search.id && session.query == self.state.search.query)
             .then_some(&self.state.search.phase)
     }
 
-    pub(super) fn selected_search_item(&self) -> Option<&ResultItem> {
+    pub(in crate::app) fn selected_search_item(&self) -> Option<&ResultItem> {
         let selected = self.search_ui.current.as_ref()?.selected.as_ref()?;
         let SearchPhase::Results(results) = self.search_phase()? else {
             return None;
         };
         results.items.iter().find(|item| item.id() == selected)
+    }
+
+    pub(in crate::app) fn search_session_id(&self) -> Option<u64> {
+        self.search_ui.current.as_ref().map(|session| session.id)
+    }
+
+    pub(in crate::app) fn search_action_pending(&self) -> bool {
+        self.search_ui
+            .current
+            .as_ref()
+            .is_some_and(|session| session.action.is_some())
     }
 
     pub(super) fn select_search(&mut self, video_id: String, cx: &mut Context<Self>) {
@@ -183,7 +194,7 @@ impl PlayerApp {
         cx.notify();
     }
 
-    pub(super) fn apply_search_action(&mut self, choice: Choice, cx: &mut Context<Self>) {
+    pub(in crate::app) fn apply_search_action(&mut self, choice: Choice, cx: &mut Context<Self>) {
         let Some(item) = self.selected_search_item() else {
             return;
         };

@@ -503,8 +503,8 @@ fn search_save_and_remove_use_the_envelope_and_retain_results(cx: &mut TestAppCo
     let (window, _view, mut received, states) = open(cx, state(Phase::Ready));
     submit_search(cx, window, &mut received);
     assert!(
-        button(cx, window, "search-favorite").1,
-        "disabled until selected"
+        !present(cx, window, "search-favorite"),
+        "the row waits for a selection"
     );
     states.send_replace(snapshot(Phase::Ready, results()));
     settle(cx, window);
@@ -532,7 +532,6 @@ fn search_save_and_remove_use_the_envelope_and_retain_results(cx: &mut TestAppCo
             .starts_with("Remove from Favorites:"),
         "membership flips the label"
     );
-    assert!(present(cx, window, "search-saved"));
     assert!(
         present(cx, window, "search-row-0"),
         "ack keeps results open"

@@ -1,30 +1,29 @@
-//! The music-entry composer: one input frame with Play now attached, quiet queue/import
-//! actions, and a single fixed-height status line for recognition and confirmed feedback.
+//! The music-entry composer: the link field and the fixed-height row beneath it.
+mod capsules;
 mod import;
 mod keys;
 mod link;
+mod status;
+#[cfg(test)]
+mod tests;
 
 use gpui_kit::assets::IconName as AudioIcon;
-use gpui_kit::component::{
-    ActiveTheme, Disableable, Icon, Sizable, button::ButtonVariants, input::Input,
-};
+use gpui_kit::component::{ActiveTheme, Disableable, Icon, input::Input};
 use gpui_kit::{
-    Context, Focusable, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, TestSupportExt, Window, div, prelude::FluentBuilder, px,
+    Context, Focusable, InteractiveElement, IntoElement, ParentElement, Styled, TestSupportExt,
+    Window, div, px,
 };
 
 use super::PlayerApp;
-use super::fmt::label;
+use super::fmt::WINDOW_MIN_WIDTH;
 use super::ui::help::HelpExt;
-use super::ui::stage::{Listening, StagePhase};
-use crate::style::space;
+use crate::player::Phase;
+use crate::style::tertiary;
 use keys::FieldKey;
 pub(super) use link::LinkKind;
+pub(super) use status::StatusKey;
 
-use crate::{
-    player::{Command, Placement, RepeatMode},
-    playlist::ImportStatus,
-};
+use crate::player::{Command, Placement, RepeatMode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Landing {
@@ -42,7 +41,7 @@ impl From<Placement> for Landing {
     }
 }
 
-pub(super) const REPEAT_TRACK_NOTE: &str = "Repeat Track is on; press Next to play it.";
+pub(super) const REPEAT_TRACK_NOTE: &str = "Repeat Track is on. Press Next to play it.";
 
 /// An insert or move the controller has not answered yet. `text` is the composer text it was
 /// submitted from; `None` marks a list action, which typing must not cancel.
@@ -118,6 +117,7 @@ impl PlayerApp {
         }
         self.enqueue_seq = id;
         self.added = None;
+        self.refused = None;
         self.enqueue_pending = Some(PendingEnqueue { text, id, landing });
         true
     }
@@ -178,80 +178,44 @@ impl PlayerApp {
                 self.input
                     .update(cx, |input, cx| input.set_value("", window, cx));
             }
+        } else {
+            // The controller reports why an enqueue was refused; a stale move
+            // arrives with nothing and stays silent.
+            self.refused = self.state.error.clone();
         }
     }
 
-    /// The status line: import progress, then confirmed add, then recognition.
-    fn composer_status(&self, cx: &Context<Self>) -> Option<(String, bool)> {
-        if self.state.import != ImportStatus::Ready
-            && self.retired_import.as_ref() != Some(&self.state.import)
-        {
-            let failed = matches!(self.state.import, ImportStatus::Failed(_));
-            return Some((self.state.import.message(), failed));
-        }
-        if let Some((id, landing)) = self.added
-            && let Some(position) = self.state.queue.iter().position(|item| item.id == id)
-        {
-            let title = self.state.queue[position].label();
-            let note = if self.state.preferences.repeat == RepeatMode::Track {
-                format!("{REPEAT_TRACK_NOTE} · ")
-            } else {
-                String::new()
-            };
-            match landing {
-                Landing::End => {
-                    return Some((
-                        format!("Added to queue · #{} · {title}", position + 1),
-                        false,
-                    ));
-                }
-                Landing::Next if position == 0 => {
-                    return Some((format!("Queued next · {note}{title}"), false));
-                }
-                Landing::Moved if position == 0 => {
-                    return Some((format!("Moved to next · {note}{title}"), false));
-                }
-                Landing::Next | Landing::Moved => {}
-            }
-        }
-        if let Some(hint) = &self.local_hint {
-            return Some((hint.clone(), false));
-        }
-        LinkKind::of(&self.input_text(cx))
-            .message()
-            .map(|message| (message, false))
-    }
-
-    /// One frame owns the boundary; Play now lives inside it so the field and its default
-    /// consequence read as a single object.
     fn link_frame(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let query = LinkKind::of(&self.input_text(cx)) == LinkKind::Query;
         let boundary = self.focus.editing_border(focused, cx);
-        let primary = self.state.available
-            && !matches!(
-                self.listening(),
-                Listening::Stage(StagePhase::Playing | StagePhase::Paused | StagePhase::Ready)
-            );
         div()
             .id("url")
             .flex()
             .items_center()
             .w_full()
-            .h(px(40.))
-            .pr(px(3.))
-            .rounded(theme.radius)
+            .h(crate::style::size::FIELD)
+            .pl(crate::style::space::DETAIL)
+            .pr(px(5.))
+            .gap(crate::style::space::GROUP)
+            .rounded_full()
             .bg(theme.muted)
+            // The field has no permanent border on purpose; the boundary only
+            // reacts to hover and focus.
             .border_1()
-            .border_color(boundary)
-            .hover(move |frame| {
-                frame.border_color(if focused {
-                    boundary
+            .border_color(if focused { boundary } else { theme.transparent })
+            .hover(move |frame| frame.border_color(if focused { boundary } else { theme.input }))
+            .child(
+                Icon::new(if query {
+                    AudioIcon::Search
                 } else {
-                    theme.muted_foreground
+                    AudioIcon::Link
                 })
-            })
+                .size(crate::style::size::ICON)
+                .flex_none()
+                .text_color(tertiary()),
+            )
             .child(
                 div()
                     .flex()
@@ -268,64 +232,118 @@ impl PlayerApp {
                             .bg(theme.muted),
                     ),
             )
-            .child(
-                self.focus.button("play")
-                    .when(primary, ButtonVariants::primary)
-                    .icon(AudioIcon::Play)
-                    .label(if query { "Search YouTube" } else { "Play now" })
-                    .flex_none()
-                    .help(
-                        if query {
-                            "Search YouTube. Shortcut: Enter. Select a result, then Play now or Add to queue.".to_string()
-                        } else {
-                            format!(
-                                "Play this video now. Shortcut: {}. Replaces what is playing; the queue is kept.",
-                                FieldKey::play_now(self.state.phase)
-                            )
-                        },
-                        &self.help,
-                    )
-                    .disabled(if query { !self.state.controller_ready } else { !self.play_enabled() })
-                    .on_click(cx.listener(|this, _, window, cx| this.play(window, cx))),
-            )
+            .child(self.trailing_button(cx))
             .test_support()
     }
+}
 
-    /// Quiet queue and import actions; the keyboard hint sits on the action it belongs to.
-    fn link_actions(&self, cx: &Context<Self>) -> impl IntoElement {
-        let kind = LinkKind::of(&self.input_text(cx));
-        div()
-            .flex()
-            .items_center()
-            .gap(space::GROUP)
-            .child(
-                self.focus
-                    .button("enqueue")
-                    .icon(AudioIcon::ListPlus)
-                    .label("Add to queue")
-                    .ghost()
-                    .small()
-                    .flex_none()
-                    .disabled(!self.state.can_enqueue())
-                    .help(self.enqueue_help(), &self.help)
-                    .on_click(cx.listener(|this, _, _, cx| this.enqueue(Placement::End, cx))),
-            )
-            .child(
-                self.focus
-                    .button("enqueue-next")
-                    .icon(AudioIcon::ListStart)
-                    .accessibility_label("Queue next")
-                    .ghost()
-                    .small()
-                    .flex_none()
-                    .disabled(!self.state.can_queue_next())
-                    .help(self.queue_next_help(), &self.help)
-                    .on_click(cx.listener(|this, _, _, cx| this.enqueue(Placement::Next, cx))),
-            )
-            .child(self.import_button(kind.is_playlist(), cx))
+/// The trailing button's one decision: what the field's content and the phase make it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Trailing {
+    Search,
+    Enqueue,
+    Play,
+}
+
+impl Trailing {
+    /// One pure choice: a query always searches, live audio queues, the rest plays.
+    fn pick(kind: LinkKind, phase: Phase) -> Self {
+        if kind == LinkKind::Query {
+            Self::Search
+        } else if matches!(phase, Phase::Playing | Phase::Paused) {
+            Self::Enqueue
+        } else {
+            Self::Play
+        }
     }
 
-    fn enqueue_help(&self) -> String {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Search => "Search YouTube",
+            Self::Enqueue => "Add to queue",
+            Self::Play => "Play now",
+        }
+    }
+
+    fn icon(self) -> AudioIcon {
+        match self {
+            Self::Search => AudioIcon::Search,
+            Self::Enqueue => AudioIcon::Plus,
+            Self::Play => AudioIcon::Play,
+        }
+    }
+
+    fn accent(self) -> bool {
+        self == Self::Play
+    }
+}
+
+impl PlayerApp {
+    /// The 32 px hit area carries the 26 px visual so the small circle stays easy to hit.
+    fn trailing_button(&self, cx: &Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let trailing = Trailing::pick(LinkKind::of(&self.input_text(cx)), self.state.phase);
+        let disabled = match trailing {
+            Trailing::Search => !self.state.controller_ready,
+            Trailing::Enqueue => !self.state.can_enqueue(),
+            Trailing::Play => !self.play_enabled(),
+        };
+        let tip = match trailing {
+            Trailing::Search => {
+                "Search YouTube. Shortcut: Enter. Select a result, then Play now or Add to queue."
+                    .to_string()
+            }
+            Trailing::Enqueue => format!(
+                "Add this video to the end of the queue. Shortcut: {}.",
+                FieldKey::add_to_queue(self.state.phase)
+            ),
+            Trailing::Play => format!(
+                "Play this video now. Shortcut: {}. Replaces what is playing; the queue is kept.",
+                FieldKey::play_now(self.state.phase)
+            ),
+        };
+        let visual = if trailing.accent() {
+            theme.primary
+        } else {
+            theme.secondary
+        };
+        self.focus
+            .button("play")
+            .accessibility_label(trailing.label())
+            .help(tip, &self.help)
+            .disabled(disabled)
+            .size(crate::style::size::ROW)
+            .rounded(gpui_kit::component::button::ButtonRounded::Size(
+                crate::style::size::ROW / 2.,
+            ))
+            .child(
+                div()
+                    .id("play-visual")
+                    .flex()
+                    .flex_none()
+                    .size(crate::style::size::TRAILING)
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(visual)
+                    .child(
+                        Icon::new(trailing.icon())
+                            .size(crate::style::size::TRAILING_ICON)
+                            .text_color(if trailing.accent() {
+                                theme.primary_foreground
+                            } else {
+                                theme.foreground
+                            }),
+                    ),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| match trailing {
+                Trailing::Search => this.submit_search(window, cx),
+                Trailing::Enqueue => this.enqueue(Placement::End, cx),
+                Trailing::Play => this.play(window, cx),
+            }))
+    }
+
+    pub(super) fn enqueue_help(&self) -> String {
         if crate::queue::is_full(self.state.queue.len()) {
             "Queue is full. Remove a track to add another.".into()
         } else {
@@ -338,47 +356,14 @@ impl PlayerApp {
 
     pub(super) fn queue_next_help(&self) -> String {
         if crate::queue::is_full(self.state.queue.len()) {
-            return "Queue is full. Remove a track to queue another.".into();
+            return "Queue is full. Remove a track to add another.".into();
         }
-        let mut help =
-            String::from("Queue next · plays after the current track. Replaces nothing.");
+        let mut help = String::from("Queue next plays after the current track. Replaces nothing.");
         if self.state.preferences.repeat == RepeatMode::Track {
             help.push(' ');
             help.push_str(REPEAT_TRACK_NOTE);
         }
         help
-    }
-
-    /// Fixed height: recognition, confirmation and import feedback never move the list.
-    fn link_status(&self, cx: &Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let status = self.composer_status(cx);
-        let added = self.added.is_some() && self.state.import == ImportStatus::Ready;
-        div()
-            .id("link-status")
-            .role(gpui_kit::Role::Status)
-            .flex()
-            .items_center()
-            .gap(space::TIGHT)
-            .h(px(16.))
-            .text_xs()
-            .line_height(px(16.))
-            .text_color(match &status {
-                Some((_, true)) => theme.danger,
-                _ => theme.muted_foreground,
-            })
-            .when_some(status.clone(), |line, (text, _)| {
-                line.aria_label(text.clone())
-                    .when(added, |line| {
-                        line.child(
-                            Icon::new(AudioIcon::Check)
-                                .size(px(12.))
-                                .text_color(theme.primary),
-                        )
-                    })
-                    .child(label("link-status-text", text, &self.help))
-            })
-            .test_support()
     }
 
     pub(super) fn composer(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
@@ -388,9 +373,36 @@ impl PlayerApp {
             .flex()
             .flex_none()
             .flex_col()
-            .gap(space::TIGHT)
+            .gap(crate::style::space::GROUP)
             .child(self.link_frame(window, cx))
-            .child(self.link_actions(cx))
-            .child(self.link_status(cx))
+            .child(self.composer_row_view(window, cx))
     }
+
+    pub(super) fn link_placeholder(window: &Window) -> &'static str {
+        if narrow(window) {
+            "Add a link or search"
+        } else {
+            "Add a link or search YouTube"
+        }
+    }
+
+    /// The kit repaints the placeholder on every render, so a resize must re-send
+    /// the width's text or the initial one stays up.
+    #[expect(
+        clippy::needless_pass_by_ref_mut,
+        reason = "The bounds observer hands the window over for the kit's placeholder update"
+    )]
+    pub(super) fn sync_placeholder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let placeholder = Self::link_placeholder(window);
+        if self.input.read(cx).presentation().placeholder().as_ref() != placeholder {
+            self.input.update(cx, |input, cx| {
+                input.set_placeholder(placeholder, &mut *window, cx);
+            });
+        }
+    }
+}
+
+/// At the minimum window width the composer shortens its visible text.
+fn narrow(window: &Window) -> bool {
+    window.viewport_size().width <= WINDOW_MIN_WIDTH
 }

@@ -82,6 +82,9 @@ impl PlayerApp {
     pub(in crate::app) fn error(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
         let theme = cx.theme();
         let error = motion::displayed_error(&self.state)?;
+        if self.refused.as_deref() == Some(error.as_str()) {
+            return None;
+        }
         let tip = error.clone();
         Some(
             div()

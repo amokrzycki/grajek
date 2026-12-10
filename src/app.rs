@@ -25,7 +25,7 @@ use tokio::sync::{mpsc, watch};
 use crate::player::{Command, State, VolumeRequest};
 
 use components::Panel;
-use composer::{Landing, PendingEnqueue, Resolution};
+use composer::{Landing, PendingEnqueue, Resolution, StatusKey};
 use motion::{Frame, Motion};
 use sections::TrackTarget;
 use sections::lists::ListNavigation;
@@ -70,6 +70,9 @@ pub struct PlayerApp {
     enqueue_seq: u64,
     /// The entry the controller last placed for this window, and how it got there.
     added: Option<(u64, Landing)>,
+    /// The controller's refusal text of the last failed enqueue, shown until the
+    /// next request or edit.
+    refused: Option<String>,
     local_hint: Option<String>,
     retired_import: Option<crate::playlist::ImportStatus>,
     volume: Entity<SliderState>,
@@ -95,6 +98,8 @@ pub struct PlayerApp {
     /// Only a change of these messages starts a fade.
     shown_error: Option<String>,
     shown_notice: Option<String>,
+    /// Only a new confirmed action or status kind restarts the row entrance.
+    shown_status: Option<composer::StatusKey>,
     shown_view: Option<bool>,
     /// Prevent duplicate input while keeping the authoritative playback snapshot visible.
     pending: Option<Pending>,
@@ -152,7 +157,7 @@ impl PlayerApp {
                 .placeholder("Bot token")
         });
         let input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("YouTube link or search query"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(Self::link_placeholder(window)));
         window.focus(&token.read(cx).focus_handle(cx), cx);
         let volume = cx.new(|_| {
             SliderState::new()
@@ -170,6 +175,9 @@ impl PlayerApp {
         });
         let subscriptions = vec![
             cx.observe_window_activation(window, |this, _, cx| this.help.dismiss(cx)),
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.sync_placeholder(window, cx);
+            }),
             cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
                 InputEvent::PressEnter { secondary, .. } => {
                     this.enter(*secondary, window, cx);
@@ -183,6 +191,7 @@ impl PlayerApp {
                     }
                     if !this.input_text(cx).is_empty() {
                         this.added = None;
+                        this.refused = None;
                         if this
                             .enqueue_pending
                             .as_ref()
@@ -253,6 +262,7 @@ impl PlayerApp {
             enqueue_pending: None,
             enqueue_seq: 0,
             added: None,
+            refused: None,
             local_hint: None,
             retired_import: None,
             volume,
@@ -274,6 +284,7 @@ impl PlayerApp {
             reveal: motion::RevealFrame::default(),
             shown_error,
             shown_notice,
+            shown_status: Option::<StatusKey>::None,
             shown_view: None,
             pending: None,
             transport_seq,

@@ -44,7 +44,8 @@ gpui_kit::assets::icon_assets!(
         ListStart,
         CornerDownLeft,
         Import,
-        Check
+        Check,
+        Link
     ]
 );
 

@@ -9,24 +9,16 @@ use std::path::{Path, PathBuf};
 const DOT: char = '\u{b7}';
 
 const BASELINE: &[(&str, usize)] = &[
-    ("src/app/composer/link.rs", 2),
-    ("src/app/composer/mod.rs", 6),
     ("src/app/favorites/mod.rs", 1),
     ("src/app/history/mod.rs", 1),
-    ("src/app/search/view.rs", 4),
     ("src/app/sections/menu.rs", 3),
     ("src/app/sections/mod.rs", 5),
     ("src/app/tests/cohesion.rs", 2),
     ("src/app/tests/components_live.rs", 1),
-    ("src/app/tests/composition.rs", 4),
     ("src/app/tests/experience.rs", 6),
     ("src/app/tests/native_favorites.rs", 5),
     ("src/app/tests/native_ui.rs", 14),
-    ("src/app/tests/queue_next.rs", 11),
-    ("src/app/tests/queue_next_native.rs", 3),
-    ("src/app/tests/search.rs", 2),
     ("src/app/tests/support.rs", 6),
-    ("src/playlist.rs", 1),
 ];
 
 fn rust_sources(root: &Path) -> Vec<PathBuf> {

@@ -71,7 +71,7 @@ impl PlayerApp {
                 .flex()
                 .flex_none()
                 .items_center()
-                .h(crate::style::size::CAPSULE)
+                .h(crate::style::size::ROUTE_CAPSULE)
                 .px(px(8.))
                 .rounded_full()
                 .bg(theme.secondary)
