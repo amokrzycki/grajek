@@ -404,9 +404,9 @@ Motion is clocked by the window or the view rather than element state, so virtua
 
 - **Arrival — 200 ms `ease_out_cubic`:** the track title and the state symbol/word settle from muted to their resting colour when the controller confirms Playing for a new `track_id`. Pause/Resume of the same track, volume, position ticks, Settings round-trips and startup into an already playing track never pulse.
 - **Queue mark — 240 ms:** a brass wash (`primary` at 0.16 opacity, fading out) on the queue entry the controller confirmed as added or moved — add, Queue next, Move to next, insertion from Favorites/search, confirmed Move up/down — keyed on the consumed landing, never on a retained enqueue result. The row holding keyboard focus is skipped (the wash would overwrite its focus background); an unanswered move request expires after 2 s.
-- **Saved settle — 200 ms:** every `Saved` chip (now-playing, queue, history, search) settles from muted to brass after a controller-confirmed save, keyed on the canonical URL.
+- **Saved settle — 200 ms:** every `Saved` chip (now-playing, queue, history, search) settles from muted to brass after a controller-confirmed save, keyed on the canonical URL; the Save heart's fill takes the same trip while its icon springs 0.8 to 1 without overshoot on the shared critically damped 0.25 s spring.
 - **Error/notice callouts — 150 ms:** opacity 0→1 when the displayed message changes; never at startup or on an unrelated re-render. Geometry and the 44px reflow are unchanged; no slot is reserved.
-- **Menu enter — 120 ms `ease_out_cubic`:** the contents of the Playback options popover and the queue, History and Favorites row menus fade 0→1 while sliding down 4 px on open, inside a panel surface that appears at once (the kit paints the surface and its shadow outside the app's content, and its shadow helper is crate-private); closing stays instant and the final position is unchanged. The panel mounts only while open, so element-keyed state cannot outlive the open and legitimately replays each time. Settings and the narrow collection chooser use the kit `Select`, whose popup keeps its internal 150 ms/8 px enter and offers no injection point.
+- **Menu enter — 120 ms `ease_out_cubic`:** the contents of the Playback options popover and the queue, History and Favorites row menus fade 0→1 while sliding down 4 px on open, inside a panel surface that appears at once (the kit paints the surface and its shadow outside the app's content, and its shadow helper is crate-private); closing stays instant and the final position is unchanged. The panel mounts only while open, so element-keyed state cannot outlive the open and legitimately replays each time. The route menu follows its own enter: 6 px down from the pill on a critically damped 0.3 s spring, a 150 ms fade only under reduced motion, closing instant. Settings and the narrow collection chooser use the kit `Select`, whose popup keeps its internal 150 ms/8 px enter and offers no injection point.
 - **View transition — 160 ms `ease_out_cubic`:** when `settings_open` flips, the incoming surface fades 0→1 and slides 12 px: Settings enters from the right, the player returns from the left. The outgoing surface is instant, the first render only records the view so a window that starts in Settings never animates, and a Settings round-trip never replays a finished pulse.
 - **Height reveals — 180 ms `ease_out_cubic`:** the credentials panel, the Preferences disclosure and the bot setup guide in Settings open and collapse through a measured, clipped height reveal on the view's clock. A panel already open when Settings mounts is adopted at full height. Reduced motion mounts the panel bare, because the kit reveal asks for a frame to measure it.
 - **Playing dot — one-second cycle:** while consecutive snapshots show the position increasing, the state dot's opacity and size dip and return (see Playing indicator under the stage card); two reads without progress finish the cycle and rest. Frames run only while the dot pulses.
@@ -483,16 +483,15 @@ palette, native controls and controller ownership remain.
 
 **Header.** A 24px row: "Grajek" in the title style (17/22, 600, display family)
 left, a 28px settings icon button right (ArrowLeft with "Back to player" semantics
-while settings is open). Leave voice stays a visible small ghost action beside
-settings until the route menu (issue #37) owns it. While a stage card is on
-screen the connection dot and status live in the card's route row and the header
-shows no destination line; with no card (idle with an empty queue, or Discord
-unavailable) the header keeps today's connection status and destination lines
-until the route pill (issue #37) replaces them.
+while settings is open). While a stage card is on screen the header carries no route
+controls: the route pill lives in the card's route row. With no card (idle with an
+empty queue, or Discord unavailable) the header's middle holds the route pill and
+its capsule.
 
 **Stage card.** Muted surface, 14px radius, 16px padding (12 compact), no border
 or shadow. Every slot is reserved, so a phase change never moves the composer:
-a 24px route row (today's connection text until the route pill lands), the
+a 24px route row holding the route pill, its capsule and, at the right end, the
+Save heart, the
 display-family title on at most two lines at 22/27 (20/25 compact) with the full
 title in its tooltip and accessible name, a channel line that keeps a reserved
 18px slot and stays empty when the channel is unknown so a phase change never
@@ -563,6 +562,39 @@ the same title, channel, seek, times and action slots as the stage card, so
 replacing it with any phase card never moves the composer. Idle with an
 empty queue shows no card at all. Setup guidance while Discord is unavailable is
 unchanged.
+
+**Route pill, route menu and Save heart (issue #37).** The voice channel is
+where the sound plays, so the destination is a route picker. The pill is a 24px
+raised capsule with a 14px speaker icon, footnote text ellipsized from 160px and
+a 14px chevron that points up while the menu is open. `RouteState` follows the
+snapshot alone: Connected names the channel with the healthy icon and no
+capsule; Voice idle names the channel with a "Voice idle" capsule; Joining shows
+"Joining {channel}…"; Leaving shows "Leaving voice…"; reaching Discord (startup
+or a credential check) shows "Connecting to Discord…"; Discord unavailable shows
+"Discord unavailable" in danger; No destination shows "Choose a voice channel";
+No bot shows "Set up your bot" and its click opens Settings instead of the menu.
+The accessible name is "Playback destination: {channel} on {server}. Change
+destination", or the state's own honest sentence. The menu is a 300px kit
+Popover anchored under the pill on the raised surface with radius 12, a 1px
+`edge()` top border and the kit's popover shadow: footnote "Playing in", the
+channel in headline style, the server in footnote secondary, the factual
+connection line in a Status role, the Server and Voice channel Selects shared
+with Settings (same entities, labels and disabled semantics), a separator in
+`edge()`, then Leave voice (logout icon) and Discord settings. A channel change
+while playback runs routes the existing "Stop playback and switch?"
+confirmation, which is shown in Settings and receives focus. While the menu is
+open the stage card below the route row and the composer dim to 0.55 opacity.
+Enter or Space opens the menu, a keyboard open focuses the first control, Escape
+closes it and returns focus to the pill; the content slides 6px down from the
+pill and fades in on a critically damped 0.3s spring (150ms fade only under
+reduced motion) and closing stays instant, because menus mount only while open.
+The Save heart is a 24px icon button at the route row's right end: an 18px
+outline heart in text secondary, filled with the accent once the snapshot
+confirms the track is saved. The fill colour and an icon scale 0.8 to 1
+(critically damped 0.25s spring, no overshoot) start only after the favorites
+snapshot confirms the change, keyed on the canonical URL like the Saved chip
+beside it. Accessible names "Save to Favorites" / "Remove from Favorites"; the
+tooltip names the track.
 
 ## Settings, first run and copy — 2026-12-09
 

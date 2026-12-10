@@ -21,23 +21,20 @@ pub mod space {
     pub const WIDE: Pixels = px(24.);
 }
 
-/// Radii the theme slots do not cover.
-pub mod radius {
-    use super::{Pixels, px};
-
-    #[expect(
-        dead_code,
-        reason = "Radius for Grajek 2.0 row hover, menus and segments"
-    )]
-    pub const XS: Pixels = px(6.);
-    /// The stage card.
-    pub const LG: Pixels = px(14.);
-}
-
-/// The 2.0 composer and search-row geometry, shared with the fixed row's capsules.
+/// Fixed sizes the theme slots do not cover.
 pub mod size {
     use super::{Pixels, px};
 
+    /// The route pill's one-line text cap.
+    pub const PILL_TEXT: Pixels = px(160.);
+    /// The route menu's width.
+    pub const MENU: Pixels = px(300.);
+    /// The route capsule's height.
+    pub const ROUTE_CAPSULE: Pixels = px(18.);
+    /// The Save heart button's edge.
+    pub const HEART: Pixels = px(24.);
+    /// The Save heart icons inside the button.
+    pub const HEART_ICON: Pixels = px(18.);
     /// The pill-shaped field.
     pub const FIELD: Pixels = px(36.);
     /// The fixed row and the trailing button's hit area.
@@ -55,6 +52,32 @@ pub mod size {
     /// One search result row.
     pub const RESULT_ROW: Pixels = px(52.);
 }
+
+/// Text sizes the theme slots do not cover.
+pub mod text {
+    use super::{Pixels, px};
+
+    /// The route menu's channel line.
+    pub const CHANNEL: Pixels = px(15.);
+    /// The channel line's height.
+    pub const CHANNEL_LINE: Pixels = px(20.);
+}
+
+/// Radii the theme slots do not cover.
+pub mod radius {
+    use super::{Pixels, px};
+
+    #[expect(
+        dead_code,
+        reason = "Radius for Grajek 2.0 row hover, menus and segments"
+    )]
+    pub const XS: Pixels = px(6.);
+    /// The stage card.
+    pub const LG: Pixels = px(14.);
+}
+
+/// Opacity of the surfaces a popup dims while it owns the window.
+pub const DIM: f32 = 0.55;
 
 static DISPLAY_FAMILY: OnceLock<Option<SharedString>> = OnceLock::new();
 
@@ -192,10 +215,6 @@ pub fn group() -> Hsla {
 }
 
 /// 1px top edge of layer-2 surfaces.
-#[expect(
-    dead_code,
-    reason = "Foundation token for the Grajek 2.0 layer-2 surfaces"
-)]
 pub fn edge() -> Hsla {
     rgb(0x003a_3f34).into()
 }

@@ -1,6 +1,6 @@
 //! Main-player composition: composer recognition and confirmed-add feedback, queue row
 //! keyboard model, focus after removal, and the state-specific skeletons.
-use super::support::*;
+use super::support::{results, snapshot};
 use super::*;
 use crate::app::composer::LinkKind;
 

@@ -1,18 +1,23 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::ButtonVariants};
+use gpui_kit::component::{
+    ActiveTheme, Disableable, Icon, Sizable, button::ButtonRounded, button::ButtonVariants,
+};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Context, ElementId, Focusable, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
+    StatefulInteractiveElement, Styled, TestSupportExt, Transformation, Window, div, px, size,
 };
 
 use super::fmt::{label, title_or_url_id};
 use super::sections::lists::{Tab, TabPrev};
 use super::ui::help::HelpExt;
-use super::{PlayerApp, Section};
+use super::{PlayerApp, Popup, Section};
 use crate::favorites::FavoriteEntry;
 use crate::player::{Command, State};
 use crate::search::SearchAction;
+
+/// The saved heart as a fill; the kit's heart glyph is outline-only.
+const HEART_FILL: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>"#;
 
 impl PlayerApp {
     pub(super) fn is_favorite_url(&self, url: &str) -> bool {
@@ -104,19 +109,39 @@ impl PlayerApp {
         }
     }
 
-    /// The Save/Remove control beside the current track, plus the confirmed Saved label.
+    /// The Save heart at the route row's right end, plus the confirmed Saved label.
     pub(super) fn now_playing_favorite(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
         let url = self.state.current_url.clone()?;
         let saved = self.state.is_favorite(&url);
+        let canonical = crate::youtube::video_url(&url).unwrap_or_else(|_| url.clone());
         let name = self
             .state
             .visible_track()
             .and_then(|track| track.title.clone())
             .unwrap_or_else(|| url.clone());
-        let label = if saved {
-            format!("Remove from Favorites: {name}")
+        let (label, tip) = if saved {
+            (
+                "Remove from Favorites",
+                format!("Remove from Favorites: {name}"),
+            )
         } else {
-            format!("Save to Favorites: {name}")
+            ("Save to Favorites", format!("Save to Favorites: {name}"))
+        };
+        let theme = cx.theme();
+        let fill = self
+            .frame
+            .saved(&canonical, theme.muted_foreground, theme.primary);
+        let scale = self.frame.saved_scale(&canonical);
+        let heart = if saved {
+            Icon::default()
+                .data(HEART_FILL)
+                .size(crate::style::size::HEART_ICON)
+                .text_color(fill)
+                .transform(Transformation::scale(size(scale, scale)))
+        } else {
+            Icon::new(IconName::Heart)
+                .size(crate::style::size::HEART_ICON)
+                .text_color(theme.muted_foreground)
         };
         Some(
             div()
@@ -135,12 +160,13 @@ impl PlayerApp {
                 .child(
                     self.focus
                         .button("now-playing-favorite")
-                        .label(if saved { "Remove" } else { "Save" })
+                        .icon(heart)
                         .ghost()
-                        .small()
-                        .flex_none()
-                        .accessibility_label(label.clone())
-                        .help(label, &self.help)
+                        .with_size(crate::style::size::HEART)
+                        .rounded(ButtonRounded::Size(theme.radius_lg))
+                        .text_color(theme.muted_foreground)
+                        .accessibility_label(label)
+                        .help(tip, &self.help)
                         .disabled(!self.state.controller_ready)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.send_set_favorite(url.clone(), !saved, cx);
@@ -191,7 +217,7 @@ impl PlayerApp {
             cx,
         )
         .on_key_down(cx.listener(move |this, event, window, cx| {
-            if this.row_menu.is_none() {
+            if !matches!(this.popup, Some(Popup::Row(_))) {
                 this.list_key(Section::Favorites, position, event, window, cx);
             }
         }))

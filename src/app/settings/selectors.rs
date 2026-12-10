@@ -278,10 +278,11 @@ impl PlayerApp {
         });
         self.channel_select.update(cx, |select, cx| {
             select.set_items(channels, window, cx);
-            let selected = setup
-                .destination
-                .as_ref()
-                .filter(|destination| Some(destination.guild) == setup.browsing);
+            let selected = setup.destination.as_ref().filter(|destination| {
+                setup
+                    .browsing
+                    .is_none_or(|guild| destination.guild == guild)
+            });
             if let Some(destination) = selected {
                 select.set_selected_value(&destination.channel.get(), window, cx);
             } else {

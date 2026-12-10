@@ -6,10 +6,10 @@ use gpui_kit::{
     Styled, TestSupportExt, Window, div, px,
 };
 
-use super::super::PlayerApp;
 use super::super::fmt::title_or_url_id;
 use super::super::ui::help::HelpExt;
 use super::super::ui::menu::menu_enter;
+use super::super::{PlayerApp, Popup};
 use super::Section;
 use super::lists::{Tab, TabPrev};
 
@@ -171,7 +171,7 @@ impl PlayerApp {
                     })),
             );
         }
-        let open = self.row_menu.as_ref() == Some(&target);
+        let open = matches!(&self.popup, Some(Popup::Row(open)) if open == &target);
         let enter_id = id("track-options-menu-enter");
         let label = section.menu_label(self, row);
         let help = section.menu_help(&label);
@@ -179,13 +179,12 @@ impl PlayerApp {
             .open(open)
             .anchor(gpui_kit::Anchor::TopRight)
             .on_open_change(cx.listener(move |this, open: &bool, window, cx| {
-                this.close_popups();
-                this.row_menu = open.then(|| target.clone());
+                this.popup = open.then(|| Popup::Row(target.clone()));
                 this.help.dismiss(cx);
                 if *open && window.last_input_was_keyboard() {
                     let target = target.clone();
                     cx.on_next_frame(window, move |this, window, cx| {
-                        if this.row_menu.as_ref() == Some(&target) {
+                        if matches!(&this.popup, Some(Popup::Row(open)) if open == &target) {
                             window.focus_next(cx);
                         }
                     });

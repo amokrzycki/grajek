@@ -10,6 +10,11 @@ const SWAP: Duration = Duration::from_millis(200);
 const SWAP_RESPONSE: f32 = 0.25;
 const SWAP_FROM_SCALE: f32 = 0.8;
 
+/// Critically damped from `SWAP_FROM_SCALE` to 1, so the icon never overshoots.
+pub(super) fn spring_scale(elapsed: Duration) -> f32 {
+    SWAP_FROM_SCALE + (1. - SWAP_FROM_SCALE) * spring_progress(elapsed, SWAP_RESPONSE)
+}
+
 /// The direction of a confirmed Pause/Resume of the same track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::app) enum SwapWay {
@@ -152,5 +157,20 @@ mod tests {
         );
         assert!(frame.swap_color(8, playing, paused).is_none());
         assert!(Frame::default().swap_color(7, playing, paused).is_none());
+    }
+
+    #[test]
+    fn the_shared_spring_starts_at_08_and_never_overshoots() {
+        assert_eq!(spring_scale(Duration::ZERO), SWAP_FROM_SCALE);
+        let mut previous = SWAP_FROM_SCALE;
+        for millis in [50, 100, 200, 300, 400] {
+            let scale = spring_scale(Duration::from_millis(millis));
+            assert!(
+                scale > previous && scale <= 1.0,
+                "monotonic toward 1, never overshooting, at {millis} ms"
+            );
+            previous = scale;
+        }
+        assert!((1.0 - spring_scale(Duration::from_millis(400))) < 0.001);
     }
 }

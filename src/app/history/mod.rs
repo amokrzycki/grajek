@@ -8,7 +8,7 @@ use super::fmt::label;
 use super::fmt::title_or_url_id;
 use super::sections::lists::{Tab, TabPrev};
 use super::ui::help::HelpExt;
-use super::{PlayerApp, Section};
+use super::{PlayerApp, Popup, Section};
 use crate::{history::HistoryEntry, player::Command};
 
 impl PlayerApp {
@@ -38,7 +38,7 @@ impl PlayerApp {
             cx,
         )
         .on_key_down(cx.listener(move |this, event, window, cx| {
-            if this.row_menu.is_none() {
+            if !matches!(this.popup, Some(Popup::Row(_))) {
                 this.list_key(Section::History, index, event, window, cx);
             }
         }))
