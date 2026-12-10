@@ -7,10 +7,17 @@ use super::{Frame, Pulse};
 
 /// The title and slider colours travel this far on a confirmed Pause/Resume.
 const SWAP: Duration = Duration::from_millis(200);
+const SWAP_RESPONSE_SECS: f32 = 0.25;
 /// Critically damped, so the icon never overshoots.
-const SWAP_RESPONSE: f32 = 0.25;
 const SWAP_FROM_SCALE: f32 = 0.8;
 const SPRING_EPSILON: f32 = 0.001;
+const SWAP_OMEGA: f32 = std::f32::consts::TAU / SWAP_RESPONSE_SECS;
+
+/// Critically damped from `SWAP_FROM_SCALE` to 1, so the icon never overshoots.
+pub(super) fn spring_scale(elapsed: Duration) -> f32 {
+    let step = SWAP_OMEGA * elapsed.as_secs_f32();
+    1. - (1. - SWAP_FROM_SCALE) * (1. + step) * (-step).exp()
+}
 
 /// The direction of a confirmed Pause/Resume of the same track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,10 +82,7 @@ pub(super) fn sample_swap(slot: &mut Option<SwapPulse>, now: Instant) -> Option<
         pulse: Pulse { started },
     } = current;
     let elapsed = now.saturating_duration_since(started);
-    // Critically damped spring: x(t) = 1 - (1 - x0)(1 + ωt)e^(-ωt).
-    let omega = std::f32::consts::TAU / SWAP_RESPONSE;
-    let step = omega * elapsed.as_secs_f32();
-    let remaining = (1. - SWAP_FROM_SCALE) * (1. + step) * (-step).exp();
+    let remaining = 1. - spring_scale(elapsed);
     if elapsed >= SWAP && remaining < SPRING_EPSILON {
         *slot = None;
         return None;
@@ -156,5 +160,20 @@ mod tests {
         );
         assert!(frame.swap_color(8, playing, paused).is_none());
         assert!(Frame::default().swap_color(7, playing, paused).is_none());
+    }
+
+    #[test]
+    fn the_shared_spring_starts_at_08_and_never_overshoots() {
+        assert_eq!(spring_scale(Duration::ZERO), SWAP_FROM_SCALE);
+        let mut previous = SWAP_FROM_SCALE;
+        for millis in [50, 100, 200, 300, 400] {
+            let scale = spring_scale(Duration::from_millis(millis));
+            assert!(
+                scale > previous && scale <= 1.0,
+                "monotonic toward 1, never overshooting, at {millis} ms"
+            );
+            previous = scale;
+        }
+        assert!((1.0 - spring_scale(Duration::from_millis(400))) < 0.001);
     }
 }

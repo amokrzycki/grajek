@@ -1,4 +1,4 @@
-use super::{Command, PlayerApp, Section, State, VolumeRequest};
+use super::{Command, PlayerApp, Popup, Section, State, VolumeRequest};
 use crate::app::fmt::{DEFAULT_WINDOW, MIN_WINDOW, clock, format_remaining};
 use crate::player::Phase;
 use crate::{history::HistoryEntry, media::TrackInfo, queue::QueueItem};
@@ -8,7 +8,7 @@ use gpui_kit::{
     TestAppContext, WindowBounds, WindowOptions, point, px, size,
 };
 use std::time::Duration;
-use support::focused;
+use support::{focused, menu_button, settle};
 use tokio::sync::{mpsc, watch};
 
 pub(in crate::app) mod animation_fixes;
@@ -28,6 +28,7 @@ mod native_search;
 mod native_ui;
 mod queue_next;
 mod queue_next_native;
+mod route;
 mod search;
 mod seek;
 mod support;
@@ -1238,11 +1239,10 @@ fn compact_windows_keep_input_and_actions_usable(cx: &mut TestAppContext) {
                 "next",
                 "stop",
                 "volume-percent",
-                "leave-voice",
-                "voice-status",
+                "route-pill",
             ] {
                 if !present(cx, window, id) {
-                    assert!(matches!(id, "pause-resume" | "stop" | "leave-voice"));
+                    assert!(matches!(id, "pause-resume" | "stop"));
                     continue;
                 }
                 let control = bounds(cx, window, id);
@@ -1494,8 +1494,10 @@ fn leave_voice_is_native_keyboard_accessible_and_waits_for_controller(cx: &mut T
         ..playing(Phase::Paused, Some("Żółć Привет 🎵"), 12)
     };
     let (window, view, mut received, states) = open(cx, initial.clone());
+    click(cx, window, "route-pill");
+    settle(cx, window);
     assert_eq!(
-        button(cx, window, "leave-voice"),
+        menu_button(cx, window, "leave-voice"),
         ("Leave voice".into(), false)
     );
     for _ in 0..20 {
@@ -1517,13 +1519,7 @@ fn leave_voice_is_native_keyboard_accessible_and_waits_for_controller(cx: &mut T
     );
     act(cx, window, |window, cx| window.press("space", cx));
     assert!(matches!(received.try_recv(), Ok(Command::LeaveVoice)));
-    click(cx, window, "leave-voice");
-    assert!(received.try_recv().is_err());
-    assert_eq!(
-        button(cx, window, "leave-voice"),
-        ("Leave voice".into(), true),
-        "the control waits for the controller and stays on its track"
-    );
+    assert!(!present(cx, window, "leave-voice"), "the menu closed");
     assert_eq!(
         cx.update_window(window, |_, window, cx| view
             .read(cx)
@@ -1534,6 +1530,13 @@ fn leave_voice_is_native_keyboard_accessible_and_waits_for_controller(cx: &mut T
             .ok(),
         Some(true)
     );
+    click(cx, window, "route-pill");
+    settle(cx, window);
+    assert_eq!(
+        menu_button(cx, window, "leave-voice"),
+        ("Leave voice".into(), true),
+        "the control waits for the controller and stays on its track"
+    );
     for phase in [Phase::Disconnecting, Phase::Ready] {
         states.send_replace(State {
             phase,
@@ -1541,7 +1544,11 @@ fn leave_voice_is_native_keyboard_accessible_and_waits_for_controller(cx: &mut T
             ..initial.clone()
         });
         cx.run_until_parked();
-        assert!(!present(cx, window, "leave-voice"));
+        if !present(cx, window, "route-menu") {
+            click(cx, window, "route-pill");
+            settle(cx, window);
+        }
+        assert!(menu_button(cx, window, "leave-voice").1);
         assert!(received.try_recv().is_err());
     }
 }
@@ -1568,19 +1575,17 @@ fn queue_metadata_states_and_unicode_keep_row_actions_visible(cx: &mut TestAppCo
                 assert!(title.size.width > px(100.));
                 assert!(button(cx, window, ("queue-up", 10_u64)).1);
                 assert!(button(cx, window, ("queue-down", 12_u64)).1);
-                let voice = bounds(cx, window, "voice-status");
+                let pill = bounds(cx, window, "route-pill");
                 let card = bounds(cx, window, "stage-card");
                 assert!(
-                    voice.left() >= card.left() && voice.right() <= card.right(),
-                    "width={width} voice={voice:?} card={card:?}"
+                    pill.left() >= card.left() && pill.right() <= card.right(),
+                    "width={width} pill={pill:?} card={card:?}"
                 );
-                let leave = bounds(cx, window, "leave-voice");
                 let settings = bounds(cx, window, "settings");
                 assert!(
-                    leave.right() <= settings.left(),
-                    "width={width} leave={leave:?} settings={settings:?}"
+                    pill.right() <= settings.left(),
+                    "width={width} pill={pill:?} settings={settings:?}"
                 );
-                assert_eq!(button(cx, window, "leave-voice").0, "Leave voice");
             }
         }
     }
@@ -1913,8 +1918,8 @@ fn full_queue_and_long_discord_context_fit_with_real_transport(cx: &mut TestAppC
         let ((window, view, _, _), _) = open_at(cx, snapshot, width, height);
         for id in [
             "title",
-            "voice-status",
-            "leave-voice",
+            "route-pill",
+            "route-pill-text",
             "settings",
             "pause-resume",
             "next",

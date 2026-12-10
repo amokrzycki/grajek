@@ -20,9 +20,18 @@ pub(super) use pulse::{DotSample, REST_SIZE};
 pub(super) use reveal::{HeightReveals, RevealFrame};
 use swap::SwapPulse;
 use swap::sample_swap;
+use swap::spring_scale;
 pub(super) use swap::{SwapSample, SwapWay};
 
 pub(super) const MENU_ENTER: Duration = Duration::from_millis(120);
+/// The route menu's reduced-motion fade.
+pub(super) const ROUTE_FADE: Duration = Duration::from_millis(150);
+/// The route menu's spring: critically damped with a 0.3 s response.
+pub(super) const ROUTE_SPRING: gpui_kit::SpringConfig = {
+    let omega = std::f32::consts::TAU / 0.30;
+    gpui_kit::SpringConfig::new(omega * omega, 2. * omega, 1.)
+};
+pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
 pub(super) const VIEW: Duration = Duration::from_millis(160);
 pub(super) const REVEAL: Duration = Duration::from_millis(180);
@@ -92,6 +101,14 @@ impl Frame {
         match &self.saved {
             Some((key, progress)) if key == url => from.lerp(&rest, ease_out_cubic(*progress)),
             _ => rest,
+        }
+    }
+
+    /// The Save heart's icon scale while the confirmed save for `url` settles.
+    pub(super) fn saved_scale(&self, url: &str) -> f32 {
+        match &self.saved {
+            Some((key, progress)) if key == url => spring_scale(SAVED.mul_f32(*progress)),
+            _ => 1.,
         }
     }
 
@@ -393,5 +410,16 @@ mod tests {
         };
         assert_eq!(frame.saved("https://youtu.be/a", from, rest), from);
         assert_eq!(frame.saved("https://youtu.be/b", from, rest), rest);
+    }
+
+    #[test]
+    fn the_saved_scale_springs_only_for_the_confirmed_url() {
+        let frame = Frame {
+            saved: Some(("https://youtu.be/a".into(), 0.0)),
+            ..Frame::default()
+        };
+        assert_eq!(frame.saved_scale("https://youtu.be/a"), 0.8);
+        assert_eq!(frame.saved_scale("https://youtu.be/b"), 1.);
+        assert_eq!(Frame::default().saved_scale("https://youtu.be/a"), 1.);
     }
 }

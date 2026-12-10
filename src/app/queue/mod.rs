@@ -17,7 +17,7 @@ use crate::queue::QueueItem;
 
 use super::fmt::label_with_tooltip;
 use super::ui::menu::{Activate, menu_enter};
-use super::{PlayerApp, Section};
+use super::{PlayerApp, Popup, Section};
 
 impl PlayerApp {
     /// Alt+Up / Alt+Down move the entry holding focus; Delete removes it. Handles are keyed by
@@ -80,7 +80,7 @@ impl PlayerApp {
         )
         .when_some(wash, Styled::bg)
         .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-            if this.row_menu.is_none() {
+            if !matches!(this.popup, Some(Popup::Row(_))) {
                 this.list_key(Section::Queue, position, event, window, cx);
                 this.queue_key(id, position, event, cx.background_executor().now());
             }
@@ -145,12 +145,9 @@ impl PlayerApp {
     pub(super) fn queue_options(&self, cx: &Context<Self>) -> impl IntoElement {
         let repeat = self.state.preferences.repeat;
         Popover::new("queue-options-popover")
-            .open(self.queue_options_open)
-            .on_open_change(cx.listener(|this, open, _, cx| {
-                if *open {
-                    this.close_popups();
-                }
-                this.queue_options_open = *open;
+            .open(matches!(self.popup, Some(Popup::QueueOptions)))
+            .on_open_change(cx.listener(|this, open: &bool, _, cx| {
+                this.popup = open.then_some(Popup::QueueOptions);
                 this.help.dismiss(cx);
                 cx.notify();
             }))
@@ -176,7 +173,7 @@ impl PlayerApp {
                     .on_key_down(Self::menu_key)
                     .flex()
                     .flex_col()
-                    .w(px(300.))
+                    .w(crate::style::size::MENU)
                     .max_h(px(392.))
                     .overflow_y_scroll()
                     .gap_1()

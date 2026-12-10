@@ -187,7 +187,7 @@ impl PlayerApp {
         }
     }
 
-    fn leave_voice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::app) fn leave_voice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.pending, Some(Pending::Leave)) || !self.state.can_leave_voice() {
             return;
         }
@@ -197,17 +197,32 @@ impl PlayerApp {
         }
     }
 
-    pub(super) fn leave_button(&self, cx: &Context<Self>) -> impl IntoElement {
+    pub(super) fn leave_button(&self, cx: &Context<Self>) -> Button {
         self.focus
             .button("leave-voice")
+            .icon(AudioIcon::LogOut)
             .label("Leave voice")
-            .accessibility_label("Leave voice")
+            .child(div().flex_1())
             .ghost()
             .small()
+            .w_full()
             .flex_none()
+            .accessibility_label("Leave voice")
             .disabled(matches!(self.pending, Some(Pending::Leave)) || !self.state.can_leave_voice())
             .help("Stop playback and leave Discord voice. Keeps the queue; Play now or Play queue reconnects.", &self.help)
-            .on_click(cx.listener(|this, _, window, cx| this.leave_voice(window, cx)))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.leave_voice_from_menu(window, cx);
+            }))
+    }
+
+    /// Leave voice from a menu: the popup closes so the leaving state reads true.
+    pub(in crate::app) fn leave_voice_from_menu(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_popups();
+        self.leave_voice(window, cx);
     }
 
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {

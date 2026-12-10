@@ -75,7 +75,7 @@ fn current_track_save_and_remove_target_the_exact_url_without_optimism(cx: &mut 
         open(cx, playing_url(Phase::Playing, VIDEO, Some("Song")));
     assert_eq!(
         button(cx, window, "now-playing-favorite"),
-        ("Save to Favorites: Song".into(), false)
+        ("Save to Favorites".into(), false)
     );
     click(cx, window, "now-playing-favorite");
     assert!(matches!(
@@ -97,7 +97,7 @@ fn current_track_save_and_remove_target_the_exact_url_without_optimism(cx: &mut 
     cx.run_until_parked();
     assert_eq!(
         button(cx, window, "now-playing-favorite"),
-        ("Remove from Favorites: Song".into(), false)
+        ("Remove from Favorites".into(), false)
     );
     assert!(present(cx, window, "now-playing-saved"));
     click(cx, window, "now-playing-favorite");
@@ -146,7 +146,7 @@ fn save_remains_available_without_discord_but_not_without_a_controller(cx: &mut 
     let (window, _, mut received, _) = open(cx, offline);
     assert_eq!(
         button(cx, window, "now-playing-favorite"),
-        ("Save to Favorites: Song".into(), false)
+        ("Save to Favorites".into(), false)
     );
     click(cx, window, "now-playing-favorite");
     assert!(matches!(
@@ -308,7 +308,7 @@ fn full_favorites_refusal_surfaces_the_refusal_text(cx: &mut TestAppContext) {
     assert_eq!(status(cx, window), crate::favorites::full_message());
     assert_eq!(
         button(cx, window, "now-playing-favorite"),
-        ("Save to Favorites: Song".into(), false),
+        ("Save to Favorites".into(), false),
         "refusal changes nothing"
     );
     click(cx, window, "now-playing-favorite");

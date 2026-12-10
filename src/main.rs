@@ -33,6 +33,8 @@ use tokio::sync::{mpsc, watch};
 gpui_kit::assets::icon_assets!(
     ControlIcons,
     [
+        Speaker,
+        LogOut,
         Volume2,
         VolumeX,
         Pause,
@@ -265,4 +267,21 @@ fn run_app(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::AssetSource as _;
+    use gpui_kit::assets::IconName;
+
+    #[test]
+    fn the_route_icons_are_bundled() {
+        for icon in [IconName::Speaker, IconName::LogOut] {
+            let loaded = crate::AppAssets.load(icon.path().as_ref());
+            assert!(
+                matches!(loaded, Ok(Some(_))),
+                "the window must bundle {icon:?}"
+            );
+        }
+    }
 }
