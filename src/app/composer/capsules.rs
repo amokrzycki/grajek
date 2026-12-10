@@ -7,7 +7,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, px,
+    StatefulInteractiveElement, Styled, TestSupportExt, div,
 };
 
 use super::super::PlayerApp;
@@ -15,7 +15,6 @@ use super::super::fmt::label;
 use super::super::search::session::Choice;
 use super::super::ui::help::HelpExt;
 use super::LinkKind;
-use super::status::{CAPSULE, CAPSULE_TEXT, GAP};
 use crate::player::Placement;
 
 impl PlayerApp {
@@ -31,13 +30,18 @@ impl PlayerApp {
         self.focus
             .button(id)
             .secondary()
-            .h(CAPSULE)
-            .px(px(12.))
-            .rounded(ButtonRounded::Size(CAPSULE / 2.))
+            .h(crate::style::size::CAPSULE)
+            .px(crate::style::space::DETAIL)
+            .rounded(ButtonRounded::Size(crate::style::size::CAPSULE / 2.))
             .min_w_0()
             .flex_shrink(1.)
             .accessibility_label(name.clone())
-            .child(div().text_size(CAPSULE_TEXT).truncate().child(name))
+            .child(
+                div()
+                    .text_size(crate::style::size::CAPSULE_TEXT)
+                    .truncate()
+                    .child(name),
+            )
     }
 
     /// Play now, Add to queue, Queue next and Import playlist for the field's link;
@@ -48,7 +52,7 @@ impl PlayerApp {
             .test_support()
             .flex()
             .items_center()
-            .gap(GAP)
+            .gap(crate::style::size::CAPSULE_GAP)
             .min_w_0();
         if kind == LinkKind::Query {
             return actions
@@ -113,7 +117,7 @@ impl PlayerApp {
             .test_support()
             .flex()
             .items_center()
-            .gap(GAP)
+            .gap(crate::style::size::CAPSULE_GAP)
             .min_w_0()
             .child(
                 self.capsule("search-play", "Play now")
@@ -191,7 +195,7 @@ impl PlayerApp {
             .test_support()
             .flex_1()
             .min_w_0()
-            .text_size(CAPSULE_TEXT)
+            .text_size(crate::style::size::CAPSULE_TEXT)
             .text_color(if alert {
                 cx.theme().danger
             } else {

@@ -34,6 +34,28 @@ pub mod radius {
     pub const LG: Pixels = px(14.);
 }
 
+/// The 2.0 composer and search-row geometry, shared with the fixed row's capsules.
+pub mod size {
+    use super::{Pixels, px};
+
+    /// The pill-shaped field.
+    pub const FIELD: Pixels = px(36.);
+    /// The fixed row and the trailing button's hit area.
+    pub const ROW: Pixels = px(32.);
+    /// The trailing button's visual circle.
+    pub const TRAILING: Pixels = px(26.);
+    /// The leading recognition and status capsule icons.
+    pub const ICON: Pixels = px(16.);
+    /// The trailing button's icon.
+    pub const TRAILING_ICON: Pixels = px(14.);
+    /// The row's action and status capsules.
+    pub const CAPSULE: Pixels = px(28.);
+    pub const CAPSULE_TEXT: Pixels = px(13.);
+    pub const CAPSULE_GAP: Pixels = px(6.);
+    /// One search result row.
+    pub const RESULT_ROW: Pixels = px(52.);
+}
+
 static DISPLAY_FAMILY: OnceLock<Option<SharedString>> = OnceLock::new();
 
 fn env_reduces_motion(value: Option<&str>) -> bool {

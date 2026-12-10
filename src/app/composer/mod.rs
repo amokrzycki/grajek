@@ -198,10 +198,10 @@ impl PlayerApp {
             .flex()
             .items_center()
             .w_full()
-            .h(px(36.))
-            .pl(px(12.))
+            .h(crate::style::size::FIELD)
+            .pl(crate::style::space::DETAIL)
             .pr(px(5.))
-            .gap(px(8.))
+            .gap(crate::style::space::GROUP)
             .rounded_full()
             .bg(theme.muted)
             // The field has no permanent border on purpose; the boundary only
@@ -215,7 +215,7 @@ impl PlayerApp {
                 } else {
                     AudioIcon::Link
                 })
-                .size(px(16.))
+                .size(crate::style::size::ICON)
                 .flex_none()
                 .text_color(tertiary()),
             )
@@ -317,25 +317,29 @@ impl PlayerApp {
             .accessibility_label(trailing.label())
             .help(tip, &self.help)
             .disabled(disabled)
-            .size(px(32.))
-            .rounded(gpui_kit::component::button::ButtonRounded::Size(px(16.)))
+            .size(crate::style::size::ROW)
+            .rounded(gpui_kit::component::button::ButtonRounded::Size(
+                crate::style::size::ROW / 2.,
+            ))
             .child(
                 div()
                     .id("play-visual")
                     .flex()
                     .flex_none()
-                    .size(px(26.))
+                    .size(crate::style::size::TRAILING)
                     .items_center()
                     .justify_center()
                     .rounded_full()
                     .bg(visual)
-                    .child(Icon::new(trailing.icon()).size(px(14.)).text_color(
-                        if trailing.accent() {
-                            theme.primary_foreground
-                        } else {
-                            theme.foreground
-                        },
-                    )),
+                    .child(
+                        Icon::new(trailing.icon())
+                            .size(crate::style::size::TRAILING_ICON)
+                            .text_color(if trailing.accent() {
+                                theme.primary_foreground
+                            } else {
+                                theme.foreground
+                            }),
+                    ),
             )
             .on_click(cx.listener(move |this, _, window, cx| match trailing {
                 Trailing::Search => this.submit_search(window, cx),

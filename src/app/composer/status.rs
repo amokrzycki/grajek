@@ -83,10 +83,6 @@ impl StatusKind {
     }
 }
 
-const ROW: gpui_kit::Pixels = px(32.);
-pub(super) const CAPSULE: gpui_kit::Pixels = px(28.);
-pub(super) const CAPSULE_TEXT: gpui_kit::Pixels = px(13.);
-pub(super) const GAP: gpui_kit::Pixels = px(6.);
 const SEARCHING: &str = "Searching YouTube…";
 const CHOOSE: &str = "Choose a result to play or queue it.";
 
@@ -237,10 +233,10 @@ impl PlayerApp {
             .flex()
             .flex_none()
             .items_center()
-            .gap(GAP)
+            .gap(crate::style::size::CAPSULE_GAP)
             .min_w_0()
             .overflow_hidden()
-            .h(ROW);
+            .h(crate::style::size::ROW);
         match &row {
             ComposerRow::Empty => row_view.into_any_element(),
             ComposerRow::Status(kind) => {
@@ -253,14 +249,15 @@ impl PlayerApp {
                     })
                     .aria_label(text)
                     .when(matches!(kind, StatusKind::Hint(_)), |row| {
-                        row.pl(px(12.)).text_color(crate::style::tertiary())
+                        row.pl(crate::style::space::DETAIL)
+                            .text_color(crate::style::tertiary())
                     })
                     .child(match kind {
                         StatusKind::Hint(text) => div()
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(CAPSULE_TEXT)
+                            .text_size(crate::style::size::CAPSULE_TEXT)
                             .child(text.clone())
                             .into_any_element(),
                         StatusKind::Note(_)
@@ -281,7 +278,7 @@ impl PlayerApp {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(CAPSULE_TEXT)
+                                .text_size(crate::style::size::CAPSULE_TEXT)
                                 .text_color(cx.theme().muted_foreground)
                                 .child(label("video-note-text", note.into(), &self.help)),
                         )
@@ -313,20 +310,25 @@ impl PlayerApp {
             .flex_none()
             .items_center()
             .gap(px(8.))
-            .h(CAPSULE)
+            .h(crate::style::size::CAPSULE)
             .pl(px(10.))
             .pr(px(14.))
             .rounded_full()
             .max_w_full()
             .overflow_hidden()
-            .text_size(CAPSULE_TEXT)
+            .text_size(crate::style::size::CAPSULE_TEXT)
             .bg(if failed {
                 crate::style::danger_surface()
             } else {
                 theme.muted
             })
             .when_some(icon, |capsule, (name, color)| {
-                capsule.child(Icon::new(name).size(px(16.)).flex_none().text_color(color))
+                capsule.child(
+                    Icon::new(name)
+                        .size(crate::style::size::ICON)
+                        .flex_none()
+                        .text_color(color),
+                )
             })
             .when_some(self.frame.status_enter(), |capsule, enter| {
                 capsule.opacity(enter.opacity).top(px(enter.offset))

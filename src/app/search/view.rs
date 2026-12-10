@@ -11,9 +11,6 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, TestSupportExt, div, px,
 };
 
-/// One search result row: title, channel, duration or Live.
-const ROW_HEIGHT: gpui_kit::Pixels = px(52.);
-
 impl PlayerApp {
     fn search_row(&self, index: usize, item: &ResultItem, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
@@ -41,7 +38,7 @@ impl PlayerApp {
             .tab_stop(true)
             .cursor_pointer()
             .flex_none()
-            .h(ROW_HEIGHT)
+            .h(crate::style::size::RESULT_ROW)
             .w_full()
             .min_w_0()
             .relative()
@@ -65,7 +62,7 @@ impl PlayerApp {
                     div()
                         .absolute()
                         .top_0()
-                        .left(px(12.))
+                        .left(crate::style::space::DETAIL)
                         .right(px(2.))
                         .h(px(1.))
                         .bg(crate::style::separator()),
@@ -148,7 +145,7 @@ impl PlayerApp {
             .aria_label("YouTube search results")
             .flex_1()
             .min_h_0()
-            .mt(px(8.))
+            .mt(crate::style::space::GROUP)
             .overflow_y_scroll()
             .track_scroll(&self.search_ui.scroll)
             .pr_3();
