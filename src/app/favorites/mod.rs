@@ -261,11 +261,9 @@ impl PlayerApp {
                 .text_color(cx.theme().foreground)
                 .child(label(format!("favorite-title:{url}"), title, &self.help)),
         )
-        .children(
-            entry
-                .duration_secs
-                .map(|seconds| Self::duration_cell(std::time::Duration::from_secs(seconds))),
-        )
+        .child(Self::duration_cell(
+            entry.duration_secs.map(std::time::Duration::from_secs),
+        ))
         .child(self.row_menu(Section::Favorites, position, position as u64, cx))
         .test_support()
     }

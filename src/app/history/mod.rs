@@ -36,7 +36,7 @@ impl PlayerApp {
         )
         .child(div().w(LEADING_SLOT).flex_none().child(self.leading_action(
             ("history-play", index).into(),
-            IconName::Play,
+            IconName::RotateCw,
             format!("Replay {title}. Replaces what is playing"),
             "Replay. Replaces what is playing.",
             &entry.url,
@@ -56,7 +56,7 @@ impl PlayerApp {
                     &self.help,
                 )),
         )
-        .children(entry.duration().map(Self::duration_cell))
+        .child(Self::duration_cell(entry.duration()))
         .child(self.row_menu(Section::History, index, index as u64, cx))
         .test_support()
     }

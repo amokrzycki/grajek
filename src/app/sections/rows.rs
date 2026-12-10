@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use super::super::PlayerApp;
 use super::super::Popup;
-use super::super::fmt::clock;
+use super::super::fmt::stage_clock;
 use super::super::ui::help::HelpExt;
 use super::Section;
 use super::lists::{Tab, TabPrev};
@@ -202,7 +202,8 @@ impl PlayerApp {
             })
     }
 
-    pub(in crate::app) fn duration_cell(duration: Duration) -> impl IntoElement {
+    /// The right-aligned duration slot, kept reserved when the duration is unknown.
+    pub(in crate::app) fn duration_cell(duration: Option<Duration>) -> impl IntoElement {
         div()
             .flex_none()
             .w(DURATION_SLOT)
@@ -212,6 +213,6 @@ impl PlayerApp {
             .text_xs()
             .line_height(px(16.))
             .text_color(crate::style::tertiary())
-            .child(clock(duration))
+            .when_some(duration, |cell, duration| cell.child(stage_clock(duration)))
     }
 }
