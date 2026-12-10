@@ -32,7 +32,7 @@ impl PlayerApp {
         cx: &Context<Self>,
     ) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
         let theme = cx.theme();
-        let confirming = self.history_clear == ClearStep::Confirm;
+        let confirming = matches!(self.popup, Some(Popup::HistoryActions(ClearStep::Confirm)));
         let count = self.state.history.len();
         let clear_disabled = !self.state.controller_ready || count == 0;
         let mut content = div()
@@ -82,7 +82,7 @@ impl PlayerApp {
                 clear_disabled,
                 cx,
                 |this, _, cx| {
-                    this.history_clear = ClearStep::Confirm;
+                    this.popup = Some(Popup::HistoryActions(ClearStep::Confirm));
                     cx.notify();
                 },
             ));
@@ -93,16 +93,13 @@ impl PlayerApp {
     /// The "…" button at the tab row's right end, shown only in History.
     pub(in crate::app) fn history_actions(&self, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let open = matches!(self.popup, Some(Popup::HistoryActions));
+        let open = matches!(self.popup, Some(Popup::HistoryActions(_)));
         layer2(
             Popover::new("history-actions-popover")
                 .open(open)
                 .anchor(gpui_kit::Anchor::TopRight)
                 .on_open_change(cx.listener(|this, open: &bool, window, cx| {
-                    this.set_popup(*open, Popup::HistoryActions, window, cx);
-                    if !*open {
-                        this.history_clear = ClearStep::Actions;
-                    }
+                    this.set_popup(*open, Popup::HistoryActions(ClearStep::Actions), window, cx);
                 }))
                 .trigger(
                     self.focus
@@ -130,9 +127,21 @@ impl PlayerApp {
     /// Cancel returns to the action list: focus steps back onto Clear history,
     /// whose keyed focus handle survives the content swap.
     fn back_to_clear_actions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.history_clear = ClearStep::Actions;
+        self.popup = Some(Popup::HistoryActions(ClearStep::Actions));
         window.focus_prev(cx);
         cx.notify();
+    }
+
+    /// An empty History closes the actions menu: there is nothing left to ask about.
+    pub(in crate::app) fn forget_history_menu(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(self.popup, Some(Popup::HistoryActions(_))) && self.state.history.is_empty() {
+            self.close_popups();
+            window.focus(&self.input.read(cx).focus_handle(cx), cx);
+        }
     }
 
     /// Sends Clear History from the menu's confirmation step.
@@ -141,7 +150,6 @@ impl PlayerApp {
             return;
         }
         self.close_popups();
-        self.history_clear = ClearStep::Actions;
         self.send(crate::player::Command::ClearHistory);
         window.focus(&self.input.read(cx).focus_handle(cx), cx);
         cx.notify();

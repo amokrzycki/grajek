@@ -42,7 +42,7 @@ enum Popup {
     Row(TrackTarget),
     Route,
     QueueOptions,
-    HistoryActions,
+    HistoryActions(ClearStep),
 }
 
 #[expect(
@@ -122,8 +122,6 @@ pub struct PlayerApp {
     section: Section,
     /// One focus handle per tab segment, so Left/Right/Home/End can move focus.
     section_focus: [FocusHandle; 3],
-    /// The History actions menu's step: the action list or the clear confirmation.
-    history_clear: ClearStep,
     subscriptions: Vec<Subscription>,
     _updates: Task<()>,
     #[cfg(target_os = "windows")]
@@ -302,7 +300,6 @@ impl PlayerApp {
             volume_pending: None,
             section: Section::Queue,
             section_focus: std::array::from_fn(|_| cx.focus_handle()),
-            history_clear: ClearStep::Actions,
             subscriptions,
             _updates: updates,
             #[cfg(target_os = "windows")]
@@ -383,11 +380,7 @@ impl PlayerApp {
             self.pending = None;
         }
         self.sync_lists(cx);
-        if matches!(self.popup, Some(Popup::HistoryActions)) && self.state.history.is_empty() {
-            self.close_popups();
-            self.history_clear = ClearStep::Actions;
-            window.focus(&self.input.read(cx).focus_handle(cx), cx);
-        }
+        self.forget_history_menu(window, cx);
         if lost_gateway || lost_voice_control || import_finished || lost_progress {
             window.focus(&self.input.read(cx).focus_handle(cx), cx);
         } else if moved_focus {

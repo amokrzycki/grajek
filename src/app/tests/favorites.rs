@@ -723,3 +723,21 @@ fn history_clear_confirmation_is_preserved_at_both_sizes(cx: &mut TestAppContext
         assert_eq!(button(cx, window, "history-clear").0, "Clear history");
     }
 }
+
+#[gpui_kit::test]
+fn closing_the_history_menu_forgets_the_clear_confirmation(cx: &mut TestAppContext) {
+    let (window, view, mut received, _) = open(cx, with_lists(Phase::Ready, 0, 2));
+    show(cx, &view, Section::History);
+    click(cx, window, "history-actions");
+    click(cx, window, "history-clear");
+    assert!(received.try_recv().is_err(), "the first click only asks");
+    assert!(present(cx, window, "history-clear-question"));
+    act(cx, window, |window, cx| window.press("ctrl-1", cx));
+    show(cx, &view, Section::History);
+    click(cx, window, "history-actions");
+    assert!(
+        !present(cx, window, "history-clear-question"),
+        "reopening starts at the action list"
+    );
+    assert_eq!(button(cx, window, "history-clear").0, "Clear history");
+}

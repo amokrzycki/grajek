@@ -11,7 +11,6 @@ use gpui_kit::{
 };
 
 use super::PlayerApp;
-use super::history::ClearStep;
 pub(super) use menu::TrackTarget;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +90,6 @@ impl PlayerApp {
     pub(super) fn select_section(&mut self, section: Section, cx: &mut Context<Self>) {
         self.section = section;
         self.close_popups();
-        self.history_clear = ClearStep::Actions;
         cx.notify();
     }
 
