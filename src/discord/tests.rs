@@ -276,24 +276,79 @@ fn a_destination_change_recounts_or_hides_until_seeded() -> Result<()> {
 }
 
 #[test]
-fn a_resume_hides_the_carried_count_until_a_destination_event_reseeds() -> Result<()> {
+fn a_resume_hides_the_count_until_the_next_guild_create() -> Result<()> {
     let mut health = listening_health();
     seed(&mut health, &[(10, Some(2), Some(false))])?;
-    assert!(health.hide_listeners());
-    assert!(
-        !health.hide_listeners(),
-        "an already hidden count changes nothing"
-    );
+    assert!(health.invalidate_voice_states());
     assert_eq!(health.listeners, None);
     assert!(
-        health.track_voice_state(
+        !health.track_voice_state(
             GuildId::new(1),
             UserId::new(10),
             Some(ChannelId::new(2)),
             false
         ),
-        "a destination-channel event reseeds the count"
+        "one voice event cannot reseed the whole channel"
     );
+    assert_eq!(health.listeners, None);
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
+    assert_eq!(
+        health.listeners,
+        Some(1),
+        "the reconnect's GUILD_CREATE reseeds it"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_temporary_guild_loss_hides_the_count_until_the_guild_returns() -> Result<()> {
+    let mut health = listening_health();
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
+    assert_eq!(health.listeners, Some(1));
+    health.guild_lost(GuildId::new(1), true);
+    assert_eq!(
+        health.listeners, None,
+        "an unseeded destination never shows a count"
+    );
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
+    assert_eq!(health.listeners, Some(1));
+    Ok(())
+}
+
+#[test]
+fn a_deleted_destination_channel_hides_the_count() -> Result<()> {
+    let mut health = listening_health();
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
+    health.setup.destination = None;
+    health.recount();
+    assert_eq!(health.listeners, None);
+    Ok(())
+}
+
+#[test]
+fn the_count_appears_whenever_ready_and_the_seed_arrive() -> Result<()> {
+    let states = [(10u64, Some(2u64), Some(false))];
+    // Serenity runs handlers in separate tasks, so ready and shard Connected may
+    // arrive after the GUILD_CREATE seed. disconnect -> GUILD_CREATE -> ready:
+    let mut health = listening_health();
+    health.gateway = false;
+    health.invalidate_voice_states();
+    seed(&mut health, &states)?;
+    assert_eq!(
+        health.listeners, None,
+        "a seed cannot show it while disconnected"
+    );
+    health.gateway = true;
+    health.recount();
+    assert_eq!(health.listeners, Some(1));
+    // disconnect -> ready -> GUILD_CREATE:
+    let mut health = listening_health();
+    health.gateway = false;
+    health.invalidate_voice_states();
+    health.gateway = true;
+    health.recount();
+    assert_eq!(health.listeners, None);
+    seed(&mut health, &states)?;
     assert_eq!(health.listeners, Some(1));
     Ok(())
 }

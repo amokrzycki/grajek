@@ -27,6 +27,7 @@ impl EventHandler for GatewayEvents {
             health.reconcile_guilds(&ready.guilds);
             health.gateway = true;
             health.gateway_error = None;
+            health.recount();
         });
         self.ready.send_replace(true);
         tracing::info!("Discord gateway ready");
@@ -158,15 +159,17 @@ impl EventHandler for GatewayEvents {
             } else {
                 Some("Discord gateway reconnecting. Check the network.".into())
             };
-            if !connected {
-                health.hide_listeners();
+            if connected {
+                health.recount();
+            } else {
+                health.invalidate_voice_states();
             }
         });
     }
 
     async fn resume(&self, _: Context, _: ResumedEvent) {
         self.health.send_if_modified(|health| {
-            health.session_epoch == self.epoch && health.hide_listeners()
+            health.session_epoch == self.epoch && health.invalidate_voice_states()
         });
     }
 

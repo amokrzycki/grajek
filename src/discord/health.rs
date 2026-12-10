@@ -236,14 +236,14 @@ impl Health {
         true
     }
 
-    /// A resume cannot be confirmed, so a count carried across it stops being shown
-    /// until a `GUILD_CREATE` or a destination-channel event reseeds it.
-    pub(super) fn hide_listeners(&mut self) -> bool {
-        if self.listeners.is_none() {
-            return false;
+    /// Voice events may have been missed, so no seed survives this.
+    pub(super) fn invalidate_voice_states(&mut self) -> bool {
+        for voice in self.voice_states.values_mut() {
+            *voice = GuildVoice::Unseeded;
         }
-        self.listeners = None;
-        true
+        let before = self.listeners;
+        self.recount();
+        before != self.listeners
     }
 
     pub(super) fn recount(&mut self) {
