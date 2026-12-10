@@ -1,5 +1,7 @@
 use gpui_kit::component::{FocusableExt, Sizable, button::ButtonVariants, switch::Switch};
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, div};
+use gpui_kit::{
+    Context, InteractiveElement, IntoElement, ParentElement, Styled, TestSupportExt, div,
+};
 
 use crate::player::Command;
 
@@ -11,7 +13,7 @@ use super::reveal::RevealExt;
 
 impl PlayerApp {
     pub(super) fn preferences_settings(&self, cx: &Context<Self>) -> impl IntoElement {
-        div().flex().flex_col().flex_none()
+        div().id("preferences-section").test_support().flex().flex_col().flex_none()
             .child(heading("Preferences"))
             .child(group(cx).flex_col().gap_2()
                 .child(div().flex().child(self.focus.button("preferences-disclosure").ghost().small().label(if self.preferences_open { "Hide preferences" } else { "Preferences…" }).on_click(cx.listener(|this, _, _, cx| { this.preferences_open = !this.preferences_open; cx.notify(); })).reveal("preferences-control", &self.settings_scroll)))

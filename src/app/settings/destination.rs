@@ -55,7 +55,7 @@ impl PlayerApp {
         let setup = &self.state.setup;
         let busy = self.state.setup_busy;
         let theme = cx.theme();
-        let mut destination = group(cx).flex_col()
+        let mut destination = group(cx).id("destination-group").test_support().flex_col()
             .when(setup.destination.is_none(), |panel| panel.child(detail("Choose a server, then a voice channel. Selecting a channel won’t join voice or start music.", cx)))
             .child(
                 footnote("Server")
@@ -63,7 +63,7 @@ impl PlayerApp {
                     .when(busy || setup.servers.is_empty(), |label| label.opacity(0.5)),
             )
             .child(
-                div().flex().items_center().gap_1_5()
+                div().flex().items_center().gap(px(6.))
                     .child(div().flex_1().min_w_0()
                     .child(Select::new(&self.server_select).appearance(false)
                         .bg(cx.theme().muted).text_color(cx.theme().foreground).rounded(cx.theme().radius)
@@ -78,7 +78,7 @@ impl PlayerApp {
                     .when(busy || setup.browsing.is_none(), |label| label.opacity(0.5)),
             )
             .child(
-                div().flex().items_center().gap_1_5()
+                div().flex().items_center().gap(px(6.))
                     .child(div().flex_1().min_w_0()
                     .child(Select::new(&self.channel_select).appearance(false)
                         .bg(cx.theme().muted).text_color(cx.theme().foreground).rounded(cx.theme().radius)

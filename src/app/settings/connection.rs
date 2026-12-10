@@ -2,7 +2,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::ButtonVaria
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Context, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 
 use crate::discord::setup::{Request, Status};
@@ -142,7 +142,11 @@ impl PlayerApp {
         let setup = &self.state.setup;
         let busy = self.state.setup_busy;
         let theme = cx.theme();
-        let mut connection = group(cx).flex_col().child(self.bot_row(cx));
+        let mut connection = group(cx)
+            .id("bot-group")
+            .test_support()
+            .flex_col()
+            .child(self.bot_row(cx));
         if let Status::Failed(message) = &setup.status {
             connection = connection
                 .child(

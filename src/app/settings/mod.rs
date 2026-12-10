@@ -144,7 +144,7 @@ impl PlayerApp {
                 .flex_none()
                 .child(heading("Playback components"))
                 .child(
-                    group(cx).child(self.component_rows(cx)).child(
+                    group(cx).flex_col().child(self.component_rows(cx)).child(
                         div()
                             .flex()
                             .flex_wrap()
@@ -198,7 +198,7 @@ pub(super) fn group(cx: &Context<PlayerApp>) -> gpui_kit::Div {
         .bg(style::group())
         .rounded(cx.theme().radius_lg)
         .p(space::DETAIL)
-        .gap_1_5()
+        .gap(px(6.))
 }
 
 fn detail(text: impl Into<SharedString>, cx: &Context<PlayerApp>) -> impl IntoElement {
