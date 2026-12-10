@@ -12,8 +12,8 @@ const REST_OPACITY: f32 = 1.;
 const DIPPED_OPACITY: f32 = 0.45;
 pub(in crate::app) const REST_SIZE: Pixels = px(8.);
 const DIPPED_SIZE: Pixels = px(6.);
-/// Two consecutive reads without progress stall the dot.
-const STALLED_READS: u32 = 2;
+/// Two seconds without a position increase stall the dot.
+const STALL_AFTER: Duration = Duration::from_secs(2);
 
 /// The pulsing dot this frame: its opacity and size away from the rest.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,8 +38,8 @@ pub(super) struct PlayingPulse {
     state: PulseState,
     /// The start of the one-second cycle currently being sampled.
     cycle: Instant,
-    /// Consecutive Playing snapshots without position progress.
-    stalled_reads: u32,
+    /// When a position reading last moved the position.
+    last_moved: Instant,
 }
 
 impl Default for PlayingPulse {
@@ -47,7 +47,7 @@ impl Default for PlayingPulse {
         Self {
             state: PulseState::Static,
             cycle: Instant::now(),
-            stalled_reads: 0,
+            last_moved: Instant::now(),
         }
     }
 }
@@ -58,24 +58,27 @@ impl PlayingPulse {
         self.state
     }
 
-    /// Every controller snapshot advances the truth; a phase change is not a read.
+    /// Only a pair of Playing snapshots counts as a read, and only a reading
+    /// that moves the position advances the dot; queue, volume, search and
+    /// favorites snapshots carry no reading, so they never stall it.
     pub(super) fn observe(&mut self, previous: &State, next: &State, now: Instant) {
-        if previous.phase != Phase::Playing || next.phase != Phase::Playing {
+        if previous.phase != Phase::Playing
+            || next.phase != Phase::Playing
+            || previous.track_id != next.track_id
+        {
             self.state = PulseState::Static;
-            self.stalled_reads = 0;
             return;
         }
         if next.position > previous.position {
-            if self.state != PulseState::Advancing {
+            if self.state == PulseState::Static {
                 self.cycle = now;
             }
             self.state = PulseState::Advancing;
-            self.stalled_reads = 0;
-        } else {
-            self.stalled_reads += 1;
-            if self.stalled_reads >= STALLED_READS {
-                self.state = PulseState::Stalled;
-            }
+            self.last_moved = now;
+        } else if self.state == PulseState::Advancing
+            && now.saturating_duration_since(self.last_moved) >= STALL_AFTER
+        {
+            self.state = PulseState::Stalled;
         }
     }
 
@@ -130,32 +133,47 @@ mod tests {
         pulse
     }
 
-    #[test]
-    fn advancing_reads_pulse_and_stalls_after_two_without_progress() {
-        let mut pulse = pulse_over(&[
-            (Phase::Playing, 10),
-            (Phase::Playing, 11),
-            (Phase::Playing, 12),
-        ]);
-        assert_eq!(pulse.state(), PulseState::Advancing);
+    fn at(start: Instant, millis: u64) -> Instant {
+        start + Duration::from_millis(millis)
+    }
 
+    #[test]
+    fn snapshots_without_new_readings_never_stall_the_advancing_dot() {
         let start = Instant::now();
+        let mut pulse = PlayingPulse::default();
         pulse.observe(
-            &snapshot(Phase::Playing, 12),
-            &snapshot(Phase::Playing, 12),
+            &snapshot(Phase::Playing, 10),
+            &snapshot(Phase::Playing, 11),
             start,
+        );
+        assert_eq!(pulse.state(), PulseState::Advancing);
+        pulse.observe(
+            &snapshot(Phase::Playing, 11),
+            &snapshot(Phase::Playing, 11),
+            at(start, 250),
+        );
+        pulse.observe(
+            &snapshot(Phase::Playing, 11),
+            &snapshot(Phase::Playing, 11),
+            at(start, 500),
         );
         assert_eq!(
             pulse.state(),
             PulseState::Advancing,
-            "one read without progress does not stall"
+            "two queue edits while playing are not two reads"
         );
         pulse.observe(
-            &snapshot(Phase::Playing, 12),
-            &snapshot(Phase::Playing, 12),
-            start,
+            &snapshot(Phase::Playing, 11),
+            &snapshot(Phase::Playing, 11),
+            at(start, 2000),
         );
-        assert_eq!(pulse.state(), PulseState::Stalled);
+        assert_eq!(
+            pulse.state(),
+            PulseState::Stalled,
+            "two seconds without a position increase stall the dot"
+        );
+        assert!(pulse.sample(at(start, 2000)).is_none());
+        assert_eq!(pulse.state(), PulseState::Static);
     }
 
     #[test]
@@ -167,30 +185,54 @@ mod tests {
             &snapshot(Phase::Playing, 11),
             start,
         );
+        pulse.sample(at(start, 1000));
+        pulse.sample(at(start, 2000));
         pulse.observe(
             &snapshot(Phase::Playing, 11),
             &snapshot(Phase::Playing, 11),
-            start + Duration::from_millis(250),
-        );
-        pulse.observe(
-            &snapshot(Phase::Playing, 11),
-            &snapshot(Phase::Playing, 11),
-            start + Duration::from_millis(500),
+            at(start, 2250),
         );
         assert_eq!(pulse.state(), PulseState::Stalled);
+        assert!(
+            pulse.sample(at(start, 2250)).is_some(),
+            "a stalled dot finishes the cycle it is in"
+        );
+        assert!(
+            pulse.sample(at(start, 3000)).is_none(),
+            "the finished cycle rests the dot"
+        );
+        assert_eq!(pulse.state(), PulseState::Static);
+    }
+
+    #[test]
+    fn recovery_keeps_the_cycle_phase_instead_of_restarting_it() {
+        let start = Instant::now();
+        let mut pulse = PlayingPulse::default();
+        pulse.observe(
+            &snapshot(Phase::Playing, 10),
+            &snapshot(Phase::Playing, 11),
+            start,
+        );
+        pulse.observe(
+            &snapshot(Phase::Playing, 11),
+            &snapshot(Phase::Playing, 11),
+            at(start, 2250),
+        );
+        assert_eq!(pulse.state(), PulseState::Stalled);
+        pulse.observe(
+            &snapshot(Phase::Playing, 11),
+            &snapshot(Phase::Playing, 12),
+            at(start, 2500),
+        );
+        assert_eq!(pulse.state(), PulseState::Advancing);
         assert_eq!(
-            pulse.sample(start + Duration::from_millis(500)),
+            pulse.sample(at(start, 2500)),
             Some(DotSample {
                 opacity: DIPPED_OPACITY,
                 size: DIPPED_SIZE
             }),
-            "a stalled dot finishes the cycle it is in"
+            "the resumed dot continues the cycle it was in"
         );
-        assert!(
-            pulse.sample(start + Duration::from_secs(2)).is_none(),
-            "the finished cycle rests the dot"
-        );
-        assert_eq!(pulse.state(), PulseState::Static);
     }
 
     #[test]

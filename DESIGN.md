@@ -529,12 +529,14 @@ Paused greys it: fill tertiary, thumb secondary, time unmoving.
 **Playing indicator (issue #36).** An 8px dot before the state word, decorative
 and hidden from accessibility; the word carries the state in a Status role.
 `PulseState` in `src/app/motion/pulse.rs` maps the truth: Advancing while
-consecutive snapshots show the position increasing — opacity 1 to 0.45 to 1
-and size 8 to 6 to 8px, one cycle per second, eased in and out, driven by the
-window clock — Stalled after two consecutive reads without an increase (the
-current cycle finishes, then the dot rests), and Static when paused, in
-transitional phases or under reduced motion (a still accent dot). Frames are
-requested only while the dot pulses.
+snapshots show the position increasing — opacity 1 to 0.45 to 1 and size 8 to
+6 to 8px, one cycle per second, eased in and out, driven by the window clock —
+Stalled once two seconds pass without a position increase; snapshots that carry
+no new reading (queue, volume, search or favorites updates) are not reads, the
+current cycle finishes and then the dot rests, and a recovering read keeps the
+cycle it was in — and Static when paused, in transitional phases or under
+reduced motion (a still accent dot). Frames are requested only while the dot
+pulses.
 
 **Phases.** `StagePhase` maps the controller snapshot; the card never shows
 anything the snapshot has not confirmed, and an accepted Play or Next does not
