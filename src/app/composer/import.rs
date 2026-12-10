@@ -34,15 +34,15 @@ impl PlayerApp {
         }
     }
 
-    pub(super) fn import_capsule(&self, cx: &Context<Self>) -> Button {
+    pub(super) fn import_capsule(&self, narrow: bool, cx: &Context<Self>) -> Button {
         let running = self.state.import == ImportStatus::Importing;
         let playlist = LinkKind::of(&self.input_text(cx)).is_playlist();
-        let label = if running {
-            "Cancel import"
+        let (name, short) = if running {
+            ("Cancel import", "Cancel")
         } else {
-            "Import playlist"
+            ("Import playlist", "Import")
         };
-        self.capsule("import-playlist", label)
+        self.fitted_capsule("import-playlist", name, short, narrow)
             .key_context("PlayerMenuControl")
             .on_action(cx.listener(|this, _: &Activate, window, cx| {
                 this.import_playlist(window, cx);

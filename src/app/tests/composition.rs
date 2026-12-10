@@ -489,6 +489,10 @@ fn a_refused_enqueue_shows_the_controller_error_in_the_row(cx: &mut TestAppConte
         "The queue is full (100 tracks).",
         "the refusal stays visible in the row"
     );
+    assert!(
+        !present(cx, window, "error"),
+        "the row already shows the refusal, so the stage callout does not repeat it"
+    );
     act(cx, window, |window, cx| {
         window.click("url", cx);
         window.press("ctrl-a", cx);
@@ -1081,4 +1085,27 @@ fn the_trailing_button_follows_the_phase(cx: &mut TestAppContext) {
         );
         assert!(received.try_recv().is_err());
     }
+}
+
+#[gpui_kit::test]
+fn the_minimum_width_shortens_capsule_text_but_keeps_whole_names(cx: &mut TestAppContext) {
+    let ((window, ..), _) = open_at(cx, with_lists(Phase::Playing, 2, 0), 420., 620.);
+    type_link(cx, window, CANONICAL);
+    for (id, name) in [
+        ("play-now", "Play now"),
+        ("enqueue", "Add to queue"),
+        ("enqueue-next", "Queue next"),
+        ("import-playlist", "Import playlist"),
+    ] {
+        assert_eq!(
+            button(cx, window, id).0,
+            name,
+            "{id} keeps its accessible name"
+        );
+    }
+    let row = bounds(cx, window, "link-status");
+    assert!(
+        bounds(cx, window, "import-playlist").right() <= row.right(),
+        "the four capsules fit the row at 420 px"
+    );
 }

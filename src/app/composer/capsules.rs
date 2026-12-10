@@ -25,6 +25,26 @@ impl PlayerApp {
         name: impl Into<gpui_kit::SharedString> + Clone,
     ) -> Button {
         let name = name.into();
+        self.labelled_capsule(id, name.clone(), name)
+    }
+
+    /// At the minimum width the visible text shortens; the accessible name stays whole.
+    pub(super) fn fitted_capsule(
+        &self,
+        id: &'static str,
+        name: &'static str,
+        short: &'static str,
+        narrow: bool,
+    ) -> Button {
+        self.labelled_capsule(id, name.into(), if narrow { short } else { name }.into())
+    }
+
+    fn labelled_capsule(
+        &self,
+        id: &'static str,
+        name: gpui_kit::SharedString,
+        text: gpui_kit::SharedString,
+    ) -> Button {
         self.focus
             .button(id)
             .secondary()
@@ -33,16 +53,21 @@ impl PlayerApp {
             .rounded(ButtonRounded::Size(crate::style::size::CAPSULE / 2.))
             .min_w_0()
             .flex_shrink(1.)
-            .accessibility_label(name.clone())
+            .accessibility_label(name)
             .child(
                 div()
                     .text_size(crate::style::size::CAPSULE_TEXT)
                     .truncate()
-                    .child(name),
+                    .child(text),
             )
     }
 
-    pub(super) fn link_capsules(&self, kind: LinkKind, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn link_capsules(
+        &self,
+        kind: LinkKind,
+        narrow: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let actions = div()
             .id("link-actions")
             .test_support()
@@ -75,28 +100,28 @@ impl PlayerApp {
         };
         actions
             .child(
-                self.capsule("play-now", "Play now")
+                self.fitted_capsule("play-now", "Play now", "Play", narrow)
                     .disabled(!self.play_enabled())
                     .help(play_tip, &self.help)
                     .on_click(cx.listener(|this, _, window, cx| this.play(window, cx))),
             )
             .child(
-                self.capsule("enqueue", "Add to queue")
+                self.fitted_capsule("enqueue", "Add to queue", "Add", narrow)
                     .disabled(!self.state.can_enqueue())
                     .help(add_tip, &self.help)
                     .on_click(cx.listener(|this, _, _, cx| this.enqueue(Placement::End, cx))),
             )
             .child(
-                self.capsule("enqueue-next", "Queue next")
+                self.fitted_capsule("enqueue-next", "Queue next", "Next", narrow)
                     .disabled(!self.state.can_queue_next())
                     .help(self.queue_next_help(), &self.help)
                     .on_click(cx.listener(|this, _, _, cx| this.enqueue(Placement::Next, cx))),
             )
-            .child(self.import_capsule(cx))
+            .child(self.import_capsule(narrow, cx))
             .into_any_element()
     }
 
-    pub(super) fn search_capsules(&self, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn search_capsules(&self, narrow: bool, cx: &Context<Self>) -> AnyElement {
         let Some(item) = self.selected_search_item() else {
             return div().into_any_element();
         };
@@ -114,7 +139,7 @@ impl PlayerApp {
             .gap(crate::style::size::CAPSULE_GAP)
             .min_w_0()
             .child(
-                self.capsule("search-play", "Play now")
+                self.fitted_capsule("search-play", "Play now", "Play", narrow)
                     .accessibility_label(play_now.clone())
                     .help(play_now, &self.help)
                     .disabled(blocked || !self.play_enabled())
@@ -123,7 +148,7 @@ impl PlayerApp {
                     ),
             )
             .child(
-                self.capsule("search-enqueue", "Add to queue")
+                self.fitted_capsule("search-enqueue", "Add to queue", "Add", narrow)
                     .accessibility_label(format!("Add to queue: {title}"))
                     .help(
                         format!("Add to queue: {title}. Appends without interrupting playback."),
@@ -135,7 +160,7 @@ impl PlayerApp {
                     })),
             )
             .child(
-                self.capsule("search-enqueue-next", "Queue next")
+                self.fitted_capsule("search-enqueue-next", "Queue next", "Next", narrow)
                     .accessibility_label(format!("Queue next: {title}"))
                     .help(self.search_queue_next_help(&title), &self.help)
                     .disabled(blocked || !self.state.can_queue_next())

@@ -375,11 +375,11 @@ impl PlayerApp {
             .flex_col()
             .gap(crate::style::space::GROUP)
             .child(self.link_frame(window, cx))
-            .child(self.composer_row_view(cx))
+            .child(self.composer_row_view(window, cx))
     }
 
     pub(super) fn link_placeholder(window: &Window) -> &'static str {
-        if window.viewport_size().width <= WINDOW_MIN_WIDTH {
+        if narrow(window) {
             "Add a link or search"
         } else {
             "Add a link or search YouTube"
@@ -400,4 +400,9 @@ impl PlayerApp {
             });
         }
     }
+}
+
+/// At the minimum window width the composer shortens its visible text.
+fn narrow(window: &Window) -> bool {
+    window.viewport_size().width <= WINDOW_MIN_WIDTH
 }

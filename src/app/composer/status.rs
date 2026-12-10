@@ -6,7 +6,7 @@ use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, px,
+    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 
 use super::super::PlayerApp;
@@ -224,7 +224,12 @@ impl PlayerApp {
         Some(StatusKind::Placed { lead, title })
     }
 
-    pub(super) fn composer_row_view(&self, cx: &Context<Self>) -> impl IntoElement {
+    pub(super) fn composer_row_view(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let narrow = super::narrow(window);
         let row = self.composer_row(cx);
         let row_view = div()
             .id("link-status")
@@ -268,7 +273,7 @@ impl PlayerApp {
             }
             ComposerRow::Actions(set) => match set {
                 ActionSet::Link(kind) => row_view
-                    .child(self.link_capsules(*kind, cx))
+                    .child(self.link_capsules(*kind, narrow, cx))
                     .when_some(kind.video_note(), |row, note| {
                         row.child(
                             div()
@@ -284,7 +289,7 @@ impl PlayerApp {
                     })
                     .into_any_element(),
                 ActionSet::Search => row_view
-                    .child(self.search_capsules(cx))
+                    .child(self.search_capsules(narrow, cx))
                     .child(self.search_action_status(cx))
                     .into_any_element(),
             },
