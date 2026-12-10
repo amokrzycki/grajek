@@ -6,7 +6,7 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::animation::{Lerp, ease_out_cubic};
-use gpui_kit::{App, Context, Div, Hsla, Pixels, Styled, Window, px};
+use gpui_kit::{App, Context, Div, Hsla, Styled, Window, px};
 
 mod pulse;
 mod reveal;
@@ -16,8 +16,9 @@ use super::PlayerApp;
 use crate::player::{Phase, State};
 
 use pulse::PlayingPulse;
-pub(super) use pulse::REST_SIZE;
+pub(super) use pulse::{DotSample, REST_SIZE};
 pub(super) use reveal::{HeightReveals, RevealFrame};
+use swap::SwapPulse;
 use swap::sample_swap;
 pub(super) use swap::{SwapSample, SwapWay};
 
@@ -65,7 +66,7 @@ pub(super) struct Frame {
     notice: Option<f32>,
     view: Option<(Direction, f32)>,
     /// The Playing dot while it pulses: opacity and size.
-    pub(super) pulse: Option<(f32, Pixels)>,
+    pub(super) pulse: Option<DotSample>,
     pub(super) swap: Option<SwapSample>,
 }
 
@@ -128,7 +129,7 @@ pub(super) struct Motion {
     error: Option<Pulse>,
     notice: Option<Pulse>,
     view: Option<(Direction, Pulse)>,
-    swap: Option<(u64, SwapWay, Pulse)>,
+    swap: Option<SwapPulse>,
     pulse: PlayingPulse,
     /// The entry the user asked to move, its position then, and when.
     shift: Option<(u64, usize, Instant)>,
@@ -163,16 +164,24 @@ impl Motion {
             self.mark = None;
         }
         self.pulse.observe(previous, next, now);
-        if previous.track_id == next.track_id {
-            match (previous.phase, next.phase) {
-                (Phase::Playing, Phase::Paused) => {
-                    self.swap = Some((next.track_id, SwapWay::Pausing, Pulse { started: now }));
-                }
-                (Phase::Paused, Phase::Playing) => {
-                    self.swap = Some((next.track_id, SwapWay::Resuming, Pulse { started: now }));
-                }
-                _ => {}
-            }
+        let pausing = matches!(
+            (previous.phase, next.phase),
+            (Phase::Playing, Phase::Paused)
+        );
+        let resuming = matches!(
+            (previous.phase, next.phase),
+            (Phase::Paused, Phase::Playing)
+        );
+        if previous.track_id == next.track_id && (pausing || resuming) {
+            self.swap = Some(SwapPulse {
+                track_id: next.track_id,
+                way: if pausing {
+                    SwapWay::Pausing
+                } else {
+                    SwapWay::Resuming
+                },
+                pulse: Pulse { started: now },
+            });
         }
     }
 

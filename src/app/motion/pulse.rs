@@ -15,6 +15,13 @@ const DIPPED_SIZE: Pixels = px(6.);
 /// Two consecutive reads without progress stall the dot.
 const STALLED_READS: u32 = 2;
 
+/// The pulsing dot this frame: its opacity and size away from the rest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::app) struct DotSample {
+    pub(in crate::app) opacity: f32,
+    pub(in crate::app) size: Pixels,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum PulseState {
     /// Consecutive snapshots show the playback position increasing.
@@ -73,7 +80,7 @@ impl PlayingPulse {
     }
 
     /// The dot this frame: `None` rests at full size and opacity.
-    pub(super) fn sample(&mut self, now: Instant) -> Option<(f32, Pixels)> {
+    pub(super) fn sample(&mut self, now: Instant) -> Option<DotSample> {
         if self.state == PulseState::Static {
             return None;
         }
@@ -88,10 +95,10 @@ impl PlayingPulse {
         }
         // sin eases the dip in and out once per cycle.
         let dip = (std::f32::consts::PI * elapsed.as_secs_f32() / CYCLE.as_secs_f32()).sin();
-        Some((
-            REST_OPACITY - (REST_OPACITY - DIPPED_OPACITY) * dip,
-            REST_SIZE - (REST_SIZE - DIPPED_SIZE) * dip,
-        ))
+        Some(DotSample {
+            opacity: REST_OPACITY - (REST_OPACITY - DIPPED_OPACITY) * dip,
+            size: REST_SIZE - (REST_SIZE - DIPPED_SIZE) * dip,
+        })
     }
 }
 
@@ -173,7 +180,10 @@ mod tests {
         assert_eq!(pulse.state(), PulseState::Stalled);
         assert_eq!(
             pulse.sample(start + Duration::from_millis(500)),
-            Some((DIPPED_OPACITY, DIPPED_SIZE)),
+            Some(DotSample {
+                opacity: DIPPED_OPACITY,
+                size: DIPPED_SIZE
+            }),
             "a stalled dot finishes the cycle it is in"
         );
         assert!(
@@ -205,17 +215,26 @@ mod tests {
         );
         assert_eq!(
             pulse.sample(start),
-            Some((REST_OPACITY, REST_SIZE)),
+            Some(DotSample {
+                opacity: REST_OPACITY,
+                size: REST_SIZE
+            }),
             "the cycle starts at the rest"
         );
         assert_eq!(
             pulse.sample(start + Duration::from_millis(500)),
-            Some((DIPPED_OPACITY, DIPPED_SIZE)),
+            Some(DotSample {
+                opacity: DIPPED_OPACITY,
+                size: DIPPED_SIZE
+            }),
             "an advancing dot pulses"
         );
         assert_eq!(
             pulse.sample(start + Duration::from_secs(1)),
-            Some((REST_OPACITY, REST_SIZE)),
+            Some(DotSample {
+                opacity: REST_OPACITY,
+                size: REST_SIZE
+            }),
             "the cycle loops while advancing"
         );
     }

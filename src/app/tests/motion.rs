@@ -163,11 +163,11 @@ fn the_playing_dot_advances_only_while_the_position_moves(cx: &mut TestAppContex
         "no position read has advanced yet"
     );
     settle_state(cx, window, track(Phase::Playing, 1, 1), &states);
-    let (opacity, size) = frame(cx, window, &view)
+    let sample = frame(cx, window, &view)
         .pulse
         .expect("an advancing position pulses");
-    assert_eq!(opacity, 1.);
-    assert_eq!(size, REST_SIZE);
+    assert_eq!(sample.opacity, 1.);
+    assert_eq!(sample.size, REST_SIZE);
     settle_state(cx, window, track(Phase::Paused, 1, 1), &states);
     assert!(
         frame(cx, window, &view).pulse.is_none(),

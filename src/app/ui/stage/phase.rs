@@ -8,6 +8,7 @@ use crate::style;
 
 use super::super::PlayerApp;
 use super::{StagePhase, StateMark};
+use crate::app::motion::{DotSample, REST_SIZE};
 
 impl StagePhase {
     /// The title shown while the snapshot confirms no track for this phase.
@@ -39,13 +40,14 @@ impl StagePhase {
         }
     }
 
-    /// The mark beside the state word; the dot carries the phase's own color.
-    pub(super) fn mark(self, dot: Hsla) -> StateMark {
+    /// The mark beside the state word; the dot carries the phase's own color,
+    /// or this frame's pulse sample while the position advances.
+    pub(super) fn mark(self, dot: Hsla, pulse: Option<DotSample>) -> StateMark {
         match self {
             Self::Ready | Self::Playing | Self::Paused => StateMark::Dot {
                 color: dot,
-                opacity: 1.,
-                size: crate::app::motion::REST_SIZE,
+                opacity: pulse.map_or(1., |sample| sample.opacity),
+                size: pulse.map_or(REST_SIZE, |sample| sample.size),
             },
             Self::Initializing
             | Self::Joining
@@ -139,17 +141,10 @@ impl PlayerApp {
             ),
             StagePhase::Error => (theme.danger, phase.resting_word().into(), theme.danger),
         };
-        let mut mark = phase.mark(dot);
-        if phase == StagePhase::Playing
-            && let Some((opacity, size)) = self.frame.pulse
-        {
-            // The dot pulses only while the confirmed position advances.
-            mark = StateMark::Dot {
-                color: dot,
-                opacity,
-                size,
-            };
-        }
+        let pulse = (phase == StagePhase::Playing)
+            .then_some(self.frame.pulse)
+            .flatten();
+        let mark = phase.mark(dot, pulse);
         StageWord {
             mark,
             word: self.progress_status(&resting),

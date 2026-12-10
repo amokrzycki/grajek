@@ -31,7 +31,30 @@ pub(in crate::app) struct SwapSample {
     pub(in crate::app) color: f32,
 }
 
+/// The running confirmed Pause/Resume of one track.
+#[derive(Clone, Copy)]
+pub(super) struct SwapPulse {
+    pub(super) track_id: u64,
+    pub(super) way: SwapWay,
+    pub(super) pulse: Pulse,
+}
+
+impl SwapSample {
+    /// The colour between the Playing and Paused rests this far into the swap.
+    pub(in crate::app) fn blend(self, playing: Hsla, paused: Hsla) -> Hsla {
+        match self.way {
+            SwapWay::Pausing => playing.lerp(&paused, self.color),
+            SwapWay::Resuming => paused.lerp(&playing, self.color),
+        }
+    }
+}
+
 impl Frame {
+    /// The confirmed Pause/Resume travelling for `track_id`, if any.
+    pub(in crate::app) fn swap_for(&self, track_id: u64) -> Option<SwapSample> {
+        self.swap.filter(|swap| swap.track_id == track_id)
+    }
+
     /// The colour between the Playing and Paused rests while `track_id`'s
     /// confirmed Pause/Resume travels.
     pub(in crate::app) fn swap_color(
@@ -40,24 +63,19 @@ impl Frame {
         playing: Hsla,
         paused: Hsla,
     ) -> Option<Hsla> {
-        let swap = self.swap?;
-        if swap.track_id != track_id {
-            return None;
-        }
-        match swap.way {
-            SwapWay::Pausing => Some(playing.lerp(&paused, swap.color)),
-            SwapWay::Resuming => Some(paused.lerp(&playing, swap.color)),
-        }
+        Some(self.swap_for(track_id)?.blend(playing, paused))
     }
 }
 
 /// Samples the icon spring and the colour progress of a confirmed Pause/Resume.
-pub(super) fn sample_swap(
-    slot: &mut Option<(u64, SwapWay, Pulse)>,
-    now: Instant,
-) -> Option<SwapSample> {
-    let (track_id, way, pulse) = (*slot)?;
-    let elapsed = now.saturating_duration_since(pulse.started);
+pub(super) fn sample_swap(slot: &mut Option<SwapPulse>, now: Instant) -> Option<SwapSample> {
+    let current = (*slot)?;
+    let SwapPulse {
+        track_id,
+        way,
+        pulse: Pulse { started },
+    } = current;
+    let elapsed = now.saturating_duration_since(started);
     // Critically damped spring: x(t) = 1 - (1 - x0)(1 + ωt)e^(-ωt).
     let omega = std::f32::consts::TAU / SWAP_RESPONSE;
     let step = omega * elapsed.as_secs_f32();
@@ -85,7 +103,11 @@ mod tests {
     #[test]
     fn the_swap_springs_the_icon_without_overshoot_and_settles() {
         let start = Instant::now();
-        let mut slot = Some((7, SwapWay::Pausing, Pulse { started: start }));
+        let mut slot = Some(SwapPulse {
+            track_id: 7,
+            way: SwapWay::Pausing,
+            pulse: Pulse { started: start },
+        });
         assert_eq!(
             sample_swap(&mut slot, start).map(|sample| (sample.scale, sample.color)),
             Some((SWAP_FROM_SCALE, 0.0)),

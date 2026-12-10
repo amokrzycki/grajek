@@ -149,7 +149,7 @@ fn every_phase_carries_its_title_word_and_mark() {
     ] {
         assert_eq!(phase.fallback_title(), title, "{phase:?}");
         assert_eq!(phase.resting_word(), word, "{phase:?}");
-        assert_eq!(phase.mark(dot), mark, "{phase:?}");
+        assert_eq!(phase.mark(dot, None), mark, "{phase:?}");
     }
 }
 

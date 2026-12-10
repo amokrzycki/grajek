@@ -1,4 +1,3 @@
-use gpui_kit::base::animation::Lerp;
 use gpui_kit::component::{
     ActiveTheme,
     slider::{Slider, SliderEvent},
@@ -12,7 +11,6 @@ use std::time::Duration;
 
 use super::PlayerApp;
 use super::fmt::clock;
-use super::motion::SwapWay;
 use super::ui::help::HelpExt;
 use crate::player::{Command, Phase, SeekStatus, seek_target};
 use crate::style;
@@ -197,23 +195,16 @@ impl PlayerApp {
         let theme = cx.theme();
         let playing = (theme.colors.slider_bar, theme.colors.slider_thumb);
         let paused = (style::tertiary(), theme.muted_foreground);
-        match self
-            .frame
-            .swap
-            .filter(|swap| swap.track_id == self.state.track_id)
-        {
-            Some(swap) => match swap.way {
-                SwapWay::Pausing => (
-                    playing.0.lerp(&paused.0, swap.color),
-                    playing.1.lerp(&paused.1, swap.color),
-                ),
-                SwapWay::Resuming => (
-                    paused.0.lerp(&playing.0, swap.color),
-                    paused.1.lerp(&playing.1, swap.color),
-                ),
-            },
-            None if self.state.phase == Phase::Paused => paused,
-            None => playing,
+        if let Some(swap) = self.frame.swap_for(self.state.track_id) {
+            return (
+                swap.blend(playing.0, paused.0),
+                swap.blend(playing.1, paused.1),
+            );
+        }
+        if self.state.phase == Phase::Paused {
+            paused
+        } else {
+            playing
         }
     }
 

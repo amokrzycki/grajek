@@ -272,8 +272,7 @@ impl PlayerApp {
         // The confirmed Pause/Resume of this track springs the icon to its new glyph.
         let swap_scale = self
             .frame
-            .swap
-            .filter(|swap| swap.track_id == self.state.track_id)
+            .swap_for(self.state.track_id)
             .map_or(1., |swap| swap.scale);
         let toggle_icon = Icon::new(if resume {
             AudioIcon::Play
