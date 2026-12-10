@@ -35,6 +35,13 @@ use transport::Pending;
 use ui::stage::remembered_track;
 use ui::{FocusPresentation, Help};
 
+/// The one transient popup that may own the window at a time.
+enum Popup {
+    Row(TrackTarget),
+    Route,
+    QueueOptions,
+}
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Independent UI focus, pending-operation and panel flags are not a single state machine"
@@ -43,8 +50,7 @@ pub struct PlayerApp {
     components: Panel,
     help: Help,
     focus: FocusPresentation,
-    row_menu: Option<TrackTarget>,
-    route_menu_open: bool,
+    popup: Option<Popup>,
     token_error: bool,
     token_storage: settings::TokenStorage,
     token: Entity<InputState>,
@@ -56,7 +62,6 @@ pub struct PlayerApp {
     settings_focus: FocusHandle,
     settings_scroll: gpui_kit::ScrollHandle,
     confirm_setup_focus: FocusHandle,
-    queue_options_open: bool,
     setup_starting: bool,
     setup_help: bool,
     input: Entity<InputState>,
@@ -230,8 +235,7 @@ impl PlayerApp {
             components: Panel::new(cx),
             help,
             focus: FocusPresentation::from_window(window),
-            row_menu: None,
-            route_menu_open: false,
+            popup: None,
             token_error: false,
             token_storage: settings::TokenStorage::default(),
             token,
@@ -243,7 +247,6 @@ impl PlayerApp {
             settings_focus: cx.focus_handle(),
             settings_scroll: gpui_kit::ScrollHandle::default(),
             confirm_setup_focus: cx.focus_handle(),
-            queue_options_open: false,
             setup_starting: true,
             setup_help: false,
             input,
@@ -322,7 +325,7 @@ impl PlayerApp {
         let before = self.controls_enabled();
         let lost_gateway = self.state.available && !state.available;
         let lost_voice_control =
-            self.state.can_leave_voice() && !state.can_leave_voice() && self.route_menu_open;
+            self.state.can_leave_voice() && !state.can_leave_voice() && self.route_menu_open();
         let import_finished = self.state.import == crate::playlist::ImportStatus::Importing
             && state.import != crate::playlist::ImportStatus::Importing
             && self.import_focus.contains_focused(window, cx);
@@ -387,9 +390,19 @@ impl PlayerApp {
 
     /// Closes every transient menu so only one popup can own the window at a time.
     fn close_popups(&mut self) {
-        self.row_menu = None;
-        self.route_menu_open = false;
-        self.queue_options_open = false;
+        self.popup = None;
+    }
+
+    /// The route menu is the open popup.
+    fn route_menu_open(&self) -> bool {
+        matches!(self.popup, Some(Popup::Route))
+    }
+
+    /// Closes the track row menu, leaving any other popup open.
+    fn close_row_menu(&mut self) {
+        if matches!(self.popup, Some(Popup::Row(_))) {
+            self.popup = None;
+        }
     }
 
     /// Fire-and-forget: the controller answers every command with a new snapshot, and the

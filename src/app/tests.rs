@@ -1,4 +1,4 @@
-use super::{Command, PlayerApp, Section, State, VolumeRequest};
+use super::{Command, PlayerApp, Popup, Section, State, VolumeRequest};
 use crate::app::fmt::{DEFAULT_WINDOW, MIN_WINDOW, clock, format_remaining};
 use crate::player::Phase;
 use crate::{history::HistoryEntry, media::TrackInfo, queue::QueueItem};

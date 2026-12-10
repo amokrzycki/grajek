@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use super::super::PlayerApp;
+use super::super::Popup;
 use super::Section;
 use super::menu::TrackTarget;
 
@@ -121,8 +122,8 @@ impl PlayerApp {
             .iter()
             .position(|(_, focus)| focus.contains_focused(window, cx))
             .map(|index| (index, self.state.queue[index].id))
-            .or_else(|| match &self.row_menu {
-                Some(TrackTarget::Queue(id)) => self
+            .or_else(|| match &self.popup {
+                Some(Popup::Row(TrackTarget::Queue(id))) => self
                     .state
                     .queue
                     .iter()
@@ -138,8 +139,8 @@ impl PlayerApp {
                 .iter()
                 .position(|(_, focus)| focus.contains_focused(window, cx))
                 .map(|index| (index, self.state.history[index].url.clone()))
-                .or_else(|| match &self.row_menu {
-                    Some(TrackTarget::History(url)) => self
+                .or_else(|| match &self.popup {
+                    Some(Popup::Row(TrackTarget::History(url))) => self
                         .state
                         .history
                         .iter()
@@ -161,8 +162,8 @@ impl PlayerApp {
                 .iter()
                 .position(|(_, focus)| focus.contains_focused(window, cx))
                 .map(|index| (index, self.state.favorites[index].url.clone()))
-                .or_else(|| match &self.row_menu {
-                    Some(TrackTarget::Favorite(url)) => self
+                .or_else(|| match &self.popup {
+                    Some(Popup::Row(TrackTarget::Favorite(url))) => self
                         .state
                         .favorites
                         .iter()
@@ -187,7 +188,7 @@ impl PlayerApp {
         let target = if let Some((index, url)) = focus.history
             && self.section == Section::History
         {
-            self.row_menu = None;
+            self.close_row_menu();
             Some((
                 Section::History,
                 self.state
@@ -201,7 +202,7 @@ impl PlayerApp {
             && self.section == Section::Queue
             && self.state.queue.iter().all(|item| item.id != id)
         {
-            self.row_menu = None;
+            self.close_row_menu();
             Some((Section::Queue, index, self.state.queue.len()))
         } else if let Some((index, url)) = focus.favorites
             && self.section == Section::Favorites
@@ -215,7 +216,7 @@ impl PlayerApp {
                 self.favorites_scroll.state.scroll_to_reveal_item(row);
                 return true;
             }
-            self.row_menu = None;
+            self.close_row_menu();
             Some((Section::Favorites, index, self.state.favorites.len()))
         } else {
             None

@@ -1,6 +1,7 @@
 //! Search session state: submitting, retiring and reconciling a controller-confirmed search.
 
 use super::super::PlayerApp;
+use super::super::Popup;
 use super::super::transport::Pending;
 use crate::player::{Command, Placement, State};
 use crate::search::{ResultItem, SearchAction, SearchPhase};
@@ -112,8 +113,7 @@ impl PlayerApp {
     ) {
         if super::super::ui::escape(&event.keystroke.key)
             && !self.help.dismiss_if_active(cx)
-            && !self.queue_options_open
-            && self.row_menu.is_none()
+            && !matches!(self.popup, Some(Popup::QueueOptions | Popup::Row(_)))
         {
             self.close_search(window, cx);
         }

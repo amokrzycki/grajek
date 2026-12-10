@@ -20,6 +20,7 @@ use super::super::PlayerApp;
 use super::state::{
     RouteState, capsule_text, connection, pill_name, pill_text, route_color, route_state,
 };
+use crate::app::Popup;
 
 impl PlayerApp {
     /// Opens the settings surface from the route row.
@@ -95,7 +96,7 @@ impl PlayerApp {
                 }))
                 .into_any_element();
         }
-        let chevron = if self.route_menu_open {
+        let chevron = if self.route_menu_open() {
             AudioIcon::ChevronUp
         } else {
             AudioIcon::ChevronDown
@@ -107,16 +108,16 @@ impl PlayerApp {
                 .text_color(theme.muted_foreground),
         );
         Popover::new("route-menu-popover")
-            .open(self.route_menu_open)
+            .open(self.route_menu_open())
             .on_open_change(cx.listener(|this, open: &bool, window, cx| {
                 if *open {
                     this.close_popups();
                 }
-                this.route_menu_open = *open;
+                this.popup = open.then_some(Popup::Route);
                 this.help.dismiss(cx);
                 if *open && window.last_input_was_keyboard() {
                     cx.on_next_frame(window, |this, window, cx| {
-                        if this.route_menu_open {
+                        if this.route_menu_open() {
                             window.focus_next(cx);
                         }
                     });

@@ -36,7 +36,7 @@ impl PlayerApp {
         div()
             .flex()
             .flex_col()
-            .when(self.route_menu_open, |body| body.opacity(0.55))
+            .when(self.route_menu_open(), |body| body.opacity(0.55))
     }
 
     fn route_row(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {

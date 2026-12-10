@@ -61,13 +61,8 @@ impl Render for PlayerApp {
         if self.components.open {
             return self.components_surface(window, cx);
         }
-        self.help.enable(
-            !self.settings_open
-                && !self.queue_options_open
-                && self.row_menu.is_none()
-                && !self.route_menu_open,
-            cx,
-        );
+        self.help
+            .enable(!self.settings_open && self.popup.is_none(), cx);
         let help = self.help.clone();
         let theme = cx.theme();
         if self.settings_open {
@@ -126,7 +121,7 @@ impl Render for PlayerApp {
                     } else {
                         after_header
                     })
-                    .when(self.route_menu_open, |region| region.opacity(0.55))
+                    .when(self.route_menu_open(), |region| region.opacity(0.55))
                     .child(self.composer(window, cx)),
             )
             .child(

@@ -17,7 +17,7 @@ fn drained(cx: &mut TestAppContext, window: AnyWindowHandle) -> usize {
 fn open_queue_options(cx: &TestAppContext, view: &Entity<PlayerApp>, open: bool) {
     cx.update(|cx| {
         view.update(cx, |app, cx| {
-            app.queue_options_open = open;
+            app.popup = open.then_some(Popup::QueueOptions);
             cx.notify();
         });
     });
@@ -26,7 +26,7 @@ fn open_queue_options(cx: &TestAppContext, view: &Entity<PlayerApp>, open: bool)
 fn open_row_menu(cx: &TestAppContext, view: &Entity<PlayerApp>, row: Option<u64>) {
     cx.update(|cx| {
         view.update(cx, |app, cx| {
-            app.row_menu = row.map(TrackTarget::Queue);
+            app.popup = row.map(|row| Popup::Row(TrackTarget::Queue(row)));
             cx.notify();
         });
     });

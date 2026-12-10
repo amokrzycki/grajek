@@ -188,8 +188,7 @@ impl PlayerApp {
         cx: &mut Context<Self>,
     ) {
         self.close_search(window, cx);
-        let list_had_focus = self.queue_options_open
-            || self.row_menu.is_some()
+        let list_had_focus = self.popup.is_some()
             || self
                 .queue_scroll
                 .rows
