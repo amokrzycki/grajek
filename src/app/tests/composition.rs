@@ -447,6 +447,28 @@ fn the_placeholder_follows_the_window_across_420px(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_playlist_link_names_its_video_in_the_row(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, ..), _) = open_at(cx, with_lists(Phase::Playing, 2, 0), width, height);
+        type_link(cx, window, PLAYLIST_WATCH);
+        assert_eq!(
+            text(cx, window, "video-note-text"),
+            "Video in a playlist. Play and queue actions use this video only.",
+            "{width}: the note rides the row beside the capsules"
+        );
+        assert!(
+            present(cx, window, "import-playlist"),
+            "{width}: the capsules stay"
+        );
+        type_link(cx, window, VIDEO);
+        assert!(
+            !present(cx, window, "video-note"),
+            "{width}: a plain video link carries no note"
+        );
+    }
+}
+
+#[gpui_kit::test]
 fn a_refused_enqueue_shows_the_controller_error_in_the_row(cx: &mut TestAppContext) {
     let (window, _, mut received, states) = open(cx, with_lists(Phase::Ready, 2, 0));
     act(cx, window, |window, cx| {

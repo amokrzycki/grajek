@@ -10,6 +10,7 @@ use gpui_kit::{
 };
 
 use super::super::PlayerApp;
+use super::super::fmt::label;
 use super::super::ui::help::HelpExt;
 use super::{Landing, LinkKind, REPEAT_TRACK_NOTE};
 use crate::player::RepeatMode;
@@ -275,6 +276,19 @@ impl PlayerApp {
             ComposerRow::Actions(set) => match set {
                 ActionSet::Link(kind) => row_view
                     .child(self.link_capsules(*kind, cx))
+                    .when_some(kind.video_note(), |row, note| {
+                        row.child(
+                            div()
+                                .id("video-note")
+                                .test_support()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(CAPSULE_TEXT)
+                                .text_color(cx.theme().muted_foreground)
+                                .child(label("video-note-text", note.into(), &self.help)),
+                        )
+                    })
                     .into_any_element(),
                 ActionSet::Search => row_view
                     .child(self.search_capsules(cx))
