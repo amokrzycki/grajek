@@ -109,3 +109,24 @@ fn the_save_heart_ends_the_route_row_at_both_sizes(cx: &mut TestAppContext) {
         );
     }
 }
+
+#[gpui_kit::test]
+fn the_menu_names_the_playing_destination_in_full_lines(cx: &mut TestAppContext) {
+    let mut snapshot = playing(Phase::Playing, Some("Says"), 84);
+    snapshot.voice_connected = true;
+    snapshot.setup = configured().setup;
+    let (window, _, _, _) = open(cx, snapshot);
+    click(cx, window, "route-pill");
+    settle(cx, window);
+    let channel = bounds(cx, window, "route-channel");
+    assert_eq!(
+        channel.size.height,
+        px(20.),
+        "the channel line keeps its height instead of collapsing under truncation"
+    );
+    assert_eq!(
+        bounds(cx, window, "route-server").size.height,
+        px(16.),
+        "the server line keeps its height instead of collapsing to a clipped fragment"
+    );
+}

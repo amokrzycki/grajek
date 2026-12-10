@@ -165,7 +165,8 @@ impl PlayerApp {
                     .text_xs()
                     .line_height(px(16.))
                     .text_color(theme.muted_foreground)
-                    .child("Playing in"),
+                    .child("Playing in")
+                    .test_support(),
             )
             .child(
                 div()
@@ -174,8 +175,8 @@ impl PlayerApp {
                     .line_height(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .min_w_0()
-                    .truncate()
-                    .child(channel),
+                    .child(channel)
+                    .test_support(),
             )
             .children(destination.map(|destination| {
                 div()
@@ -184,8 +185,8 @@ impl PlayerApp {
                     .line_height(px(16.))
                     .text_color(theme.muted_foreground)
                     .min_w_0()
-                    .truncate()
                     .child(destination.guild_name.clone())
+                    .test_support()
             }))
             .child(
                 div()
