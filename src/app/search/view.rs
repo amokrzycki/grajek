@@ -55,8 +55,7 @@ impl PlayerApp {
             .hover(|row| row.bg(theme.muted))
             .focus_visible(|row| row.border_color(theme.ring))
             .help(full, &self.help)
-            // A quiet rule separates neighbours inside the group; it paints inside
-            // the row so the scroll's child indices stay one per result.
+            // Painted inside the row so the scroll's child indices stay one per result.
             .when(index > 0, |row| {
                 row.child(
                     div()
@@ -165,7 +164,6 @@ impl PlayerApp {
         body
     }
 
-    /// "{n} results" on the left, Back on the right.
     fn search_header(&self, phase: Option<&SearchPhase>, cx: &Context<Self>) -> impl IntoElement {
         let heading = match phase {
             Some(SearchPhase::Results(results)) => match results.items.len() {

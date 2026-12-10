@@ -38,8 +38,6 @@ impl LinkKind {
         matches!(self, Self::Playlist | Self::VideoInPlaylist)
     }
 
-    /// The line a watch link inside a playlist link owes the user: every play and
-    /// queue action names this video only.
     pub(super) fn video_note(self) -> Option<&'static str> {
         (self == Self::VideoInPlaylist)
             .then_some("Video in a playlist. Play and queue actions use this video only.")

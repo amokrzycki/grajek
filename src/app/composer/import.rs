@@ -34,7 +34,6 @@ impl PlayerApp {
         }
     }
 
-    /// The row's fourth capsule: Import playlist, or Cancel import while one runs.
     pub(super) fn import_capsule(&self, cx: &Context<Self>) -> Button {
         let running = self.state.import == ImportStatus::Importing;
         let playlist = LinkKind::of(&self.input_text(cx)).is_playlist();

@@ -1,5 +1,4 @@
-//! The music-entry composer: one pill-shaped field with a trailing action, and the
-//! fixed 32 px row underneath that carries either labelled capsules or one status.
+//! The music-entry composer: the link field and the fixed-height row beneath it.
 mod capsules;
 mod import;
 mod keys;
@@ -186,8 +185,6 @@ impl PlayerApp {
         }
     }
 
-    /// The composer's field: a borderless editor inside our pill, with the leading
-    /// recognition icon and the phase-dependent trailing button.
     fn link_frame(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
@@ -282,9 +279,7 @@ impl Trailing {
 }
 
 impl PlayerApp {
-    /// The one trailing button: Play now while nothing plays, Add to queue while
-    /// audio is live, `Search YouTube` for a query. The 32 px hit area carries the
-    /// 26 px visual, so the small circle stays easy to hit.
+    /// The 32 px hit area carries the 26 px visual so the small circle stays easy to hit.
     fn trailing_button(&self, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let trailing = Trailing::pick(LinkKind::of(&self.input_text(cx)), self.state.phase);
@@ -371,8 +366,6 @@ impl PlayerApp {
         help
     }
 
-    /// The composer region: the field, then the fixed row. Both heights are pinned,
-    /// so nothing below ever moves.
     pub(super) fn composer(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         div()
             .id("link-entry")
@@ -385,8 +378,6 @@ impl PlayerApp {
             .child(self.composer_row_view(cx))
     }
 
-    /// The placeholder follows the supported window sizes; the kit keeps the
-    /// placeholder painted in its theme's muted foreground.
     pub(super) fn link_placeholder(window: &Window) -> &'static str {
         if window.viewport_size().width <= WINDOW_MIN_WIDTH {
             "Add a link or search"

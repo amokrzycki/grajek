@@ -18,9 +18,7 @@ use super::LinkKind;
 use crate::player::Placement;
 
 impl PlayerApp {
-    /// One capsule: 28 px, full radius, raised surface. The label is a child so
-    /// its size stays 13 px regardless of the kit's button scale, and the capsule
-    /// yields to ellipsis before it ever leaves the row.
+    /// The label is a child so it stays 13 px regardless of the kit's button scale.
     pub(super) fn capsule(
         &self,
         id: &'static str,
@@ -44,8 +42,6 @@ impl PlayerApp {
             )
     }
 
-    /// Play now, Add to queue, Queue next and Import playlist for the field's link;
-    /// a query keeps the single `Search YouTube` capsule.
     pub(super) fn link_capsules(&self, kind: LinkKind, cx: &Context<Self>) -> AnyElement {
         let actions = div()
             .id("link-actions")
@@ -100,8 +96,6 @@ impl PlayerApp {
             .into_any_element()
     }
 
-    /// Play now, Add to queue, Queue next and Save or Remove for the selected
-    /// result; the controller's search status follows the capsules.
     pub(super) fn search_capsules(&self, cx: &Context<Self>) -> AnyElement {
         let Some(item) = self.selected_search_item() else {
             return div().into_any_element();
@@ -179,9 +173,6 @@ impl PlayerApp {
             .into_any_element()
     }
 
-    /// Beside the selected result's capsules: the controller's refusal in danger,
-    /// or the local guidance as a quiet line. Only the controller's own answer
-    /// carries the Alert role and the danger colour.
     pub(super) fn search_action_status(&self, cx: &Context<Self>) -> AnyElement {
         let (text, alert) = match self.state.search.status.clone() {
             Some(status) => (status, true),

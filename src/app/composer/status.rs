@@ -224,7 +224,6 @@ impl PlayerApp {
         Some(StatusKind::Placed { lead, title })
     }
 
-    /// The fixed row itself.
     pub(super) fn composer_row_view(&self, cx: &Context<Self>) -> impl IntoElement {
         let row = self.composer_row(cx);
         let row_view = div()
@@ -292,8 +291,6 @@ impl PlayerApp {
         }
     }
 
-    /// One status capsule: card colour and a check for confirmations, danger surface
-    /// and an alert icon for refusals. It enters with the confirmed-status motion.
     fn status_capsule(&self, kind: &StatusKind, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let failed = kind.alert();
