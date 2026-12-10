@@ -5,25 +5,17 @@ use gpui_kit::Hsla;
 use crate::discord::setup::Status;
 use crate::player::{Phase, State};
 
-/// Factual Discord connection wording.
-pub(super) fn connection(state: &State) -> &'static str {
-    if state.setup.bot.is_none()
-        && matches!(state.setup.status, Status::NeedsToken)
-        && !state.available
-    {
-        "Bot setup needed"
-    } else if matches!(state.setup.status, Status::NeedsDestination) {
-        "Choose a voice channel"
-    } else if state.phase == Phase::Disconnecting {
-        "Leaving Discord voice…"
-    } else if state.available && state.voice_connected {
-        "Voice connected"
-    } else if state.available {
-        "Voice idle"
-    } else if state.phase == Phase::Initializing {
-        "Connecting to Discord…"
-    } else {
-        "Discord unavailable"
+/// The one-line Discord status in the route menu and the pill fallback.
+pub(super) fn connection(route: RouteState) -> &'static str {
+    match route {
+        RouteState::Connected => "Voice connected",
+        RouteState::VoiceIdle => "Voice idle",
+        RouteState::Joining => "Joining voice…",
+        RouteState::Leaving => "Leaving Discord voice…",
+        RouteState::Connecting => "Connecting to Discord…",
+        RouteState::Unavailable => "Discord unavailable",
+        RouteState::NoDestination => "Choose a voice channel",
+        RouteState::NoBot => "Bot setup needed",
     }
 }
 
@@ -67,9 +59,20 @@ pub(super) fn route_state(state: &State) -> RouteState {
             Phase::Disconnecting => RouteState::Leaving,
             Phase::Connecting => RouteState::Joining,
             Phase::Initializing => RouteState::Connecting,
-            _ if state.available && state.voice_connected => RouteState::Connected,
-            _ if state.available => RouteState::VoiceIdle,
-            _ => RouteState::Unavailable,
+            Phase::Ready
+            | Phase::Resolving
+            | Phase::Playing
+            | Phase::Paused
+            | Phase::Stopping
+            | Phase::Error => {
+                if state.available && state.voice_connected {
+                    RouteState::Connected
+                } else if state.available {
+                    RouteState::VoiceIdle
+                } else {
+                    RouteState::Unavailable
+                }
+            }
         }
     }
 }
@@ -77,7 +80,7 @@ pub(super) fn route_state(state: &State) -> RouteState {
 pub(super) fn pill_text(state: &State, route: RouteState) -> String {
     match route {
         RouteState::Connected | RouteState::VoiceIdle => {
-            channel_name(state).unwrap_or_else(|| connection(state).to_owned())
+            channel_name(state).unwrap_or_else(|| connection(route).to_owned())
         }
         RouteState::Joining => channel_name(state).map_or_else(
             || "Joining voice…".into(),
@@ -100,7 +103,12 @@ pub(super) fn route_color(route: RouteState, theme: &gpui_kit::component::Theme)
     match route {
         RouteState::Connected => theme.green,
         RouteState::Unavailable => theme.danger,
-        _ => theme.muted_foreground,
+        RouteState::VoiceIdle
+        | RouteState::Joining
+        | RouteState::Leaving
+        | RouteState::Connecting
+        | RouteState::NoDestination
+        | RouteState::NoBot => theme.muted_foreground,
     }
 }
 
@@ -206,6 +214,23 @@ mod tests {
             RouteState::NoBot,
         ]) {
             assert_eq!(route_state(&state), expected, "{expected:?}");
+        }
+    }
+
+    #[test]
+    fn every_route_state_names_its_status() {
+        let cases = [
+            "Voice connected",
+            "Voice idle",
+            "Joining voice…",
+            "Leaving Discord voice…",
+            "Connecting to Discord…",
+            "Discord unavailable",
+            "Choose a voice channel",
+            "Bot setup needed",
+        ];
+        for (state, status) in each_route().into_iter().zip(cases) {
+            assert_eq!(connection(route_state(&state)), status);
         }
     }
 

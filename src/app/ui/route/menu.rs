@@ -155,7 +155,7 @@ impl PlayerApp {
             || "Choose a voice channel".into(),
             |destination| destination.channel_name.clone(),
         );
-        let status = connection(&self.state).to_owned();
+        let status = connection(route_state(&self.state)).to_owned();
         div()
             .id("route-menu")
             .role(gpui_kit::Role::Group)
