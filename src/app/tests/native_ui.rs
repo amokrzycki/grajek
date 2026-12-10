@@ -372,25 +372,8 @@ fn native_player_redesign_evidence() {
                         app.select_section(if matches!(name, "history" | "idle-history" | "playing-history" | "history-hover" | "history-keyboard" | "history-menu" | "history-unicode" | "qn-history" | "qn-keyboard-history" | "history-clear-menu") { Section::History } else if name == "favorites" { Section::Favorites } else { Section::Queue }, cx);
                         if matches!(name, "setup" | "setup-help" | "auth-error" | "credentials") {
                             window.focus(&app.token.read(cx).focus_handle(cx), cx);
-                        } else if name == "focused" {
+                        } else if matches!(name, "focused" | "tabs-keyboard") {
                             window.focus(&app.input.read(cx).focus_handle(cx), cx);
-                        } else if name == "tabs-keyboard" {
-                            // The capture must show the inner keyboard focus line, so
-                            // focus arrives through real Tab and arrow keys.
-                            window.focus(&app.input.read(cx).focus_handle(cx), cx);
-                            for _ in 0..32 {
-                                window.render_frame(cx);
-                                if window.find(("section-tab", 0_usize)).focused() == Some(true) {
-                                    break;
-                                }
-                                window.press("tab", cx);
-                            }
-                            assert_eq!(
-                                window.find(("section-tab", 0_usize)).focused(),
-                                Some(true),
-                                "tabs-keyboard: Tab reaches the active segment"
-                            );
-                            window.press("right", cx);
                         } else {
                             window.blur(cx);
                         }
@@ -544,6 +527,27 @@ fn native_player_redesign_evidence() {
                     }
                     cx.update_window(window, |_, window, cx| {
                         window.simulate_mouse_move(gpui_kit::point(px(2.), px(2.)), cx);
+                        if name == "tabs-keyboard" {
+                            // The capture must show the inner keyboard focus line, so
+                            // focus arrives through real Tab and arrow keys after the
+                            // pointer move, keeping the keyboard modality.
+                            view.update(cx, |app, cx| {
+                                window.focus(&app.input.read(cx).focus_handle(cx), cx);
+                            });
+                            for _ in 0..32 {
+                                window.render_frame(cx);
+                                if window.find(("section-tab", 0_usize)).focused() == Some(true) {
+                                    break;
+                                }
+                                window.press("tab", cx);
+                            }
+                            assert_eq!(
+                                window.find(("section-tab", 0_usize)).focused(),
+                                Some(true),
+                                "tabs-keyboard: Tab reaches the active segment"
+                            );
+                            window.press("right", cx);
+                        }
                         if name == "hover-input" { window.hover("url", cx); }
                         if matches!(name, "hover-button" | "pressed-button") {
                             window.hover("pause-resume", cx);
