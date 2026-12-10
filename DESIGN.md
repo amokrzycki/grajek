@@ -422,6 +422,7 @@ The composer's 10px step when audio confirms is closed by the stage card: its ti
 - **D4 (shadows).** Shadows are allowed on popovers and the route menu only. Every other surface stays flat; depth comes from tones, separators and control borders.
 - **D7 (Enter while playing).** Enter and Ctrl+Enter follow the controller phase. While Playing or Paused, Enter adds to the queue and Ctrl+Enter plays now; in every other phase Enter plays now and Ctrl+Enter adds to the queue. Search queries keep Enter as Search YouTube. Tooltips and F1 help state the current phase's shortcut, written as sentences.
 - **D9 (Playing dot).** The Playing dot may pulse only while the position advances; it is otherwise static and is never an audio meter.
+- **D10 (listener count).** The count of humans in the destination voice channel is a snapshot fact the gateway confirms. Voice states seed it per guild; bots and Grajek itself never count. It hides while the gateway is disconnected, after a resume that cannot be confirmed, and until a destination's first complete picture. Only the count reaches the UI; never a name, ID or avatar.
 - **D13 (window sizes).** Users have FHD or larger screens, so the window grows instead of compressing the redesign: 520×660 default, 420×620 minimum, compact type scale and spacing at or below 620px.
 
 ## Do's and Don'ts
@@ -567,18 +568,23 @@ unchanged.
 where the sound plays, so the destination is a route picker. The pill is a 24px
 raised capsule with a 14px speaker icon, footnote text ellipsized from 160px and
 a 14px chevron that points up while the menu is open. `RouteState` follows the
-snapshot alone: Connected names the channel with the healthy icon and no
-capsule; Voice idle names the channel with a "Voice idle" capsule; Joining shows
+snapshot alone: Connected names the channel with the healthy icon and, while the
+snapshot confirms a count, a capsule with a 13px users icon and the count in
+tabular figures, accessible name "{n} listening" (a count change crossfades over
+150 ms, instantly under reduced motion); Voice idle names the channel with a
+"Voice idle" capsule; Joining shows
 "Joining {channel}…"; Leaving shows "Leaving voice…"; reaching Discord (startup
 or a credential check) shows "Connecting to Discord…"; Discord unavailable shows
 "Discord unavailable" in danger; No destination shows "Choose a voice channel";
 No bot shows "Set up your bot" and its click opens Settings instead of the menu.
 The accessible name is "Playback destination: {channel} on {server}. Change
-destination", or the state's own honest sentence. The menu is a 300px kit
+destination", with ", {n} listening" inserted before the period while the count
+is known, or the state's own honest sentence. The menu is a 300px kit
 Popover anchored under the pill on the raised surface with radius 12, a 1px
 `edge()` top border and the kit's popover shadow: footnote "Playing in", the
 channel in headline style, the server in footnote secondary, the factual
-connection line in a Status role, the Server and Voice channel Selects shared
+connection line in a Status role ("Voice connected, {n} listening" while the
+count is known), the Server and Voice channel Selects shared
 with Settings (same entities, labels and disabled semantics), a separator in
 `edge()`, then Leave voice (logout icon) and Discord settings. A channel change
 while playback runs routes the existing "Stop playback and switch?"
