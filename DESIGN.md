@@ -409,6 +409,8 @@ Motion is clocked by the window or the view rather than element state, so virtua
 - **Menu enter — 120 ms `ease_out_cubic`:** the contents of the Playback options popover and the queue, History and Favorites row menus fade 0→1 while sliding down 4 px on open, inside a panel surface that appears at once (the kit paints the surface and its shadow outside the app's content, and its shadow helper is crate-private); closing stays instant and the final position is unchanged. The panel mounts only while open, so element-keyed state cannot outlive the open and legitimately replays each time. Settings and the narrow collection chooser use the kit `Select`, whose popup keeps its internal 150 ms/8 px enter and offers no injection point.
 - **View transition — 160 ms `ease_out_cubic`:** when `settings_open` flips, the incoming surface fades 0→1 and slides 12 px: Settings enters from the right, the player returns from the left. The outgoing surface is instant, the first render only records the view so a window that starts in Settings never animates, and a Settings round-trip never replays a finished pulse.
 - **Height reveals — 180 ms `ease_out_cubic`:** the credentials panel, the Preferences disclosure and the bot setup guide in Settings open and collapse through a measured, clipped height reveal on the view's clock. A panel already open when Settings mounts is adopted at full height. Reduced motion mounts the panel bare, because the kit reveal asks for a frame to measure it.
+- **Playing dot — one-second cycle:** while consecutive snapshots show the position increasing, the state dot's opacity and size dip and return (see Playing indicator under the stage card); two reads without progress finish the cycle and rest. Frames run only while the dot pulses.
+- **Pause/Resume swap — 200 ms colours, 0.25 s spring icon:** a confirmed Pause or Resume of the same track springs the accent icon's scale 0.8 to 1 without overshoot while the title and slider colours travel between their Playing and Paused rests over 200 ms `ease_out_cubic`. Reduced motion swaps both instantly.
 
 Native hover/focus and existing kit loading behavior remain. Preserve elapsed snapshots, controller-owned seek behavior and volume coalescing. Search results and Components do not fade, and Settings only enters through the view transition. The playback-state symbol is never an audio meter; the Playing dot may pulse only while the position advances, and it is otherwise static. Do not infer changes to kit animation defaults from the redesign. Reduced motion — the platform preference (the XDG portal on Linux, SPI on Windows, NSWorkspace on macOS) or `GRAJEK_REDUCE_MOTION` set to anything other than empty/0 — jumps straight to the resting values and requests no frame. Evidence boundary: stills and headless tests establish pulse identities, durations and lifecycle; live compositor motion is not captured.
 
@@ -499,9 +501,44 @@ confirmed nonzero duration, a 13/18 tabular times row (elapsed left, state mark
 and word centered, remaining as −2:21 right; elapsed and remaining count
 minutes without a leading zero; live and unknown durations show the elapsed time
 only, with no slider), and the transport row centered with a 20px gap. The
-transport order is Stop, play/pause, Next; the round restyle is issue #36. The
 playback error callout stays below the card, outside it, and is not
 slot-reserved.
+
+**Transport (issue #36).** Stop, play/pause, Next as round kit buttons in a
+centered row with a 20px gap: the accent play/pause at 52px (44 compact) with a
+22px (20 compact) icon in on-accent, Stop and Next on the raised colour at 36px
+(32 compact) with 16px icons. The play/pause is the one accent button on the
+player; the composer's Play now is quiet while a card is on stage. Accessible
+names and tooltips are sentences: "Pause", "Resume", "Stop playback and keep
+the queue", "Skip to the next queued track. Repeat is bypassed."; a disabled
+button explains why in its tooltip. Stop stays available while an accepted Play
+or Next waits for its snapshot, and losing a focused enabled control returns
+focus to the link field. The confirmed Pause/Resume of the same track springs
+the accent icon's scale from 0.8 to 1 (0.25s response, no overshoot) while the
+title and slider colours travel over 200ms; reduced motion swaps instantly.
+
+**Seek (issue #36).** The slider is full width. While dragging, the elapsed
+label shows the preview time and the state word becomes "Seeking…"; release
+sends exactly one seek and the label returns to the confirmed position until
+the snapshot answers. The slider width never changes between states, and the
+keyboard stays Left/Right ±5s, Page Up/Down ±10s, Home and End. No duration
+means no slider: live and unknown durations show the elapsed time only. A track
+with a confirmed duration that cannot be seeked keeps its slider visible but
+disabled, with the tooltip "This stream can't be seeked." While Playing the
+slider keeps the kit's colours; Paused greys it: fill tertiary, thumb
+secondary, time unmoving.
+
+**Playing indicator (issue #36).** An 8px dot before the state word, decorative
+and hidden from accessibility; the word carries the state in a Status role.
+`PulseState` in `src/app/motion/pulse.rs` maps the truth: Advancing while
+snapshots show the position increasing — opacity 1 to 0.45 to 1 and size 8 to
+6 to 8px, one cycle per second, eased in and out, driven by the window clock —
+Stalled once two seconds pass without a position increase; snapshots that carry
+no new reading (queue, volume, search or favorites updates) are not reads, the
+current cycle finishes and then the dot rests, and a recovering read keeps the
+cycle it was in — and Static when paused, in transitional phases or under
+reduced motion (a still accent dot). Frames are requested only while the dot
+pulses.
 
 **Phases.** `StagePhase` maps the controller snapshot; the card never shows
 anything the snapshot has not confirmed, and an accepted Play or Next does not
@@ -510,14 +547,14 @@ card appears once the controller reports Initializing. Initializing shows
 "Starting Grajek…" and an ellipsis mark with "Starting…". Connecting shows the
 known title else "Joining voice…" with "Joining {channel}…"; Resolving shows the
 known title else "Preparing your track…" with "Preparing…"; both keep only Stop
-enabled. Playing shows the title in text colour with a static brass dot and
+enabled. Playing shows the title in text colour with the pulsing brass dot and
 "Playing" in accent; Paused dims the title to secondary, greys the dot and offers
 Resume; Stopping and Disconnecting show the known title in secondary (else
 "Stopping playback…" and "Leaving voice…") with "Stopping…" and "Leaving voice…"
 as the state word, the channel line kept while known, and the transport
 disabled; Error keeps the last confirmed title (or "Playback stopped") with a
-danger alert mark and transport per the controller. Seek gestures still occupy
-the word slot with Preview and Seeking text.
+danger alert mark and transport per the controller. Seek gestures occupy the
+word slot with "Seeking…" while the elapsed label carries the preview time.
 
 **Ready card.** An idle pending queue shows the ready card: "Ready to play"
 (footnote, tertiary), "{n} tracks in Up next" (display style), "Starts with

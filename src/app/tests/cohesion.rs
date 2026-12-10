@@ -345,3 +345,34 @@ fn switching_sections_from_either_open_menu_returns_to_the_input(cx: &mut TestAp
         assert!(!present(cx, window, "queue-options-menu"));
     }
 }
+
+#[gpui_kit::test]
+fn keyboard_focus_paints_the_transport_inner_line_only_while_visible(cx: &mut TestAppContext) {
+    let (window, _, _, _) = open(cx, playing(Phase::Playing, Some("Song"), 5));
+    act(cx, window, |window, cx| {
+        for _ in 0..20 {
+            if window.find("pause-resume").focused() == Some(true) {
+                break;
+            }
+            window.press("tab", cx);
+        }
+    });
+    assert!(focused(cx, window, "pause-resume"));
+    assert!(
+        present(cx, window, "pause-resume-focus"),
+        "keyboard focus paints the accent button's inner line"
+    );
+    assert!(
+        !present(cx, window, "stop-focus") && !present(cx, window, "next-focus"),
+        "only the focused button carries a line"
+    );
+    act(cx, window, |window, cx| window.hover("pause-resume", cx));
+    assert!(
+        focused(cx, window, "pause-resume"),
+        "pointer modality does not blur"
+    );
+    assert!(
+        !present(cx, window, "pause-resume-focus"),
+        "pointer modality hides the keyboard line"
+    );
+}

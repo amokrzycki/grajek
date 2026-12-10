@@ -1,7 +1,7 @@
 use super::support::{frame, tab_until, wheel_at};
 use super::*;
 use crate::app::motion::{ARRIVAL, CALLOUT, MARK, SAVED};
-use crate::app::motion::{Frame, SHIFT_WAIT};
+use crate::app::motion::{Frame, REST_SIZE, SHIFT_WAIT, SwapWay};
 use crate::favorites::{FavoriteEntry, FavoriteResult};
 use crate::player::Placement;
 use gpui_kit::component::ActiveTheme as _;
@@ -105,8 +105,73 @@ fn arrival_follows_the_confirmed_track_and_ends(cx: &mut TestAppContext) {
     settle_state(cx, window, track(Phase::Paused, 1, 5), &states);
     settle_state(cx, window, track(Phase::Playing, 1, 5), &states);
     assert!(
-        resting(cx, window, &view),
-        "a tick or Pause/Resume of the same track never replays"
+        !arriving(cx, window, &view, 1),
+        "a tick or Pause/Resume of the same track never replays the arrival"
+    );
+}
+
+#[gpui_kit::test]
+#[expect(
+    clippy::expect_used,
+    reason = "a missing swap must fail the unit-returning GPUI test"
+)]
+fn a_confirmed_pause_resume_swaps_the_accent_icon_and_the_stage_colours(cx: &mut TestAppContext) {
+    let (window, view, _received, states) = open(cx, track(Phase::Playing, 1, 5));
+    assert!(frame(cx, window, &view).swap.is_none(), "no swap rests");
+    settle_state(cx, window, track(Phase::Paused, 1, 5), &states);
+    let swap = frame(cx, window, &view)
+        .swap
+        .expect("the confirmed Pause swaps");
+    assert_eq!(swap.track_id, 1);
+    assert_eq!(swap.way, SwapWay::Pausing);
+    assert_eq!(swap.scale, 0.8, "the icon springs from 0.8");
+    assert_eq!(swap.color, 0.0, "the colours start at the rest");
+    let (muted, rest) = colours(cx);
+    assert!(
+        frame(cx, window, &view)
+            .swap_color(1, rest, muted)
+            .is_some(),
+        "this track's title blends"
+    );
+    assert!(
+        frame(cx, window, &view)
+            .swap_color(2, rest, muted)
+            .is_none(),
+        "another track's title rests"
+    );
+    cx.executor().advance_clock(Duration::from_millis(500));
+    assert!(
+        frame(cx, window, &view).swap.is_none(),
+        "the swap settles and requests no frame"
+    );
+    settle_state(cx, window, track(Phase::Playing, 1, 5), &states);
+    let resumed = frame(cx, window, &view)
+        .swap
+        .expect("the confirmed Resume swaps back");
+    assert_eq!(resumed.way, SwapWay::Resuming);
+}
+
+#[gpui_kit::test]
+#[expect(
+    clippy::expect_used,
+    reason = "a missing pulse must fail the unit-returning GPUI test"
+)]
+fn the_playing_dot_advances_only_while_the_position_moves(cx: &mut TestAppContext) {
+    let (window, view, _received, states) = open(cx, track(Phase::Playing, 1, 0));
+    assert!(
+        frame(cx, window, &view).pulse.is_none(),
+        "no position read has advanced yet"
+    );
+    settle_state(cx, window, track(Phase::Playing, 1, 1), &states);
+    let sample = frame(cx, window, &view)
+        .pulse
+        .expect("an advancing position pulses");
+    assert_eq!(sample.opacity, 1.);
+    assert_eq!(sample.size, REST_SIZE);
+    settle_state(cx, window, track(Phase::Paused, 1, 1), &states);
+    assert!(
+        frame(cx, window, &view).pulse.is_none(),
+        "pausing rests the dot"
     );
 }
 

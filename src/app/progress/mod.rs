@@ -3,14 +3,17 @@ use gpui_kit::component::{
     slider::{Slider, SliderEvent},
 };
 use gpui_kit::{
-    AccessibleAction, App, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, Window, div,
+    AccessibleAction, App, Context, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, StatefulInteractiveElement, Styled, TestSupportExt, Window, div,
+    prelude::FluentBuilder,
 };
 use std::time::Duration;
 
 use super::PlayerApp;
-use super::fmt::{clock, stage_clock};
-use crate::player::{Command, SeekStatus, seek_target};
+use super::fmt::clock;
+use super::ui::help::HelpExt;
+use crate::player::{Command, Phase, SeekStatus, seek_target};
+use crate::style;
 
 /// Slider positions are normalized to this range; seconds come from the track duration.
 pub(super) const SLIDER_MAX: f32 = 1000.;
@@ -163,13 +166,45 @@ impl PlayerApp {
         true
     }
 
+    /// The slider's accessible name: the gesture instructions, or the honest
+    /// refusal when this stream cannot be seeked.
+    fn seek_label(&self, status: &str) -> String {
+        if self.state.can_seek() {
+            format!(
+                "Playback position {}. {status} Left/Right: {} seconds; Page Up/Down: {} seconds; Home: start; End: one second before end.",
+                clock(self.state.position),
+                SEEK_STEP.as_secs(),
+                SEEK_PAGE.as_secs()
+            )
+        } else {
+            "This stream can't be seeked.".into()
+        }
+    }
+
     pub(super) fn progress_status(&self, resting: &str) -> String {
-        if let Some(target) = self.progress_preview {
-            format!("Preview {}", stage_clock(target))
-        } else if matches!(self.state.seek, SeekStatus::Pending(_)) {
+        if self.progress_preview.is_some() || matches!(self.state.seek, SeekStatus::Pending(_)) {
             "Seeking…".into()
         } else {
             resting.into()
+        }
+    }
+
+    /// The kit's slider colours while playing; greyed while paused, blended
+    /// over the confirmed Pause/Resume of the current track.
+    fn seek_colors(&self, cx: &Context<Self>) -> (Hsla, Hsla) {
+        let theme = cx.theme();
+        let playing = (theme.colors.slider_bar, theme.colors.slider_thumb);
+        let paused = (style::tertiary(), theme.muted_foreground);
+        if let Some(swap) = self.frame.swap_for(self.state.track_id) {
+            return (
+                swap.blend(playing.0, paused.0),
+                swap.blend(playing.1, paused.1),
+            );
+        }
+        if self.state.phase == Phase::Paused {
+            paused
+        } else {
+            playing
         }
     }
 
@@ -189,13 +224,9 @@ impl PlayerApp {
             return None;
         }
         let enabled = self.state.can_seek();
+        let (fill, thumb) = self.seek_colors(cx);
         let focus = self.progress_focus.clone().tab_stop(enabled);
-        let label = format!(
-            "Playback position {}. {status} Left/Right: {} seconds; Page Up/Down: {} seconds; Home: start; End: one second before end.",
-            clock(self.state.position),
-            SEEK_STEP.as_secs(),
-            SEEK_PAGE.as_secs()
-        );
+        let label = self.seek_label(status);
         Some(
             div().flex_1().min_w_0().flex().items_center().child(
                 div()
@@ -215,6 +246,9 @@ impl PlayerApp {
                     .track_focus(&self.progress_focus)
                     .role(gpui_kit::Role::Slider)
                     .aria_label(label)
+                    .when(!enabled, |row| {
+                        row.help("This stream can't be seeked.", &self.help)
+                    })
                     .a11y_synthetic_children(move |builder| {
                         if !enabled {
                             builder.parent_node().set_disabled();
@@ -265,7 +299,12 @@ impl PlayerApp {
                             .id("seek-visual")
                             .role(gpui_kit::Role::Group)
                             .a11y_synthetic_children(|builder| builder.parent_node().set_hidden())
-                            .child(Slider::new(&self.progress).disabled(!enabled)),
+                            .child(
+                                Slider::new(&self.progress)
+                                    .disabled(!enabled)
+                                    .bg(fill)
+                                    .text_color(thumb),
+                            ),
                     )
                     .test_support(),
             ),

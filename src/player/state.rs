@@ -205,9 +205,13 @@ impl State {
                 Phase::Initializing | Phase::Stopping | Phase::Disconnecting
             )
     }
+    /// Next starts the queue's first pending track while no track has ever played.
+    pub fn next_starts_queue(&self) -> bool {
+        matches!(self.phase, Phase::Ready | Phase::Error) && self.track.is_none()
+    }
     /// The transport action's idle label comes from the same authoritative snapshot.
     pub fn next_label(&self) -> &'static str {
-        if matches!(self.phase, Phase::Ready | Phase::Error) && self.track.is_none() {
+        if self.next_starts_queue() {
             "Play Queue"
         } else {
             "Next"

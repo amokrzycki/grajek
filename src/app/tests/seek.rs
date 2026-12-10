@@ -61,6 +61,10 @@ fn pointer(
 
 #[gpui_kit::test]
 #[expect(
+    clippy::expect_used,
+    reason = "a missing preview must fail the unit-returning GPUI test"
+)]
+#[expect(
     clippy::panic,
     reason = "a missing seek command must fail the unit-returning GPUI test"
 )]
@@ -84,6 +88,24 @@ fn native_seek_drag_previews_without_commands_and_reconciles_actual_position(
     let proposed = shown(cx, &view);
     assert!(proposed > 600.);
     assert!(present(cx, window, "seek-status"));
+    assert_eq!(
+        text(cx, window, "seek-status"),
+        "Seeking…",
+        "dragging occupies the word slot"
+    );
+    let preview = cx
+        .update(|cx| view.read(cx).progress_preview)
+        .expect("drag previews");
+    assert_eq!(
+        text(cx, window, "stage-elapsed"),
+        crate::app::fmt::stage_clock(preview),
+        "the elapsed label shows the preview time while dragging"
+    );
+    assert_eq!(
+        text(cx, window, "stage-remaining"),
+        "\u{2212}3:00",
+        "the remaining label keeps the confirmed position while dragging"
+    );
     assert_eq!(
         bounds(cx, window, slider(cx, &view)).size.width,
         track.size.width,
@@ -111,6 +133,11 @@ fn native_seek_drag_previews_without_commands_and_reconciles_actual_position(
     assert!(
         (shown(cx, &view) - 46. / 225. * 1000.).abs() < 1.,
         "release returns to confirmed position"
+    );
+    assert_eq!(
+        text(cx, window, "stage-elapsed"),
+        "0:46",
+        "the elapsed label returns to the confirmed position"
     );
     states.send_replace(State {
         seek: SeekStatus::Complete(Duration::from_secs(150)),
@@ -311,4 +338,47 @@ fn accessible_seek_actions_use_controller_intents_and_reject_disabled_or_invalid
         Some(ActionData::NumericValue(20.)),
     );
     assert!(received.try_recv().is_err());
+}
+
+#[gpui_kit::test]
+fn an_unseekable_duration_keeps_a_disabled_slider_and_no_duration_means_no_slider(
+    cx: &mut TestAppContext,
+) {
+    let mut unseekable = playing(Phase::Playing, Some("Song"), 45);
+    if let Some(track) = unseekable.track.as_mut() {
+        track.seekable = false;
+    }
+    let (window, view, mut received, _) = open(cx, unseekable);
+    assert!(
+        present(cx, window, "seek-slider"),
+        "a confirmed duration keeps the slider"
+    );
+    assert_eq!(
+        tooltip(cx, window, "seek-slider"),
+        "This stream can't be seeked.",
+        "the disabled slider explains itself"
+    );
+    let track = bounds(cx, window, slider(cx, &view));
+    pointer(cx, window, track.center(), "down");
+    pointer(
+        cx,
+        window,
+        point(track.right() - px(4.), track.center().y),
+        "move",
+    );
+    pointer(cx, window, track.center(), "up");
+    assert!(
+        received.try_recv().is_err(),
+        "an unseekable stream never seeks"
+    );
+
+    let mut live = playing(Phase::Playing, Some("Stream"), 45);
+    if let Some(track) = live.track.as_mut() {
+        track.duration = None;
+    }
+    let (window, _, _, _) = open(cx, live);
+    assert!(
+        !present(cx, window, "seek-slider"),
+        "no duration means no slider"
+    );
 }

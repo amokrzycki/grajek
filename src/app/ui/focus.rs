@@ -28,4 +28,9 @@ impl FocusPresentation {
     pub fn button(self, id: impl Into<ElementId>) -> Button {
         Button::new(id).focus_ring(self.keyboard)
     }
+
+    /// A button whose focus line the app paints itself, so the kit ring stays off.
+    pub fn plain_button(id: impl Into<ElementId>) -> Button {
+        Button::new(id).focus_ring(false)
+    }
 }

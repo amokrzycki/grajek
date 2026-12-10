@@ -84,7 +84,11 @@ fn every_phase_carries_its_title_word_and_mark() {
             StagePhase::Ready,
             "Ready to play",
             "Ready to play",
-            StateMark::Dot(dot),
+            StateMark::Dot {
+                color: dot,
+                opacity: 1.,
+                size: crate::app::motion::REST_SIZE,
+            },
         ),
         (
             StagePhase::Initializing,
@@ -108,13 +112,21 @@ fn every_phase_carries_its_title_word_and_mark() {
             StagePhase::Playing,
             "Untitled track",
             "Playing",
-            StateMark::Dot(dot),
+            StateMark::Dot {
+                color: dot,
+                opacity: 1.,
+                size: crate::app::motion::REST_SIZE,
+            },
         ),
         (
             StagePhase::Paused,
             "Untitled track",
             "Paused",
-            StateMark::Dot(dot),
+            StateMark::Dot {
+                color: dot,
+                opacity: 1.,
+                size: crate::app::motion::REST_SIZE,
+            },
         ),
         (
             StagePhase::Stopping,
@@ -137,7 +149,7 @@ fn every_phase_carries_its_title_word_and_mark() {
     ] {
         assert_eq!(phase.fallback_title(), title, "{phase:?}");
         assert_eq!(phase.resting_word(), word, "{phase:?}");
-        assert_eq!(phase.mark(dot), mark, "{phase:?}");
+        assert_eq!(phase.mark(dot, None), mark, "{phase:?}");
     }
 }
 

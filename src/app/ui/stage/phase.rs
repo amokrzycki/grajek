@@ -8,6 +8,7 @@ use crate::style;
 
 use super::super::PlayerApp;
 use super::{StagePhase, StateMark};
+use crate::app::motion::{DotSample, REST_SIZE};
 
 impl StagePhase {
     /// The title shown while the snapshot confirms no track for this phase.
@@ -39,10 +40,15 @@ impl StagePhase {
         }
     }
 
-    /// The mark beside the state word; the dot carries the phase's own color.
-    pub(super) fn mark(self, dot: Hsla) -> StateMark {
+    /// The mark beside the state word; the dot carries the phase's own color,
+    /// or this frame's pulse sample while the position advances.
+    pub(super) fn mark(self, dot: Hsla, pulse: Option<DotSample>) -> StateMark {
         match self {
-            Self::Ready | Self::Playing | Self::Paused => StateMark::Dot(dot),
+            Self::Ready | Self::Playing | Self::Paused => StateMark::Dot {
+                color: dot,
+                opacity: pulse.map_or(1., |sample| sample.opacity),
+                size: pulse.map_or(REST_SIZE, |sample| sample.size),
+            },
             Self::Initializing
             | Self::Joining
             | Self::Preparing
@@ -94,12 +100,16 @@ impl PlayerApp {
             .stage_track(phase)
             .and_then(|track| track.title.clone())
             .unwrap_or_else(|| phase.fallback_title().into());
-        let color = match phase {
+        let resting = match phase {
             StagePhase::Playing => self
                 .frame
                 .settle(self.state.track_id, muted, theme.foreground),
             _ => muted,
         };
+        let color = self
+            .frame
+            .swap_color(self.state.track_id, theme.foreground, muted)
+            .unwrap_or(resting);
         (title, color)
     }
 
@@ -130,8 +140,12 @@ impl PlayerApp {
             ),
             StagePhase::Error => (theme.danger, phase.resting_word().into(), theme.danger),
         };
+        let pulse = (phase == StagePhase::Playing)
+            .then_some(self.frame.pulse)
+            .flatten();
+        let mark = phase.mark(dot, pulse);
         StageWord {
-            mark: phase.mark(dot),
+            mark,
             word: self.progress_status(&resting),
             color,
         }

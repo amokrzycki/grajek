@@ -517,6 +517,54 @@ fn the_ready_card_reserves_the_stage_card_height(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_round_transport_keeps_its_anatomy_at_both_sizes(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, states), _) =
+            open_at(cx, playing(Phase::Playing, Some("Song"), 84), width, height);
+        let compact = height < DEFAULT_WINDOW.height.as_f32();
+        let (edge, accent) = if compact { (32., 44.) } else { (36., 52.) };
+        for (id, expected) in [("stop", edge), ("pause-resume", accent), ("next", edge)] {
+            let button = bounds(cx, window, id);
+            assert_eq!(
+                button.size.width,
+                gpui_kit::px(expected),
+                "{width}: {id} keeps its fixed edge"
+            );
+            assert_eq!(
+                button.size.height, button.size.width,
+                "{width}: {id} stays square"
+            );
+        }
+        let stop = bounds(cx, window, "stop");
+        let toggle = bounds(cx, window, "pause-resume");
+        let next = bounds(cx, window, "next");
+        assert_eq!(
+            toggle.left() - stop.right(),
+            gpui_kit::px(20.),
+            "{width}: the transport keeps its gap"
+        );
+        assert_eq!(
+            next.left() - toggle.right(),
+            gpui_kit::px(20.),
+            "{width}: the transport keeps its gap"
+        );
+        let slider = bounds(cx, window, "seek-slider");
+        for snapshot in [
+            playing(Phase::Paused, Some("Song"), 84),
+            playing(Phase::Playing, Some("Song"), 90),
+        ] {
+            states.send_replace(snapshot);
+            settle(cx, window);
+            assert_eq!(
+                bounds(cx, window, "seek-slider").size.width,
+                slider.size.width,
+                "{width}: the slider width never changes between states"
+            );
+        }
+    }
+}
+
+#[gpui_kit::test]
 fn alt_arrows_and_delete_act_on_the_focused_entry(cx: &mut TestAppContext) {
     let (window, _, mut received, _) = open(cx, with_lists(Phase::Ready, 3, 0));
     tab_until(cx, window, ("queue-more", 10_u64));

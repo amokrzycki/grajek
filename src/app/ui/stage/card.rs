@@ -128,6 +128,8 @@ impl PlayerApp {
                     .flex()
                     .flex_none()
                     .justify_center()
+                    // The stage transport's height, so a phase change never moves the composer.
+                    .h(Self::transport_height(window))
                     .child(self.play_queue_button(cx)),
             )
     }
@@ -213,7 +215,7 @@ impl PlayerApp {
                     .flex()
                     .flex_none()
                     .justify_center()
-                    .child(self.controls(cx)),
+                    .child(self.controls(window, cx)),
             )
     }
 
@@ -226,17 +228,28 @@ impl PlayerApp {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let measured = matches!(phase, StagePhase::Playing | StagePhase::Paused);
-        let elapsed = measured.then(|| stage_clock(self.state.position));
+        // While dragging, the elapsed label previews the seek's target time.
+        let elapsed =
+            measured.then(|| stage_clock(self.progress_preview.unwrap_or(self.state.position)));
         let remaining = duration
             .filter(|_| measured)
             .map(|duration| format_remaining(self.state.position, duration));
         let mark_element = match word.mark {
-            StateMark::Dot(color) => div()
-                .flex_none()
-                .size(px(8.))
-                .rounded_full()
-                .bg(color)
-                .into_any_element(),
+            StateMark::Dot {
+                color,
+                opacity,
+                size,
+            } => {
+                // No id keeps the decorative dot out of the accessibility tree;
+                // the word carries the state.
+                div()
+                    .flex_none()
+                    .size(size)
+                    .rounded_full()
+                    .bg(color)
+                    .opacity(opacity)
+                    .into_any_element()
+            }
             StateMark::Ellipsis => Icon::new(AudioIcon::Ellipsis)
                 .size(px(14.))
                 .flex_none()
@@ -267,6 +280,10 @@ impl PlayerApp {
                     } else {
                         theme.foreground
                     })
+                    .when_some(
+                        elapsed.clone(),
+                        gpui_kit::StatefulInteractiveElement::aria_label,
+                    )
                     .children(elapsed)
                     .test_support(),
             )
@@ -290,6 +307,10 @@ impl PlayerApp {
                     .min_w(px(36.))
                     .flex_none()
                     .text_color(theme.muted_foreground)
+                    .when_some(
+                        remaining.clone(),
+                        gpui_kit::StatefulInteractiveElement::aria_label,
+                    )
                     .children(remaining)
                     .test_support(),
             )
