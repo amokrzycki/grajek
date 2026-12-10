@@ -173,7 +173,7 @@ impl PlayerApp {
                     .on_key_down(Self::menu_key)
                     .flex()
                     .flex_col()
-                    .w(px(300.))
+                    .w(crate::style::size::MENU)
                     .max_h(px(392.))
                     .overflow_y_scroll()
                     .gap_1()

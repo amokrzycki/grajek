@@ -60,7 +60,7 @@ impl PlayerApp {
                 .flex()
                 .flex_none()
                 .items_center()
-                .h(px(18.))
+                .h(crate::style::size::CAPSULE)
                 .px(px(8.))
                 .rounded_full()
                 .bg(theme.secondary)
@@ -83,7 +83,7 @@ impl PlayerApp {
             .button("route-pill")
             .secondary()
             .small()
-            .rounded(ButtonRounded::Size(px(12.)))
+            .rounded(ButtonRounded::Size(theme.radius_lg))
             .accessibility_label(name.clone())
             .help(name, &self.help)
             .child(
@@ -95,7 +95,7 @@ impl PlayerApp {
             .child(
                 div()
                     .id("route-pill-text")
-                    .max_w(px(160.))
+                    .max_w(crate::style::size::PILL_TEXT)
                     .min_w_0()
                     .truncate()
                     .text_xs()
@@ -161,7 +161,7 @@ impl PlayerApp {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .w(px(300.))
+            .w(crate::style::size::MENU)
             .on_key_down(Self::menu_key)
             .child(
                 div()
@@ -175,8 +175,8 @@ impl PlayerApp {
             .child(
                 div()
                     .id("route-channel")
-                    .text_size(px(15.))
-                    .line_height(px(20.))
+                    .text_size(crate::style::text::CHANNEL)
+                    .line_height(crate::style::text::CHANNEL_LINE)
                     .font_weight(FontWeight::SEMIBOLD)
                     .min_w_0()
                     .child(channel)

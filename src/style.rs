@@ -21,6 +21,30 @@ pub mod space {
     pub const WIDE: Pixels = px(24.);
 }
 
+/// Fixed sizes the theme slots do not cover.
+pub mod size {
+    use super::{Pixels, px};
+
+    /// The route pill's one-line text cap.
+    pub const PILL_TEXT: Pixels = px(160.);
+    /// The route menu's width.
+    pub const MENU: Pixels = px(300.);
+    /// The route capsule's height.
+    pub const CAPSULE: Pixels = px(18.);
+    /// The Save heart button's edge.
+    pub const HEART: Pixels = px(24.);
+}
+
+/// Text sizes the theme slots do not cover.
+pub mod text {
+    use super::{Pixels, px};
+
+    /// The route menu's channel line.
+    pub const CHANNEL: Pixels = px(15.);
+    /// The channel line's height.
+    pub const CHANNEL_LINE: Pixels = px(20.);
+}
+
 /// Radii the theme slots do not cover.
 pub mod radius {
     use super::{Pixels, px};
@@ -33,6 +57,9 @@ pub mod radius {
     /// The stage card.
     pub const LG: Pixels = px(14.);
 }
+
+/// Opacity of the surfaces a popup dims while it owns the window.
+pub const DIM: f32 = 0.55;
 
 static DISPLAY_FAMILY: OnceLock<Option<SharedString>> = OnceLock::new();
 
