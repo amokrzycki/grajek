@@ -5,7 +5,7 @@ use gpui_kit::Hsla;
 use crate::discord::setup::Status;
 use crate::player::{Phase, State};
 
-/// The one-line Discord status in the route menu and the pill fallback.
+/// Shared by the route menu Status line and the pill fallback.
 pub(super) fn connection(route: RouteState) -> &'static str {
     match route {
         RouteState::Connected => "Voice connected",
@@ -19,10 +19,8 @@ pub(super) fn connection(route: RouteState) -> &'static str {
     }
 }
 
-/// The route the controller snapshot confirms, as the pill presents it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RouteState {
-    /// Joined to the chosen channel.
     Connected,
     /// Discord is reachable but the bot is not in voice.
     VoiceIdle,
@@ -93,14 +91,12 @@ pub(super) fn pill_text(state: &State, route: RouteState) -> String {
     }
 }
 
-/// The capsule beside the pill: a fixed label or the confirmed listener count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Capsule {
     Label(&'static str),
     Listeners(u32),
 }
 
-/// The capsule only when the snapshot confirms something worth showing.
 pub(super) fn capsule(state: &State, route: RouteState) -> Option<Capsule> {
     match route {
         RouteState::Connected => state.listeners.map(Capsule::Listeners),
@@ -114,14 +110,16 @@ pub(super) fn capsule(state: &State, route: RouteState) -> Option<Capsule> {
     }
 }
 
-/// The route menu's Status line: the connection wording, with the count when known.
+fn count_suffix(state: &State, route: RouteState) -> String {
+    (route == RouteState::Connected)
+        .then_some(state.listeners)
+        .flatten()
+        .map(|listeners| format!(", {listeners} listening"))
+        .unwrap_or_default()
+}
+
 pub(super) fn status_line(state: &State, route: RouteState) -> String {
-    match (route, state.listeners) {
-        (RouteState::Connected, Some(listeners)) => {
-            format!("Voice connected, {listeners} listening")
-        }
-        _ => connection(route).to_owned(),
-    }
+    format!("{}{}", connection(route), count_suffix(state, route))
 }
 
 pub(super) fn route_color(route: RouteState, theme: &gpui_kit::component::Theme) -> Hsla {
@@ -138,25 +136,17 @@ pub(super) fn route_color(route: RouteState, theme: &gpui_kit::component::Theme)
 }
 
 pub(super) fn pill_name(state: &State, route: RouteState) -> String {
-    let listeners = (route == RouteState::Connected)
-        .then_some(state.listeners)
-        .flatten();
+    let suffix = count_suffix(state, route);
     match &state.setup.destination {
-        Some(destination) => match listeners {
-            Some(listeners) => format!(
-                "Playback destination: {} on {}, {listeners} listening. Change destination",
-                destination.channel_name, destination.guild_name
-            ),
-            None => format!(
-                "Playback destination: {} on {}. Change destination",
-                destination.channel_name, destination.guild_name
-            ),
-        },
+        Some(destination) => format!(
+            "Playback destination: {} on {}{suffix}. Change destination",
+            destination.channel_name, destination.guild_name
+        ),
         None if route == RouteState::NoBot => {
             "Playback destination: Set up your bot. Open Discord settings".into()
         }
         None => format!(
-            "Playback destination: {}. Change destination",
+            "Playback destination: {}{suffix}. Change destination",
             pill_text(state, route)
         ),
     }

@@ -81,12 +81,12 @@ impl PlayerApp {
             Capsule::Label(text) => base.child(text).test_support(),
             Capsule::Listeners(count) => base
                 .relative()
-                .gap(px(4.))
+                .gap(style::space::TIGHT)
                 .font_features(crate::style::tnum())
                 .aria_label(format!("{count} listening"))
                 .child(
                     Icon::new(AudioIcon::Users)
-                        .size(px(13.))
+                        .size(crate::style::size::CAPSULE_ICON)
                         .flex_none()
                         .text_color(theme.muted_foreground),
                 )
@@ -95,7 +95,6 @@ impl PlayerApp {
         })
     }
 
-    /// The confirmed count, crossfading over the digits it replaced while the pulse runs.
     fn listener_digits(&self, count: u32) -> impl IntoElement {
         let digits = || div().id("route-listeners").relative().flex().test_support();
         match self.frame.listeners() {
@@ -113,7 +112,6 @@ impl PlayerApp {
         }
     }
 
-    /// The pill button, wrapped in its route menu when the menu can be offered.
     pub(in crate::app) fn route_pill(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let route = route_state(&self.state);
         let theme = cx.theme();
