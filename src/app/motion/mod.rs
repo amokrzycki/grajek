@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::base::animation::{Lerp, ease_out_cubic};
 use gpui_kit::{App, Context, Div, Hsla, Styled, Window, px};
 
+mod listeners;
 mod pulse;
 mod reveal;
 mod status;
@@ -16,6 +17,7 @@ mod swap;
 use super::PlayerApp;
 use crate::player::{Phase, State};
 
+pub(super) use listeners::Crossfade;
 use pulse::PlayingPulse;
 pub(super) use pulse::{DotSample, REST_SIZE};
 pub(super) use reveal::{HeightReveals, RevealFrame};
@@ -33,7 +35,6 @@ pub(super) const ROUTE_SPRING: gpui_kit::SpringConfig = {
 };
 pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
-pub(super) const LISTENERS: Duration = Duration::from_millis(150);
 pub(super) const VIEW: Duration = Duration::from_millis(160);
 pub(super) const REVEAL: Duration = Duration::from_millis(180);
 pub(super) const ARRIVAL: Duration = Duration::from_millis(200);
@@ -80,13 +81,6 @@ impl Pulse {
         let elapsed = now.saturating_duration_since(self.started);
         (elapsed < length).then(|| elapsed.as_secs_f32() / length.as_secs_f32())
     }
-}
-
-/// The listener count fading in over the digits it replaced.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct Crossfade {
-    pub(super) from: Option<u32>,
-    pub(super) progress: f32,
 }
 
 #[cfg(test)]
@@ -156,10 +150,7 @@ impl Frame {
     }
 
     pub(super) fn listeners(&self) -> Option<Crossfade> {
-        self.listeners.map(|crossfade| Crossfade {
-            progress: ease_out_cubic(crossfade.progress),
-            ..crossfade
-        })
+        self.listeners.map(Crossfade::eased)
     }
 
     #[cfg(test)]
@@ -245,11 +236,7 @@ impl Motion {
                 pulse: Pulse { started: now },
             });
         }
-        if previous.listeners != next.listeners {
-            self.listeners = next
-                .listeners
-                .map(|_| (previous.listeners, Pulse { started: now }));
-        }
+        listeners::observe(&mut self.listeners, previous.listeners, next.listeners, now);
     }
 
     pub(super) fn added(&mut self, entry: u64, now: Instant) {
@@ -318,8 +305,7 @@ impl Motion {
             view: sample_keyed(&mut self.view, now, VIEW),
             pulse: self.pulse.sample(now),
             swap: sample_swap(&mut self.swap, now),
-            listeners: sample_keyed(&mut self.listeners, now, LISTENERS)
-                .map(|(from, progress)| Crossfade { from, progress }),
+            listeners: listeners::sample(&mut self.listeners, now),
             status: status::sample_enter(&mut self.status, now),
         };
         if frame != Frame::default() {
@@ -500,53 +486,5 @@ mod tests {
         assert_eq!(frame.saved_scale("https://youtu.be/a"), 0.8);
         assert_eq!(frame.saved_scale("https://youtu.be/b"), 1.);
         assert_eq!(Frame::default().saved_scale("https://youtu.be/a"), 1.);
-    }
-
-    #[test]
-    fn only_a_new_confirmed_count_starts_a_crossfade() {
-        let start = Instant::now();
-        let mut motion = Motion::default();
-        let quiet = State::default();
-        let counted = State {
-            listeners: Some(4),
-            ..State::default()
-        };
-        motion.observe(&quiet, &counted, start);
-        assert_eq!(motion.listeners, Some((None, Pulse { started: start })));
-        motion.observe(&counted, &counted, at(start, 50));
-        assert_eq!(
-            motion.listeners,
-            Some((None, Pulse { started: start })),
-            "an unchanged count keeps its running crossfade"
-        );
-        let mut changed = counted.clone();
-        changed.listeners = Some(3);
-        motion.observe(&counted, &changed, at(start, 80));
-        assert_eq!(
-            motion.listeners,
-            Some((
-                Some(4),
-                Pulse {
-                    started: at(start, 80)
-                }
-            ))
-        );
-        motion.observe(&changed, &quiet, at(start, 90));
-        assert_eq!(motion.listeners, None, "a hidden count has nothing to fade");
-        let frame = Frame {
-            listeners: Some(Crossfade {
-                from: Some(4),
-                progress: 0.5,
-            }),
-            ..Frame::default()
-        };
-        assert_eq!(
-            frame.listeners(),
-            Some(Crossfade {
-                from: Some(4),
-                progress: ease_out_cubic(0.5)
-            })
-        );
-        assert_eq!(Frame::default().listeners(), None);
     }
 }
