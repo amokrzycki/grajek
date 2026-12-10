@@ -125,10 +125,15 @@ impl PlayerApp {
         let active = self.section == section;
         let focus = self.section_focus[index].clone();
         let keyboard_focus = self.focus.keyboard && focus.is_focused(window);
+        let name = match section.count(self) {
+            Some(count) => format!("{}, {count}", section.name()),
+            None => section.name().to_owned(),
+        };
         div()
             .id(("section-tab", index))
             .role(Role::Tab)
-            .aria_label(section.name())
+            .aria_selected(active)
+            .aria_label(name)
             .flex()
             .flex_none()
             .items_center()
@@ -204,6 +209,6 @@ impl PlayerApp {
                     .test_support()
             }))
             .test_support()
-            .track_focus(&focus)
+            .track_focus(&focus.tab_stop(active))
     }
 }

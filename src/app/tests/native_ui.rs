@@ -375,7 +375,22 @@ fn native_player_redesign_evidence() {
                         } else if name == "focused" {
                             window.focus(&app.input.read(cx).focus_handle(cx), cx);
                         } else if name == "tabs-keyboard" {
-                            window.focus(&app.section_focus[1], cx);
+                            // The capture must show the inner keyboard focus line, so
+                            // focus arrives through real Tab and arrow keys.
+                            window.focus(&app.input.read(cx).focus_handle(cx), cx);
+                            for _ in 0..32 {
+                                window.render_frame(cx);
+                                if window.find(("section-tab", 0_usize)).focused() == Some(true) {
+                                    break;
+                                }
+                                window.press("tab", cx);
+                            }
+                            assert_eq!(
+                                window.find(("section-tab", 0_usize)).focused(),
+                                Some(true),
+                                "tabs-keyboard: Tab reaches the active segment"
+                            );
+                            window.press("right", cx);
                         } else {
                             window.blur(cx);
                         }
@@ -632,6 +647,7 @@ fn native_player_redesign_evidence() {
                             assert_eq!(window.find("pause-resume").label(), Some(if expected_phase == Phase::Paused { "Resume" } else { "Pause" }), "{name}: rendered transport matches snapshot");
                         }
                         if name == "history" { assert!(window.try_find(("section-count", 1_usize)).is_some()); }
+                        if name == "tabs-keyboard" { assert!(window.try_find(("section-tab-focus", 1_usize)).is_some(), "the focused segment paints its inner accent line"); }
                     }).expect("verify rendered fixture state");
                     let geometry = cx.update_window(window, |_, window, _| {
                         let mut geometry = serde_json::Map::new();
