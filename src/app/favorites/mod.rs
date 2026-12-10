@@ -135,10 +135,13 @@ impl PlayerApp {
         let heart = if saved {
             Icon::default()
                 .data(HEART_FILL)
+                .size(crate::style::size::HEART_ICON)
                 .text_color(fill)
                 .transform(Transformation::scale(size(scale, scale)))
         } else {
-            Icon::new(IconName::Heart).text_color(theme.muted_foreground)
+            Icon::new(IconName::Heart)
+                .size(crate::style::size::HEART_ICON)
+                .text_color(theme.muted_foreground)
         };
         Some(
             div()

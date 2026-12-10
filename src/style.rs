@@ -33,6 +33,8 @@ pub mod size {
     pub const CAPSULE: Pixels = px(18.);
     /// The Save heart button's edge.
     pub const HEART: Pixels = px(24.);
+    /// The Save heart icons inside the button.
+    pub const HEART_ICON: Pixels = px(18.);
 }
 
 /// Text sizes the theme slots do not cover.
