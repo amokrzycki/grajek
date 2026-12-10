@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::sections::TrackTarget;
+use support::configured;
 
 /// Runs the pending frame callbacks until none remain, failing after a bounded
 /// number of rounds so a never-settling frame loop cannot hang the test.
@@ -27,6 +28,15 @@ fn open_row_menu(cx: &TestAppContext, view: &Entity<PlayerApp>, row: Option<u64>
     cx.update(|cx| {
         view.update(cx, |app, cx| {
             app.popup = row.map(|row| Popup::Row(TrackTarget::Queue(row)));
+            cx.notify();
+        });
+    });
+}
+
+fn open_route_menu(cx: &TestAppContext, view: &Entity<PlayerApp>, open: bool) {
+    cx.update(|cx| {
+        view.update(cx, |app, cx| {
+            app.popup = open.then_some(Popup::Route);
             cx.notify();
         });
     });
@@ -93,6 +103,32 @@ fn a_row_menu_slides_down_on_open(cx: &mut TestAppContext) {
     assert!(
         slide < -1.0,
         "the row menu starts above its resting position before settling, got {slide}"
+    );
+}
+
+#[gpui_kit::test]
+#[expect(
+    clippy::expect_used,
+    reason = "the route menu must mount for the motion assertion to be meaningful"
+)]
+fn the_route_menu_slides_down_on_open(cx: &mut TestAppContext) {
+    let (window, view, _received, _states) = open(cx, configured());
+    open_route_menu(cx, &view, true);
+    let mounting = mount_top(cx, window, "route-menu").expect("the route menu mounts");
+    open_route_menu(cx, &view, false);
+    drawn(cx, window);
+    open_route_menu(cx, &view, true);
+    let reopening = mount_top(cx, window, "route-menu").expect("the route menu mounts again");
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let resting = bounds(cx, window, "route-menu").top();
+    let slide = f32::from(mounting - resting);
+    assert!(
+        slide < -1.0,
+        "the route menu starts above its resting position before settling, got {slide}"
+    );
+    assert!(
+        reopening < resting,
+        "closing and reopening replays the route menu enter"
     );
 }
 
