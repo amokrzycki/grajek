@@ -2,22 +2,14 @@ mod actions;
 
 pub(in crate::app) use actions::ClearStep;
 
-use gpui_kit::component::{
-    ActiveTheme, Disableable, IconName, Sizable, button::ButtonRounded, button::ButtonVariants,
-};
-use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, Styled, TestSupportExt, Window, div,
-    px,
-};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::{Context, IntoElement, ParentElement, Styled, TestSupportExt, Window, div};
 
 use super::fmt::title_or_url_id;
-use super::sections::TrackTarget;
 use super::sections::lists::ROW_HEIGHT;
-use super::sections::lists::{Tab, TabPrev};
 use super::sections::rows::LEADING_SLOT;
-use super::ui::help::HelpExt;
-use super::{PlayerApp, Popup, Section};
+use super::{PlayerApp, Section};
 use crate::history::HistoryEntry;
 
 impl PlayerApp {
@@ -31,48 +23,27 @@ impl PlayerApp {
         #[cfg(test)]
         let _row_timer = crate::app::ui::row_probe::RowTimer::start();
         let title = title_or_url_id(entry.title.as_deref(), &entry.url);
-        let play_url = entry.url.clone();
-        let menu_open =
-            matches!(&self.popup, Some(Popup::Row(TrackTarget::History(key))) if key == &entry.url);
         self.track_row(
+            Section::History,
+            index,
+            index as u64,
             ("history-row", index).into(),
-            &self.history_scroll.rows[index].1,
             ROW_HEIGHT,
-            menu_open,
+            None,
+            |_, _, _, _| {},
             window,
             cx,
         )
-        .when(index + 1 < self.state.history.len(), |row| {
-            row.child(Section::separator())
-        })
-        .on_key_down(cx.listener(move |this, event, window, cx| {
-            if !matches!(this.popup, Some(Popup::Row(_))) {
-                this.list_key(Section::History, index, event, window, cx);
-            }
-        }))
-        .child(
-            div().w(LEADING_SLOT).flex_none().child(
-                self.focus
-                    .button(("history-play", index))
-                    .key_context("PlayerList")
-                    .on_action(cx.listener(move |this, _: &Tab, window, cx| {
-                        this.list_tab(Section::History, index, 0, false, window, cx);
-                    }))
-                    .on_action(cx.listener(move |this, _: &TabPrev, window, cx| {
-                        this.list_tab(Section::History, index, 0, true, window, cx);
-                    }))
-                    .icon(IconName::Play)
-                    .ghost()
-                    .with_size(px(24.))
-                    .rounded(ButtonRounded::Size(px(12.)))
-                    .accessibility_label(format!("Replay {title}. Replaces what is playing"))
-                    .help("Replay. Replaces what is playing.", &self.help)
-                    .disabled(!self.play_enabled())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.play_url(play_url.clone(), window, cx);
-                    })),
-            ),
-        )
+        .child(div().w(LEADING_SLOT).flex_none().child(self.leading_action(
+            ("history-play", index).into(),
+            IconName::Play,
+            format!("Replay {title}. Replaces what is playing"),
+            "Replay. Replaces what is playing.",
+            &entry.url,
+            Section::History,
+            index,
+            cx,
+        )))
         .child(
             div()
                 .flex()

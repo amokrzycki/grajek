@@ -1,9 +1,8 @@
 //! The Next row: the queue's first row, a continuation of the stage.
 
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels,
+    Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
     StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 use std::time::Duration;
@@ -12,7 +11,6 @@ use crate::player::{Phase, RepeatMode, State};
 use crate::queue::QueueItem;
 
 use super::super::PlayerApp;
-use super::super::Popup;
 use super::super::fmt::{compact, label_with_tooltip, stage_clock};
 use super::super::sections::Section;
 
@@ -88,7 +86,6 @@ impl PlayerApp {
         let id = item.id;
         let when = next_when(&self.state, item);
         let line = when.line();
-        let menu_open = matches!(&self.popup, Some(Popup::Row(super::super::sections::TrackTarget::Queue(key))) if *key == id);
         let height = if compact(window) {
             NEXT_ROW_COMPACT
         } else {
@@ -96,23 +93,18 @@ impl PlayerApp {
         };
         let wash = self.row_wash(0, id, window, cx);
         self.track_row(
+            Section::Queue,
+            0,
+            id,
             ("queue-row", id).into(),
-            &self.queue_scroll.rows[0].1,
             height,
-            menu_open,
+            wash,
+            move |this, event, _, cx| {
+                this.queue_key(id, 0, event, cx.background_executor().now());
+            },
             window,
             cx,
         )
-        .when_some(wash, Styled::bg)
-        .when(self.state.queue.len() > 1, |row| {
-            row.child(Section::separator())
-        })
-        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-            if !matches!(this.popup, Some(Popup::Row(_))) {
-                this.list_key(Section::Queue, 0, event, window, cx);
-                this.queue_key(id, 0, event, cx.background_executor().now());
-            }
-        }))
         .child(
             div()
                 .w(super::super::sections::rows::LEADING_SLOT)

@@ -73,6 +73,11 @@ impl ListNavigation {
 }
 
 impl Section {
+    /// The row's focus handle, which focus follows across snapshot changes.
+    pub(super) fn row_focus(self, app: &PlayerApp, row: usize) -> FocusHandle {
+        self.navigation(app).rows[row].1.clone()
+    }
+
     fn navigation(self, app: &PlayerApp) -> &ListNavigation {
         match self {
             Self::Queue => &app.queue_scroll,

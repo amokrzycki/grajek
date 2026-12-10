@@ -8,16 +8,14 @@ use std::time::Instant;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Styled, TestSupportExt,
-    Window, div, px,
+    Context, IntoElement, KeyDownEvent, ParentElement, Styled, TestSupportExt, Window, div, px,
 };
 
 use crate::player::Command;
 use crate::queue::QueueItem;
 
 use super::fmt::label_with_tooltip;
-use super::sections::TrackTarget;
-use super::{PlayerApp, Popup, Section};
+use super::{PlayerApp, Section};
 
 impl PlayerApp {
     /// Alt+Up / Alt+Down move the entry holding focus; Delete removes it. Handles are keyed by
@@ -74,26 +72,19 @@ impl PlayerApp {
         let theme = cx.theme();
         let id = item.id;
         let wash = self.row_wash(position, id, window, cx);
-        let menu_open =
-            matches!(&self.popup, Some(Popup::Row(TrackTarget::Queue(key))) if *key == id);
         self.track_row(
+            Section::Queue,
+            position,
+            id,
             ("queue-row", id).into(),
-            &self.queue_scroll.rows[position].1,
             super::sections::lists::ROW_HEIGHT,
-            menu_open,
+            wash,
+            move |this, event, _, cx| {
+                this.queue_key(id, position, event, cx.background_executor().now());
+            },
             window,
             cx,
         )
-        .when_some(wash, Styled::bg)
-        .when(position + 1 < self.state.queue.len(), |row| {
-            row.child(Section::separator())
-        })
-        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-            if !matches!(this.popup, Some(Popup::Row(_))) {
-                this.list_key(Section::Queue, position, event, window, cx);
-                this.queue_key(id, position, event, cx.background_executor().now());
-            }
-        }))
         .child(
             div()
                 .w(super::sections::rows::LEADING_SLOT)

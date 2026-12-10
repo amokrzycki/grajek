@@ -9,12 +9,10 @@ use gpui_kit::{
 };
 
 use super::fmt::{label, title_or_url_id};
-use super::sections::TrackTarget;
 use super::sections::lists::ROW_HEIGHT;
-use super::sections::lists::{Tab, TabPrev};
 use super::sections::rows::LEADING_SLOT;
 use super::ui::help::HelpExt;
-use super::{PlayerApp, Popup, Section};
+use super::{PlayerApp, Section};
 use crate::favorites::FavoriteEntry;
 use crate::player::{Command, State};
 use crate::search::SearchAction;
@@ -234,48 +232,27 @@ impl PlayerApp {
         let _row_timer = crate::app::ui::row_probe::RowTimer::start();
         let url = entry.url.clone();
         let title = Self::favorite_title(entry);
-        let play_url = url.clone();
-        let play_id: ElementId = format!("favorite-play:{url}").into();
-        let menu_open = matches!(&self.popup, Some(Popup::Row(TrackTarget::Favorite(key))) if key == &entry.url);
         self.track_row(
+            Section::Favorites,
+            position,
+            position as u64,
             format!("favorite-row:{url}").into(),
-            &self.favorites_scroll.rows[position].1,
             ROW_HEIGHT,
-            menu_open,
+            None,
+            |_, _, _, _| {},
             window,
             cx,
         )
-        .when(position + 1 < self.state.favorites.len(), |row| {
-            row.child(Section::separator())
-        })
-        .on_key_down(cx.listener(move |this, event, window, cx| {
-            if !matches!(this.popup, Some(Popup::Row(_))) {
-                this.list_key(Section::Favorites, position, event, window, cx);
-            }
-        }))
-        .child(
-            div().w(LEADING_SLOT).flex_none().child(
-                self.focus
-                    .button(play_id)
-                    .key_context("PlayerList")
-                    .on_action(cx.listener(move |this, _: &Tab, window, cx| {
-                        this.list_tab(Section::Favorites, position, 0, false, window, cx);
-                    }))
-                    .on_action(cx.listener(move |this, _: &TabPrev, window, cx| {
-                        this.list_tab(Section::Favorites, position, 0, true, window, cx);
-                    }))
-                    .icon(IconName::Play)
-                    .ghost()
-                    .with_size(px(24.))
-                    .rounded(ButtonRounded::Size(px(12.)))
-                    .accessibility_label(format!("Play now: {title}. Replaces what is playing"))
-                    .help("Play now. Replaces what is playing.", &self.help)
-                    .disabled(!self.play_enabled())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.play_url(play_url.clone(), window, cx);
-                    })),
-            ),
-        )
+        .child(div().w(LEADING_SLOT).flex_none().child(self.leading_action(
+            format!("favorite-play:{url}").into(),
+            IconName::Play,
+            format!("Play now: {title}. Replaces what is playing"),
+            "Play now. Replaces what is playing.",
+            &url,
+            Section::Favorites,
+            position,
+            cx,
+        )))
         .child(
             div()
                 .flex()

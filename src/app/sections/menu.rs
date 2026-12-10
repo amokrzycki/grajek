@@ -22,7 +22,7 @@ pub(in crate::app) enum TrackTarget {
 }
 
 impl Section {
-    fn menu_target(self, app: &PlayerApp, row: usize, key: u64) -> TrackTarget {
+    pub(super) fn menu_target(self, app: &PlayerApp, row: usize, key: u64) -> TrackTarget {
         match self {
             Self::Queue => TrackTarget::Queue(key),
             Self::History => TrackTarget::History(app.state.history[row].url.clone()),
