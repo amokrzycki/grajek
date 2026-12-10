@@ -74,9 +74,9 @@ impl Render for PlayerApp {
         // unequal gaps so they read as regions without borders.
         let compact = fmt::compact(window);
         let (after_header, before_composer, before_queue) = if compact {
-            (px(8.), px(10.), px(8.))
+            (px(8.), px(10.), px(14.))
         } else {
-            (px(10.), px(12.), px(10.))
+            (px(10.), px(12.), px(14.))
         };
         let listening = self.listening_surface(window, cx);
         let has_listening = listening.is_some();

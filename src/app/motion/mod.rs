@@ -23,6 +23,12 @@ use swap::sample_swap;
 pub(super) use swap::{SwapSample, SwapWay};
 
 pub(super) const MENU_ENTER: Duration = Duration::from_millis(120);
+/// How long the composer's status capsule keeps settling; the spring is settled
+/// well within this.
+pub(super) const STATUS: Duration = Duration::from_millis(400);
+const STATUS_SLIDE: f32 = 4.0;
+/// The spring's response: 0.25 s at damping 1.0, no overshoot.
+const STATUS_RESPONSE: f32 = 0.25;
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
 pub(super) const VIEW: Duration = Duration::from_millis(160);
 pub(super) const REVEAL: Duration = Duration::from_millis(180);
@@ -56,6 +62,13 @@ impl Pulse {
     }
 }
 
+/// The composer's status capsule entrance: opacity and vertical offset.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct StatusEnter {
+    pub(super) opacity: f32,
+    pub(super) offset: f32,
+}
+
 /// What this frame should look like. `Default` is the resting presentation.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Frame {
@@ -68,6 +81,7 @@ pub(super) struct Frame {
     /// The Playing dot while it pulses: opacity and size.
     pub(super) pulse: Option<DotSample>,
     pub(super) swap: Option<SwapSample>,
+    pub(super) status: Option<StatusEnter>,
 }
 
 impl Frame {
@@ -97,6 +111,11 @@ impl Frame {
 
     pub(super) fn error_fade(&self) -> Option<f32> {
         self.error.map(ease_out_cubic)
+    }
+
+    /// The confirmed-status capsule's entrance, `None` at rest.
+    pub(super) fn status_enter(&self) -> Option<StatusEnter> {
+        self.status
     }
 
     pub(super) fn notice_fade(&self) -> Option<f32> {
@@ -130,6 +149,7 @@ pub(super) struct Motion {
     notice: Option<Pulse>,
     view: Option<(Direction, Pulse)>,
     swap: Option<SwapPulse>,
+    status: Option<Pulse>,
     pulse: PlayingPulse,
     /// The entry the user asked to move, its position then, and when.
     shift: Option<(u64, usize, Instant)>,
@@ -210,11 +230,31 @@ impl Motion {
         self.view = Some((direction, Pulse { started: now }));
     }
 
+    pub(super) fn status_shown(&mut self, now: Instant) {
+        self.status = Some(Pulse { started: now });
+    }
+
     /// Samples the clock and asks for the next frame only while a pulse runs.
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
         if cx.reduce_motion() {
-            *self = Self::default();
-            return Frame::default();
+            // Reduced motion keeps the capsule's plain 150 ms fade; nothing else moves.
+            let now = cx.background_executor().now();
+            let fade = sample(&mut self.status, now, CALLOUT);
+            *self = Self {
+                status: self.status,
+                ..Self::default()
+            };
+            let frame = Frame {
+                status: fade.map(|progress| StatusEnter {
+                    opacity: ease_out_cubic(progress),
+                    offset: 0.,
+                }),
+                ..Frame::default()
+            };
+            if frame != Frame::default() {
+                window.request_animation_frame();
+            }
+            return frame;
         }
         let now = cx.background_executor().now();
         let saved = self.saved.as_ref().and_then(|(url, pulse)| {
@@ -234,6 +274,7 @@ impl Motion {
             view: sample_keyed(&mut self.view, now, VIEW),
             pulse: self.pulse.sample(now),
             swap: sample_swap(&mut self.swap, now),
+            status: sample_status(&mut self.status, now),
         };
         if frame != Frame::default() {
             window.request_animation_frame();
@@ -253,6 +294,25 @@ fn sample_keyed<K: Copy>(
         *slot = None;
     }
     progress.map(|progress| (key, progress))
+}
+
+/// The capsule entrance: a critically damped spring with a 0.25 s response slides
+/// 4 px up while fading in, sampled until it settles.
+fn sample_status(slot: &mut Option<Pulse>, now: Instant) -> Option<StatusEnter> {
+    let pulse = (*slot)?;
+    let elapsed = now.saturating_duration_since(pulse.started);
+    let omega = std::f32::consts::TAU / STATUS_RESPONSE;
+    let settled = elapsed >= STATUS;
+    if settled {
+        *slot = None;
+        return None;
+    }
+    let t = elapsed.as_secs_f32();
+    let eased = 1.0 - (1.0 + omega * t) * (-omega * t).exp();
+    Some(StatusEnter {
+        opacity: eased,
+        offset: STATUS_SLIDE * (1.0 - eased),
+    })
 }
 
 fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f32> {
@@ -282,6 +342,13 @@ impl PlayerApp {
                 .view_entered(direction, cx.background_executor().now());
         }
         self.shown_view = Some(self.settings_open);
+        let status = self.composer_status_text(cx);
+        if status != self.shown_status {
+            if status.is_some() {
+                self.motion.status_shown(cx.background_executor().now());
+            }
+            self.shown_status = status;
+        }
         self.sample_reveals(window, cx);
         self.motion.frame(window, cx)
     }

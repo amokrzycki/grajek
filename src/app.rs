@@ -90,6 +90,7 @@ pub struct PlayerApp {
     /// Only a change of these messages starts a fade.
     shown_error: Option<String>,
     shown_notice: Option<String>,
+    shown_status: Option<String>,
     shown_view: Option<bool>,
     /// Prevent duplicate input while keeping the authoritative playback snapshot visible.
     pending: Option<Pending>,
@@ -147,7 +148,7 @@ impl PlayerApp {
                 .placeholder("Bot token")
         });
         let input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("YouTube link or search query"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(Self::link_placeholder(window)));
         window.focus(&token.read(cx).focus_handle(cx), cx);
         let volume = cx.new(|_| {
             SliderState::new()
@@ -271,6 +272,7 @@ impl PlayerApp {
             reveal: motion::RevealFrame::default(),
             shown_error,
             shown_notice,
+            shown_status: None,
             shown_view: None,
             pending: None,
             transport_seq,

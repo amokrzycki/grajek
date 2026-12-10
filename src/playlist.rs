@@ -90,7 +90,7 @@ pub enum ImportStatus {
 impl ImportStatus {
     pub fn message(&self) -> String {
         match self {
-            Self::Ready => format!("Playlist import · up to {ENTRY_LIMIT} pending tracks"),
+            Self::Ready => format!("Playlist import: up to {ENTRY_LIMIT} pending tracks."),
             Self::Importing => "Importing playlist…".into(),
             Self::Cancelled => "Import cancelled.".into(),
             Self::Failed(message) => message.clone(),

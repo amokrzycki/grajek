@@ -1,17 +1,18 @@
 use super::super::PlayerApp;
 use super::super::fmt::{clock, label};
-use super::super::sections::lists::ROW_HEIGHT;
 use super::super::ui::help::HelpExt;
-use super::session::Choice;
-use crate::player::Placement;
 use crate::search::{ResultItem, SearchPhase};
 use gpui_kit::component::{
-    ActiveTheme, Disableable, Sizable, button::ButtonVariants, scroll::ScrollableElement,
+    ActiveTheme, Sizable, button::ButtonVariants, scroll::ScrollableElement,
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, TestSupportExt, div, px,
 };
+
+/// One search result row: title, channel, duration or Live.
+const ROW_HEIGHT: gpui_kit::Pixels = px(52.);
 
 impl PlayerApp {
     fn search_row(&self, index: usize, item: &ResultItem, cx: &Context<Self>) -> AnyElement {
@@ -23,12 +24,12 @@ impl PlayerApp {
         let title = item.title.as_deref().unwrap_or("Title unavailable");
         let channel = item.channel.as_deref().unwrap_or("Channel unavailable");
         let duration = if item.live {
-            "Live".into()
+            "Live".to_string()
         } else {
             item.duration
-                .map_or_else(|| "Duration unavailable".into(), clock)
+                .map_or_else(|| "Duration unavailable".to_string(), clock)
         };
-        let full = format!("{title} · {channel} · {duration}");
+        let full = format!("{title}, {channel}, {duration}");
         let video_id = item.id().to_owned();
         div()
             .id(format!("search-row-{index}"))
@@ -43,10 +44,9 @@ impl PlayerApp {
             .h(ROW_HEIGHT)
             .w_full()
             .min_w_0()
-            .px_2()
-            .flex()
-            .flex_col()
-            .justify_center()
+            .relative()
+            .px(px(10.))
+            .mx(px(2.))
             .rounded(theme.radius)
             .border_1()
             .border_color(if selected {
@@ -58,6 +58,19 @@ impl PlayerApp {
             .hover(|row| row.bg(theme.muted))
             .focus_visible(|row| row.border_color(theme.ring))
             .help(full, &self.help)
+            // A quiet rule separates neighbours inside the group; it paints inside
+            // the row so the scroll's child indices stay one per result.
+            .when(index > 0, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(12.))
+                        .right(px(2.))
+                        .h(px(1.))
+                        .bg(crate::style::separator()),
+                )
+            })
             .child(
                 div()
                     .flex()
@@ -90,6 +103,7 @@ impl PlayerApp {
                         div()
                             .flex_none()
                             .font_features(crate::style::tnum())
+                            .text_color(crate::style::tertiary())
                             .child(duration),
                     ),
             )
@@ -105,58 +119,7 @@ impl PlayerApp {
             .into_any_element()
     }
 
-    fn search_actions(&self, blocked: bool, title: &str, cx: &Context<Self>) -> impl IntoElement {
-        div()
-            .id("search-actions")
-            .flex_none()
-            .h(px(32.))
-            .flex()
-            .gap_2()
-            .test_support()
-            .child(
-                self.focus
-                    .button("search-play")
-                    .label("Play now")
-                    .accessibility_label(format!(
-                        "Play now: {title}. Replaces current playback; keeps the queue."
-                    ))
-                    .help(
-                        format!("Play now: {title}. Replaces current playback; keeps the queue."),
-                        &self.help,
-                    )
-                    .disabled(blocked || !self.play_enabled())
-                    .on_click(
-                        cx.listener(|this, _, _, cx| this.apply_search_action(Choice::Play, cx)),
-                    ),
-            )
-            .child(
-                self.focus
-                    .button("search-enqueue")
-                    .label("Add to queue")
-                    .accessibility_label(format!("Add to queue: {title}"))
-                    .help(
-                        format!("Add to queue: {title}. Appends without interrupting playback."),
-                        &self.help,
-                    )
-                    .disabled(blocked || !self.state.can_enqueue())
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.apply_search_action(Choice::Enqueue(Placement::End), cx);
-                    })),
-            )
-            .child(
-                self.focus
-                    .button("search-enqueue-next")
-                    .label("Queue next")
-                    .accessibility_label(format!("Queue next: {title}"))
-                    .help(self.search_queue_next_help(title), &self.help)
-                    .disabled(blocked || !self.state.can_queue_next())
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.apply_search_action(Choice::Enqueue(Placement::Next), cx);
-                    })),
-            )
-    }
-
-    fn search_queue_next_help(&self, title: &str) -> String {
+    pub(in crate::app) fn search_queue_next_help(&self, title: &str) -> String {
         let mut help =
             format!("Queue next: {title}. Plays after the current track; does not interrupt it.");
         if self.state.preferences.repeat == crate::player::RepeatMode::Track {
@@ -166,16 +129,18 @@ impl PlayerApp {
         help
     }
 
+    /// The results list in its grouped container; the non-result states keep the
+    /// scroll surface without the group colour, because the composer's row
+    /// carries their message.
     fn search_body(
         &self,
         phase: Option<&SearchPhase>,
-        message: &str,
         cx: &Context<Self>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        let failed = matches!(phase, Some(SearchPhase::Failed(_)));
+        let results = matches!(phase, Some(SearchPhase::Results(_)));
         let mut body = div()
             .id("search-list")
-            .role(if matches!(phase, Some(SearchPhase::Results(_))) {
+            .role(if results {
                 gpui_kit::Role::ListBox
             } else {
                 gpui_kit::Role::Group
@@ -183,222 +148,80 @@ impl PlayerApp {
             .aria_label("YouTube search results")
             .flex_1()
             .min_h_0()
-            .relative()
+            .mt(px(8.))
             .overflow_y_scroll()
             .track_scroll(&self.search_ui.scroll)
             .pr_3();
         if let Some(SearchPhase::Results(results)) = phase {
-            body = body.children(
-                results
-                    .items
-                    .iter()
-                    .enumerate()
-                    .map(|(index, item)| self.search_row(index, item, cx)),
-            );
-        } else {
-            body = body.child(
-                div()
-                    .id("search-message")
-                    .role(if failed {
-                        gpui_kit::Role::Alert
-                    } else {
-                        gpui_kit::Role::Status
-                    })
-                    .aria_label(message.to_owned())
-                    .text_sm()
-                    .text_color(if failed {
-                        cx.theme().danger
-                    } else {
-                        cx.theme().muted_foreground
-                    })
-                    .child(message.to_owned())
-                    .test_support(),
-            );
+            body = body
+                .bg(crate::style::group())
+                .rounded(cx.theme().radius_lg)
+                .py(px(2.))
+                .children(
+                    results
+                        .items
+                        .iter()
+                        .enumerate()
+                        .map(|(index, item)| self.search_row(index, item, cx)),
+                );
         }
         body
     }
 
-    fn search_header(
-        &self,
-        phase: Option<&SearchPhase>,
-        message: String,
-        selected: Option<&ResultItem>,
-        cx: &Context<Self>,
-    ) -> impl IntoElement {
+    /// "{n} results" on the left, Back on the right.
+    fn search_header(&self, phase: Option<&SearchPhase>, cx: &Context<Self>) -> impl IntoElement {
+        let heading = match phase {
+            Some(SearchPhase::Results(results)) => format!("{} results", results.items.len()),
+            _ => "YouTube search".into(),
+        };
         div()
             .flex_none()
-            .h(px(30.))
+            .h(px(28.))
             .flex()
             .items_center()
             .justify_between()
             .min_w_0()
             .child(
                 div()
-                    .id("search-status")
-                    .role(gpui_kit::Role::Status)
+                    .id("search-heading")
+                    .text_size(px(15.))
+                    .line_height(px(20.))
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .min_w_0()
-                    .flex_1()
-                    .text_sm()
-                    .aria_label(if let Some(session) = &self.search_ui.current {
-                        format!("YouTube search: {} · {message}", session.query)
-                    } else {
-                        message.clone()
-                    })
-                    .child(label(
-                        "search-heading",
-                        if matches!(phase, Some(SearchPhase::Results(_))) {
-                            message
-                        } else {
-                            "YouTube search".into()
-                        },
-                        &self.help,
-                    ))
+                    .truncate()
+                    .aria_label(heading.clone())
+                    .child(heading)
                     .test_support(),
             )
-            .child(self.search_favorite_control(selected, cx))
             .child(
                 self.focus
                     .button("search-cancel")
-                    .label(if matches!(phase, None | Some(SearchPhase::Loading)) {
-                        "Cancel"
-                    } else {
-                        "Back"
-                    })
+                    .label("Back")
+                    .accessibility_label("Back")
+                    .help(
+                        "Close the search and keep the text in the link field.",
+                        &self.help,
+                    )
                     .ghost()
                     .small()
                     .on_click(cx.listener(|this, _, window, cx| this.close_search(window, cx))),
             )
     }
 
-    fn search_favorite_control(
-        &self,
-        selected: Option<&ResultItem>,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let Some(item) = selected else {
-            return self
-                .focus
-                .button("search-favorite")
-                .label("Save")
-                .ghost()
-                .small()
-                .flex_none()
-                .disabled(true)
-                .help("Select a result, then save it to Favorites.", &self.help)
-                .into_any_element();
-        };
-        let saved = self.is_favorite_url(&item.url);
-        let title = item.title.clone().unwrap_or_else(|| "Untitled".into());
-        let session_id = self.search_ui.current.as_ref().map(|session| session.id);
-        let video_id = item.id().to_owned();
-        let label = if saved {
-            format!("Remove from Favorites: {title}")
-        } else {
-            format!("Save to Favorites: {title}")
-        };
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap_1()
-            .when(saved, |row| {
-                row.child(Self::saved_label(
-                    "search-saved",
-                    self.saved_label_color(&item.url, cx),
-                ))
-            })
-            .child(
-                self.focus
-                    .button("search-favorite")
-                    .label(if saved { "Remove" } else { "Save" })
-                    .ghost()
-                    .small()
-                    .flex_none()
-                    .accessibility_label(label.clone())
-                    .help(label, &self.help)
-                    .disabled(!self.state.controller_ready || self.favorite_pending.is_some())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(id) = session_id {
-                            this.send_search_favorite(id, video_id.clone(), !saved, cx);
-                        }
-                    })),
-            )
-            .into_any_element()
-    }
-
     pub(in crate::app) fn search_collection(&self, cx: &Context<Self>) -> AnyElement {
         let phase = self.search_phase();
-        let message = match phase {
-            Some(SearchPhase::Results(results)) => {
-                format!("{} videos · select a result", results.items.len())
-            }
-            Some(SearchPhase::Empty { rejected: 0 }) => {
-                "No videos found. Edit your query and search again.".into()
-            }
-            Some(SearchPhase::Empty { .. }) => {
-                "No usable videos returned. Edit your query and search again.".into()
-            }
-            Some(SearchPhase::Failed(error)) => error.to_string(),
-            _ => "Searching YouTube…".into(),
-        };
-        let selected = self.selected_search_item();
-        let pending = self
-            .search_ui
-            .current
-            .as_ref()
-            .is_some_and(|session| session.action.is_some());
-        let title = selected
-            .and_then(|item| item.title.as_deref())
-            .unwrap_or("Title unavailable");
-        let status = self.local_hint.clone().or_else(|| {
-            self.state
-                .search
-                .status
-                .as_ref()
-                .filter(|_| phase.is_some())
-                .cloned()
-        });
-        let body = self.search_body(phase, &message, cx);
+        let body = self.search_body(phase, cx);
         div()
             .id("search-region")
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
-            .gap_1()
-            .child(self.search_header(phase, message, selected, cx))
+            .child(self.search_header(phase, cx))
             .child(
                 body.vertical_scrollbar(&self.search_ui.scroll)
                     .test_support(),
             )
-            .when(
-                matches!(
-                    phase,
-                    Some(SearchPhase::Failed(crate::search::Error::MissingComponents))
-                ),
-                |region| {
-                    region.child(
-                        self.focus
-                            .button("search-components")
-                            .label("Open playback components")
-                            .on_click(cx.listener(|this, _, _, cx| this.open_components(cx))),
-                    )
-                },
-            )
-            .when_some(status, |region, status| {
-                region.child(
-                    div()
-                        .id("search-action-status")
-                        .role(gpui_kit::Role::Alert)
-                        .aria_label(status.clone())
-                        .text_xs()
-                        .child(status)
-                        .test_support(),
-                )
-            })
-            .when(matches!(phase, Some(SearchPhase::Results(_))), |region| {
-                region.child(self.search_actions(selected.is_none() || pending, title, cx))
-            })
             .test_support()
             .into_any_element()
     }
