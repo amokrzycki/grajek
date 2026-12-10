@@ -1,5 +1,8 @@
 //! Transport commands and the window's primary controls.
 
+#[cfg(test)]
+mod tests;
+
 use gpui_kit::assets::IconName as AudioIcon;
 use gpui_kit::component::{
     Disableable, Icon, Sizable, Size, button::ButtonRounded, button::ButtonVariants,
@@ -9,13 +12,84 @@ use gpui_kit::{
     TestSupportExt, Transformation, Window, div, prelude::FluentBuilder, px, size,
 };
 
-use crate::player::{Command, Phase};
+use crate::player::{Command, Phase, State};
 use crate::style::space;
 
 use super::PlayerApp;
 use super::composer::LinkKind;
 use super::fmt::compact;
 use super::ui::help::HelpExt;
+
+/// The transport row's compact and rest heights; the accent button fills the row.
+const COMPACT_ROW: Pixels = px(44.);
+const ROW: Pixels = px(52.);
+/// The raised Stop and Next edges and their icon.
+const COMPACT_EDGE: Pixels = px(32.);
+const EDGE: Pixels = px(36.);
+const RAISED_ICON: Pixels = px(16.);
+/// The accent play/pause icon; its edge is the row's height.
+const COMPACT_ACCENT_ICON: Pixels = px(20.);
+const ACCENT_ICON: Pixels = px(22.);
+/// The kit sizes an icon-only button's icon at three quarters of its edge.
+const EDGE_OF_ICON: f32 = 4. / 3.;
+
+/// The accessible names and tooltips of the three transport buttons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ControlCopy {
+    next_name: &'static str,
+    next_tip: &'static str,
+    toggle_tip: &'static str,
+    stop_tip: &'static str,
+}
+
+fn control_copy(state: &State, pending: Option<Pending>, enabled: [bool; 3]) -> ControlCopy {
+    let [toggle_enabled, next_enabled, stop_enabled] = enabled;
+    let waiting = "Waiting for the player to answer.";
+    let skip = "Skip to the next queued track. Repeat is bypassed.";
+    let reason = if state.queue.is_empty() {
+        "Nothing is queued."
+    } else {
+        waiting
+    };
+    let (next_name, next_tip) = if state.next_starts_queue() {
+        (
+            "Play queue",
+            if next_enabled {
+                "Start the first pending track"
+            } else {
+                reason
+            },
+        )
+    } else if next_enabled {
+        (skip, skip)
+    } else {
+        (skip, reason)
+    };
+    let toggle_tip = if !toggle_enabled {
+        if matches!(state.phase, Phase::Playing | Phase::Paused) {
+            waiting
+        } else {
+            "Playback hasn't started."
+        }
+    } else if state.phase == Phase::Paused {
+        "Resume"
+    } else {
+        "Pause"
+    };
+    let stop_tip = if matches!(pending, Some(Pending::Stop | Pending::Leave)) {
+        "Stopping is already on its way."
+    } else if !stop_enabled {
+        "Nothing is playing."
+    } else {
+        "Stop playback and keep the queue"
+    };
+    ControlCopy {
+        next_name,
+        next_tip,
+        toggle_tip,
+        stop_tip,
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum Pending {
@@ -163,7 +237,7 @@ impl PlayerApp {
 
     /// The transport row's height, which the ready card's action slot reserves.
     pub(super) fn transport_height(window: &Window) -> Pixels {
-        if compact(window) { px(44.) } else { px(52.) }
+        if compact(window) { COMPACT_ROW } else { ROW }
     }
 
     /// A fixed-size round transport button. The kit sizes an icon-only button's
@@ -179,7 +253,7 @@ impl PlayerApp {
         self.focus
             .button(id)
             .icon(icon)
-            .with_size(Size::Size(icon_size * 4. / 3.))
+            .with_size(Size::Size(icon_size * EDGE_OF_ICON))
             .size(edge)
             .rounded(ButtonRounded::Size(edge / 2.))
     }
@@ -187,52 +261,14 @@ impl PlayerApp {
     /// Stop, play/pause and Next as the controller currently allows them.
     pub(super) fn controls(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let resume = self.state.phase == Phase::Paused;
-        let [toggle_enabled, next_enabled, stop_enabled] = self.controls_enabled();
+        let enabled = self.controls_enabled();
+        let [toggle_enabled, next_enabled, stop_enabled] = enabled;
         let (edge, accent_edge, accent_icon) = if compact(window) {
-            (px(32.), px(44.), px(20.))
+            (COMPACT_EDGE, COMPACT_ROW, COMPACT_ACCENT_ICON)
         } else {
-            (px(36.), px(52.), px(22.))
+            (EDGE, ROW, ACCENT_ICON)
         };
-        let idle_next = self.state.next_label() == "Play Queue";
-        let waiting = "Waiting for the player to answer.";
-        let skip = "Skip to the next queued track. Repeat is bypassed.";
-        let reason = if self.state.queue.is_empty() {
-            "Nothing is queued."
-        } else {
-            waiting
-        };
-        let (next_name, next_tip) = if idle_next {
-            (
-                "Play queue",
-                if next_enabled {
-                    "Start the first pending track"
-                } else {
-                    reason
-                },
-            )
-        } else if next_enabled {
-            (skip, skip)
-        } else {
-            (skip, reason)
-        };
-        let toggle_tip = if !toggle_enabled {
-            if matches!(self.state.phase, Phase::Playing | Phase::Paused) {
-                waiting
-            } else {
-                "Playback hasn't started."
-            }
-        } else if resume {
-            "Resume"
-        } else {
-            "Pause"
-        };
-        let stop_tip = if matches!(self.pending, Some(Pending::Stop | Pending::Leave)) {
-            "Stopping is already on its way."
-        } else if !stop_enabled {
-            "Nothing is playing."
-        } else {
-            "Stop playback and keep the queue"
-        };
+        let copy = control_copy(&self.state, self.pending, enabled);
         // The confirmed Pause/Resume of this track springs the icon to its new glyph.
         let swap_scale = self
             .frame
@@ -254,10 +290,10 @@ impl PlayerApp {
             .track_focus(&self.controls_focus)
             .tab_stop(false)
             .child(
-                self.round_button("stop", AudioIcon::Square, edge, px(16.))
+                self.round_button("stop", AudioIcon::Square, edge, RAISED_ICON)
                     .secondary()
                     .accessibility_label("Stop playback and keep the queue")
-                    .help(stop_tip, &self.help)
+                    .help(copy.stop_tip, &self.help)
                     .disabled(!stop_enabled)
                     .on_click(cx.listener(|this, _, window, cx| this.stop(window, cx))),
             )
@@ -265,24 +301,24 @@ impl PlayerApp {
                 self.round_button("pause-resume", toggle_icon, accent_edge, accent_icon)
                     .when(toggle_enabled, ButtonVariants::primary)
                     .accessibility_label(if resume { "Resume" } else { "Pause" })
-                    .help(toggle_tip, &self.help)
+                    .help(copy.toggle_tip, &self.help)
                     .disabled(!toggle_enabled)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_pause(cx))),
             )
             .child(
                 self.round_button(
                     "next",
-                    if idle_next {
+                    if self.state.next_starts_queue() {
                         AudioIcon::Play
                     } else {
                         AudioIcon::SkipForward
                     },
                     edge,
-                    px(16.),
+                    RAISED_ICON,
                 )
                 .secondary()
-                .accessibility_label(next_name)
-                .help(next_tip, &self.help)
+                .accessibility_label(copy.next_name)
+                .help(copy.next_tip, &self.help)
                 .disabled(!next_enabled)
                 .on_click(cx.listener(|this, _, window, cx| this.next(window, cx))),
             )
