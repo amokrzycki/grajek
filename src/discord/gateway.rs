@@ -33,17 +33,6 @@ impl EventHandler for GatewayEvents {
     }
 
     async fn guild_create(&self, _: Context, guild: serenity::all::Guild, _: Option<bool>) {
-        let voice_states: Vec<_> = guild
-            .voice_states
-            .values()
-            .map(|state| {
-                (
-                    state.user_id,
-                    state.channel_id,
-                    state.member.as_ref().is_some_and(|member| member.user.bot),
-                )
-            })
-            .collect();
         self.health.send_modify(|health| {
             if health.session_epoch != self.epoch {
                 return;
@@ -53,7 +42,7 @@ impl EventHandler for GatewayEvents {
                 name: guild.name,
                 available: true,
             });
-            health.seed_voice_states(guild.id, voice_states);
+            health.seed_voice_states(guild.id, &guild.voice_states);
         });
     }
 

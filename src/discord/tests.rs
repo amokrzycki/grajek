@@ -4,9 +4,11 @@ use super::voice::{VoiceEvents, retryable};
 use crate::discord::setup::{Destination, Server, Setup, Status};
 use anyhow::Result;
 use serenity::all::{
-    ChannelId, ChannelType, GatewayIntents, GuildId, Permissions, ShardManager, UserId,
+    ChannelId, ChannelType, GatewayIntents, GuildId, Member, Permissions, ShardManager, UserId,
+    VoiceState,
 };
 use songbird::{Songbird, events::context_data::DisconnectReason, model::CloseCode};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -82,59 +84,97 @@ fn listening_health() -> Health {
     health
 }
 
-fn seed(health: &mut Health, states: &[(u64, Option<u64>, bool)]) {
-    let states = states
-        .iter()
-        .map(|&(user, channel, bot)| (UserId::new(user), channel.map(ChannelId::new), bot))
-        .collect();
-    health.seed_voice_states(GuildId::new(1), states);
+fn guild_member(user: u64, bot: bool) -> Member {
+    let mut member = Member::default();
+    member.user.id = UserId::new(user);
+    member.user.bot = bot;
+    member
+}
+
+fn voice_state(user: u64, channel: Option<u64>, member: Option<&Member>) -> Result<VoiceState> {
+    Ok(serde_json::from_value(serde_json::json!({
+        "channel_id": channel,
+        "deaf": false,
+        "guild_id": null,
+        "member": member,
+        "mute": false,
+        "self_deaf": false,
+        "self_mute": false,
+        "self_stream": null,
+        "self_video": false,
+        "session_id": "s",
+        "suppress": false,
+        "user_id": user,
+        "request_to_speak_timestamp": null,
+    }))?)
+}
+
+fn seed_guild(
+    health: &mut Health,
+    guild: GuildId,
+    states: &[(u64, Option<u64>, Option<bool>)],
+) -> Result<()> {
+    let mut voice_states = HashMap::new();
+    for &(user, channel, bot) in states {
+        let member = bot.map(|bot| guild_member(user, bot));
+        voice_states.insert(
+            UserId::new(user),
+            voice_state(user, channel, member.as_ref())?,
+        );
+    }
+    health.seed_voice_states(guild, &voice_states);
+    Ok(())
+}
+
+fn seed(health: &mut Health, states: &[(u64, Option<u64>, Option<bool>)]) -> Result<()> {
+    seed_guild(health, GuildId::new(1), states)
 }
 
 #[test]
-fn a_seed_counts_only_the_humans_in_the_destination_channel() {
+fn a_seed_counts_only_the_humans_in_the_destination_channel() -> Result<()> {
     let mut health = listening_health();
     seed(
         &mut health,
         &[
-            (10, Some(2), false),
-            (11, Some(2), false),
-            (12, Some(2), true),
-            (13, Some(9), false),
-            (14, None, false),
+            (10, Some(2), Some(false)),
+            (11, Some(2), Some(false)),
+            (12, Some(2), Some(true)),
+            (13, Some(9), Some(false)),
+            (14, None, Some(false)),
         ],
-    );
+    )?;
     assert_eq!(health.listeners, Some(2));
+    Ok(())
 }
 
 #[test]
-fn a_seed_without_the_destination_guild_leaves_the_count_hidden() {
+fn a_seed_without_the_destination_guild_leaves_the_count_hidden() -> Result<()> {
     let mut health = listening_health();
-    health.seed_voice_states(
-        GuildId::new(7),
-        vec![(UserId::new(10), Some(ChannelId::new(2)), false)],
-    );
+    seed_guild(&mut health, GuildId::new(7), &[(10, Some(2), Some(false))])?;
     assert_eq!(health.listeners, None);
-    seed(&mut health, &[(10, Some(2), false)]);
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
     assert_eq!(
         health.listeners,
         Some(1),
         "the destination guild's seed shows it"
     );
+    Ok(())
 }
 
 #[test]
-fn a_disconnected_gateway_never_shows_a_count() {
+fn a_disconnected_gateway_never_shows_a_count() -> Result<()> {
     let mut health = listening_health();
-    seed(&mut health, &[(10, Some(2), false)]);
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
     health.gateway = false;
     health.recount();
     assert_eq!(health.listeners, None);
+    Ok(())
 }
 
 #[test]
-fn a_join_a_move_and_a_leave_recount_the_humans() {
+fn a_join_a_move_and_a_leave_recount_the_humans() -> Result<()> {
     let mut health = listening_health();
-    seed(&mut health, &[(10, Some(2), false)]);
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
     assert!(health.track_voice_state(
         GuildId::new(1),
         UserId::new(11),
@@ -189,12 +229,13 @@ fn a_join_a_move_and_a_leave_recount_the_humans() {
         "events in other guilds never touch the count"
     );
     assert_eq!(health.listeners, Some(1));
+    Ok(())
 }
 
 #[test]
-fn a_bot_joining_or_leaving_the_channel_never_changes_the_count() {
+fn a_bot_joining_or_leaving_the_channel_never_changes_the_count() -> Result<()> {
     let mut health = listening_health();
-    seed(&mut health, &[(10, Some(2), false)]);
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
     assert!(!health.track_voice_state(
         GuildId::new(1),
         UserId::new(12),
@@ -202,12 +243,16 @@ fn a_bot_joining_or_leaving_the_channel_never_changes_the_count() {
         true
     ));
     assert_eq!(health.listeners, Some(1));
+    Ok(())
 }
 
 #[test]
-fn a_destination_change_recounts_or_hides_until_seeded() {
+fn a_destination_change_recounts_or_hides_until_seeded() -> Result<()> {
     let mut health = listening_health();
-    seed(&mut health, &[(10, Some(2), false), (11, Some(9), false)]);
+    seed(
+        &mut health,
+        &[(10, Some(2), Some(false)), (11, Some(9), Some(false))],
+    )?;
     health.setup.destination = health.setup.destination.clone().map(|mut destination| {
         destination.channel = ChannelId::new(9);
         destination
@@ -227,12 +272,13 @@ fn a_destination_change_recounts_or_hides_until_seeded() {
         health.listeners, None,
         "an unseeded destination hides the count"
     );
+    Ok(())
 }
 
 #[test]
-fn a_resume_hides_the_carried_count_until_a_destination_event_reseeds() {
+fn a_resume_hides_the_carried_count_until_a_destination_event_reseeds() -> Result<()> {
     let mut health = listening_health();
-    seed(&mut health, &[(10, Some(2), false)]);
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
     assert!(health.hide_listeners());
     assert!(
         !health.hide_listeners(),
@@ -249,15 +295,37 @@ fn a_resume_hides_the_carried_count_until_a_destination_event_reseeds() {
         "a destination-channel event reseeds the count"
     );
     assert_eq!(health.listeners, Some(1));
+    Ok(())
 }
 
 #[test]
-fn losing_the_destination_guild_hides_the_count() {
+fn a_late_guild_create_never_overwrites_tracked_voice_events() -> Result<()> {
     let mut health = listening_health();
-    seed(&mut health, &[(10, Some(2), false)]);
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
+    assert!(health.track_voice_state(
+        GuildId::new(1),
+        UserId::new(11),
+        Some(ChannelId::new(2)),
+        false
+    ));
+    assert_eq!(health.listeners, Some(2));
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
+    assert_eq!(
+        health.listeners,
+        Some(2),
+        "a seed for a guild that is already seeded is ignored"
+    );
+    Ok(())
+}
+
+#[test]
+fn losing_the_destination_guild_hides_the_count() -> Result<()> {
+    let mut health = listening_health();
+    seed(&mut health, &[(10, Some(2), Some(false))])?;
     health.guild_lost(GuildId::new(1), false);
     assert!(health.setup.destination.is_none());
     assert_eq!(health.listeners, None);
+    Ok(())
 }
 
 #[test]
