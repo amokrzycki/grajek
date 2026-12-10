@@ -108,7 +108,7 @@ impl Section {
                 "Keep discoveries here. Save a track from playback, Up next, History or search results."
             }
         };
-        let count = self.len(app);
+        let count = self.len(&app.state);
         let group = div()
             .id(self.ids().list)
             .flex_1()

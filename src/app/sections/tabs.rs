@@ -24,12 +24,11 @@ const ROW_GAP: Pixels = px(8.);
 const PILL_SPRING: Spring = Spring::new(Duration::from_millis(300));
 
 impl Section {
-    /// The number of rows the section currently holds.
-    pub(super) fn len(self, app: &PlayerApp) -> usize {
+    pub(super) fn len(self, state: &crate::player::State) -> usize {
         match self {
-            Self::Queue => app.state.queue.len(),
-            Self::History => app.state.history.len(),
-            Self::Favorites => app.state.favorites.len(),
+            Self::Queue => state.queue.len(),
+            Self::History => state.history.len(),
+            Self::Favorites => state.favorites.len(),
         }
     }
 
@@ -43,11 +42,7 @@ impl Section {
 
     /// The count beside the name: hidden at zero, "Full" at capacity.
     fn count(self, state: &crate::player::State) -> Option<String> {
-        let len = match self {
-            Self::Queue => state.queue.len(),
-            Self::History => state.history.len(),
-            Self::Favorites => state.favorites.len(),
-        };
+        let len = self.len(state);
         if len == 0 {
             return None;
         }
@@ -101,7 +96,8 @@ impl PlayerApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
-        // The pill rides above the flex row; its width and offset mirror the row's gaps and actions box, so it covers exactly the active segment.
+        // Absolutely positioned, so its offset repeats the flex row's segment
+        // width and gap.
         let factor = self.section.index() as f32;
         let target = (segment_width + ROW_GAP) * factor;
         let left = spring("sections-pill", target, PILL_SPRING, window, cx);

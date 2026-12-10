@@ -145,7 +145,7 @@ impl PlayerApp {
                 )
             })
             .hover(|row| row.bg(theme.list_hover))
-            .when(row + 1 < section.len(self), |row| {
+            .when(row + 1 < section.len(&self.state), |row| {
                 row.child(Section::separator())
             })
             .when_some(wash, Styled::bg)
