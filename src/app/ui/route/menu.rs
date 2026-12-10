@@ -1,0 +1,241 @@
+//! The route pill, its capsule and the destination menu it opens.
+
+use gpui_kit::assets::IconName as AudioIcon;
+use gpui_kit::component::{
+    ActiveTheme, Icon, Sizable, button::ButtonRounded, button::ButtonVariants, popover::Popover,
+};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
+};
+
+use crate::style;
+
+use crate::app::settings::destination_label;
+use crate::app::ui::help::HelpExt;
+use crate::app::ui::menu::{Activate, route_menu_enter};
+
+use super::super::PlayerApp;
+use super::state::{
+    RouteState, capsule_text, connection, pill_name, pill_text, route_color, route_state,
+};
+
+impl PlayerApp {
+    /// Opens the settings surface from the route row.
+    fn open_route_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.retire_search(cx);
+        self.help.dismiss(cx);
+        self.setup_starting = false;
+        self.settings_open = true;
+        self.close_popups();
+        self.focus_settings(window, cx);
+        cx.notify();
+    }
+
+    pub(in crate::app) fn route_capsule(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+        let text = capsule_text(route_state(&self.state))?;
+        let theme = cx.theme();
+        Some(
+            div()
+                .id("route-capsule")
+                .flex()
+                .flex_none()
+                .items_center()
+                .h(px(18.))
+                .px(px(8.))
+                .rounded_full()
+                .bg(theme.secondary)
+                .text_xs()
+                .line_height(px(16.))
+                .text_color(theme.muted_foreground)
+                .child(text)
+                .test_support(),
+        )
+    }
+
+    /// The pill button, wrapped in its route menu when the menu can be offered.
+    pub(in crate::app) fn route_pill(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let route = route_state(&self.state);
+        let theme = cx.theme();
+        let text = pill_text(&self.state, route);
+        let name = pill_name(&self.state, route);
+        let button = self
+            .focus
+            .button("route-pill")
+            .secondary()
+            .small()
+            .rounded(ButtonRounded::Size(px(12.)))
+            .accessibility_label(name.clone())
+            .help(name, &self.help)
+            .child(
+                Icon::new(AudioIcon::Speaker)
+                    .size(px(14.))
+                    .flex_none()
+                    .text_color(route_color(route, theme)),
+            )
+            .child(
+                div()
+                    .id("route-pill-text")
+                    .max_w(px(160.))
+                    .min_w_0()
+                    .truncate()
+                    .text_xs()
+                    .line_height(px(16.))
+                    .when(route == RouteState::Unavailable, |text| {
+                        text.text_color(theme.danger)
+                    })
+                    .child(text)
+                    .test_support(),
+            );
+        if route == RouteState::NoBot {
+            return button
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_route_settings(window, cx);
+                }))
+                .into_any_element();
+        }
+        let chevron = if self.route_menu_open {
+            AudioIcon::ChevronUp
+        } else {
+            AudioIcon::ChevronDown
+        };
+        let button = button.child(
+            Icon::new(chevron)
+                .size(px(14.))
+                .flex_none()
+                .text_color(theme.muted_foreground),
+        );
+        Popover::new("route-menu-popover")
+            .open(self.route_menu_open)
+            .on_open_change(cx.listener(|this, open: &bool, window, cx| {
+                if *open {
+                    this.close_popups();
+                }
+                this.route_menu_open = *open;
+                this.help.dismiss(cx);
+                if *open && window.last_input_was_keyboard() {
+                    cx.on_next_frame(window, |this, window, cx| {
+                        if this.route_menu_open {
+                            window.focus_next(cx);
+                        }
+                    });
+                }
+                cx.notify();
+            }))
+            .anchor(gpui_kit::Anchor::TopLeft)
+            .rounded(theme.radius_lg)
+            .border_t_1()
+            .border_color(style::edge())
+            .trigger(button)
+            .child(route_menu_enter(
+                self.route_menu_content(window, cx),
+                "route-menu-enter",
+                cx,
+            ))
+            .into_any_element()
+    }
+
+    fn route_menu_content(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
+        let theme = cx.theme();
+        let setup = &self.state.setup;
+        let busy = self.state.setup_busy;
+        let destination = setup.destination.as_ref();
+        let channel = destination.map_or_else(
+            || "Choose a voice channel".into(),
+            |destination| destination.channel_name.clone(),
+        );
+        let status = connection(&self.state).to_owned();
+        div()
+            .id("route-menu")
+            .role(gpui_kit::Role::Group)
+            .aria_label("Playback destination")
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .w(px(300.))
+            .on_key_down(Self::menu_key)
+            .child(
+                div()
+                    .id("route-playing-in")
+                    .text_xs()
+                    .line_height(px(16.))
+                    .text_color(theme.muted_foreground)
+                    .child("Playing in"),
+            )
+            .child(
+                div()
+                    .id("route-channel")
+                    .text_size(px(15.))
+                    .line_height(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .min_w_0()
+                    .truncate()
+                    .child(channel),
+            )
+            .children(destination.map(|destination| {
+                div()
+                    .id("route-server")
+                    .text_xs()
+                    .line_height(px(16.))
+                    .text_color(theme.muted_foreground)
+                    .min_w_0()
+                    .truncate()
+                    .child(destination.guild_name.clone())
+            }))
+            .child(
+                div()
+                    .id("route-status")
+                    .role(gpui_kit::Role::Status)
+                    .text_xs()
+                    .line_height(px(16.))
+                    .text_color(route_color(route_state(&self.state), theme))
+                    .child(status),
+            )
+            .child(div().flex_none().h(px(1.)).bg(style::edge()))
+            .child(destination_label(
+                "Server",
+                busy || setup.servers.is_empty(),
+                cx,
+            ))
+            .child(self.server_select(window, cx))
+            .child(destination_label(
+                "Voice channel",
+                busy || setup.browsing.is_none(),
+                cx,
+            ))
+            .child(self.channel_select(window, cx))
+            .child(div().flex_none().h(px(1.)).bg(style::edge()))
+            .child(
+                self.leave_button(cx)
+                    .key_context("PlayerMenuControl")
+                    .on_action(cx.listener(|this, _: &Activate, window, cx| {
+                        this.close_popups();
+                        this.leave_voice(window, cx);
+                    })),
+            )
+            .child(
+                self.focus
+                    .button("route-settings")
+                    .icon(AudioIcon::Settings)
+                    .label("Discord settings")
+                    .child(div().flex_1())
+                    .ghost()
+                    .small()
+                    .w_full()
+                    .accessibility_label("Discord settings")
+                    .key_context("PlayerMenuControl")
+                    .on_action(cx.listener(|this, _: &Activate, window, cx| {
+                        this.open_route_settings(window, cx);
+                    }))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_route_settings(window, cx);
+                    })),
+            )
+            .test_support()
+    }
+}
