@@ -268,9 +268,6 @@ impl PlayerApp {
                         | StatusKind::Components(_)
                         | StatusKind::Placed { .. } => self.status_capsule(kind, cx),
                     })
-                    .when(self.searching(), |row| {
-                        row.child(self.search_action_status(cx))
-                    })
                     .into_any_element()
             }
             ComposerRow::Actions(set) => match set {

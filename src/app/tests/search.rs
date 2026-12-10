@@ -68,6 +68,25 @@ fn explicit_submission_selection_and_acknowledged_enqueue(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn the_query_hint_shows_once_and_never_as_a_failure_alert(cx: &mut TestAppContext) {
+    let (window, _view, mut received, states) = open(cx, state(Phase::Ready));
+    submit(cx, window, &mut received);
+    states.send_replace(snapshot(Phase::Ready, results()));
+    settle(cx, window);
+    act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+    settle(cx, window);
+    assert_eq!(
+        status(cx, window),
+        "Search, then select a result to add or queue next.",
+        "the hint speaks once, as the row's Note"
+    );
+    assert!(
+        !present(cx, window, "search-action-status-text"),
+        "local guidance is never painted as the controller's failure alert"
+    );
+}
+
+#[gpui_kit::test]
 fn a_single_result_reads_1_result(cx: &mut TestAppContext) {
     let (window, _view, mut received, states) = open(cx, state(Phase::Ready));
     submit(cx, window, &mut received);

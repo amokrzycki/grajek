@@ -4,6 +4,7 @@
 use gpui_kit::component::{
     ActiveTheme, Disableable, button::Button, button::ButtonRounded, button::ButtonVariants,
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, TestSupportExt, div, px,
@@ -185,24 +186,30 @@ impl PlayerApp {
             .into_any_element()
     }
 
-    /// The controller's answer to a search action, kept visible for a retry.
+    /// Beside the selected result's capsules: the controller's refusal in danger,
+    /// or the local guidance as a quiet line. Only the controller's own answer
+    /// carries the Alert role and the danger colour.
     pub(super) fn search_action_status(&self, cx: &Context<Self>) -> AnyElement {
-        let status = self
-            .local_hint
-            .clone()
-            .or_else(|| self.state.search.status.clone());
-        let Some(status) = status else {
-            return div().into_any_element();
+        let (text, alert) = match self.state.search.status.clone() {
+            Some(status) => (status, true),
+            None => match self.local_hint.clone() {
+                Some(hint) => (hint, false),
+                None => return div().into_any_element(),
+            },
         };
         div()
             .id("search-action-status")
             .test_support()
-            .role(gpui_kit::Role::Alert)
             .flex_1()
             .min_w_0()
             .text_size(CAPSULE_TEXT)
-            .text_color(cx.theme().danger)
-            .child(label("search-action-status-text", status, &self.help))
+            .text_color(if alert {
+                cx.theme().danger
+            } else {
+                cx.theme().muted_foreground
+            })
+            .when(alert, |line| line.role(gpui_kit::Role::Alert))
+            .child(label("search-action-status-text", text, &self.help))
             .into_any_element()
     }
 }
