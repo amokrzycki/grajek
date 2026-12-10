@@ -169,3 +169,18 @@ fn the_pill_follows_the_header_settings_button_in_tab_order(cx: &mut TestAppCont
         "the route pill is the tab stop right after the header settings button"
     );
 }
+
+#[gpui_kit::test]
+fn opening_the_menu_browses_the_destination_server_when_nothing_is_browsed(
+    cx: &mut TestAppContext,
+) {
+    let mut snapshot = configured();
+    snapshot.setup.browsing = None;
+    let guild = snapshot.setup.destination.as_ref().map(|d| d.guild);
+    let (window, _, mut received, _) = open(cx, snapshot);
+    click(cx, window, "route-pill");
+    assert!(
+        matches!(received.try_recv(), Ok(Command::Setup(crate::discord::setup::Request::Channels(id))) if Some(id) == guild),
+        "the channel Select needs the destination server's channels"
+    );
+}

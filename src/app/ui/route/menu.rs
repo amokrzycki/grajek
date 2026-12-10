@@ -10,6 +10,8 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 
+use crate::discord::setup::Request;
+use crate::player::Command;
 use crate::style;
 
 use crate::app::settings::destination_label;
@@ -28,6 +30,7 @@ impl PlayerApp {
         self.popup = open.then_some(Popup::Route);
         if open {
             self.sync_selectors(window, cx);
+            self.browse_destination_channels();
         }
         self.help.dismiss(cx);
         if open && window.last_input_was_keyboard() {
@@ -38,6 +41,15 @@ impl PlayerApp {
             });
         }
         cx.notify();
+    }
+
+    /// After startup nothing is browsed, so the channel Select would stay disabled.
+    fn browse_destination_channels(&self) {
+        if self.state.setup.browsing.is_none()
+            && let Some(destination) = &self.state.setup.destination
+        {
+            self.send(Command::Setup(Request::Channels(destination.guild)));
+        }
     }
 
     fn open_route_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
