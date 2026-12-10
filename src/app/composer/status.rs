@@ -45,6 +45,18 @@ pub(super) enum ActionSet {
     Search,
 }
 
+/// What restarts the entrance: a newly confirmed action or a new status kind, never
+/// a text change inside the same one. The placed lead moves as the queue advances
+/// and import progress ticks, so only the entry and the kind are the trigger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::app) enum StatusKey {
+    /// The confirmed entry, not its current position text.
+    Placed(u64),
+    Note,
+    Hint,
+    Alert,
+}
+
 const ROW: gpui_kit::Pixels = px(32.);
 pub(super) const CAPSULE: gpui_kit::Pixels = px(28.);
 pub(super) const CAPSULE_TEXT: gpui_kit::Pixels = px(13.);
@@ -107,12 +119,17 @@ impl PlayerApp {
         }
     }
 
-    /// The status text the row exposes as its accessible name, and the value whose
-    /// appearance starts the enter motion. `None` whenever capsules or nothing show.
-    pub(in crate::app) fn composer_status_text(&self, cx: &Context<Self>) -> Option<String> {
+    /// Identifies the status the entrance belongs to. `None` whenever capsules or
+    /// nothing show.
+    pub(in crate::app) fn composer_status_key(&self, cx: &Context<Self>) -> Option<StatusKey> {
         match self.composer_row(cx) {
-            ComposerRow::Status(kind) => Some(kind.text(self.repeat_track())),
-            ComposerRow::Actions(_) | ComposerRow::Empty => None,
+            ComposerRow::Empty | ComposerRow::Actions(_) => None,
+            ComposerRow::Status(StatusKind::Placed { .. }) => {
+                Some(StatusKey::Placed(self.added?.0))
+            }
+            ComposerRow::Status(StatusKind::Note(_)) => Some(StatusKey::Note),
+            ComposerRow::Status(StatusKind::Hint(_)) => Some(StatusKey::Hint),
+            ComposerRow::Status(StatusKind::Alert(_)) => Some(StatusKey::Alert),
         }
     }
 

@@ -453,6 +453,44 @@ fn the_mark_does_not_refire_on_unrelated_snapshots(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_entrance_does_not_replay_when_the_status_text_moves(cx: &mut TestAppContext) {
+    let (window, view, mut received, states) = open(cx, with_lists(Phase::Ready, 6, 0));
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.input(CANONICAL, cx);
+        window.press("ctrl-enter", cx);
+    });
+    assert!(received.try_recv().is_ok());
+    let mut acknowledged = with_lists(Phase::Ready, 6, 0);
+    acknowledged.queue.push(entry(99, CANONICAL, "Aqua"));
+    settle_state(
+        cx,
+        window,
+        answered(acknowledged.clone(), 1, Some(99)),
+        &states,
+    );
+    assert_eq!(status(cx, window), "Added as #7, Aqua");
+    assert!(
+        frame(cx, window, &view).status_enter().is_some(),
+        "the confirmation starts the entrance"
+    );
+    cx.executor().advance_clock(STATUS.max(MARK));
+    assert_eq!(frame(cx, window, &view), Frame::default());
+
+    // The queue advances before it: "Added as #8" replaces "Added as #7" for the
+    // same confirmed entry, and the entrance must not replay.
+    let mut advanced = acknowledged;
+    advanced.queue.insert(0, entry(98, CANONICAL, "Brass"));
+    settle_state(cx, window, answered(advanced, 1, Some(99)), &states);
+    assert_eq!(status(cx, window), "Added as #8, Aqua");
+    assert_eq!(
+        frame(cx, window, &view),
+        Frame::default(),
+        "a text change inside one confirmation is not a new one"
+    );
+}
+
+#[gpui_kit::test]
 fn a_marked_row_scrolled_back_does_not_replay(cx: &mut TestAppContext) {
     let (window, view, mut received, states) = open(cx, with_lists(Phase::Ready, 40, 0));
     tab_until(cx, window, ("queue-more", 10_u64));

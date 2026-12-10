@@ -331,7 +331,7 @@ impl PlayerApp {
                 .view_entered(direction, cx.background_executor().now());
         }
         self.shown_view = Some(self.settings_open);
-        let status = self.composer_status_text(cx);
+        let status = self.composer_status_key(cx);
         if status != self.shown_status {
             if status.is_some() {
                 self.motion.status_shown(cx.background_executor().now());

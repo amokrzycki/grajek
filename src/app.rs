@@ -25,7 +25,7 @@ use tokio::sync::{mpsc, watch};
 use crate::player::{Command, State, VolumeRequest};
 
 use components::Panel;
-use composer::{Landing, PendingEnqueue, Resolution};
+use composer::{Landing, PendingEnqueue, Resolution, StatusKey};
 use motion::{Frame, Motion};
 use sections::TrackTarget;
 use sections::lists::ListNavigation;
@@ -90,7 +90,8 @@ pub struct PlayerApp {
     /// Only a change of these messages starts a fade.
     shown_error: Option<String>,
     shown_notice: Option<String>,
-    shown_status: Option<String>,
+    /// Only a new confirmed action or status kind restarts the row entrance.
+    shown_status: Option<composer::StatusKey>,
     shown_view: Option<bool>,
     /// Prevent duplicate input while keeping the authoritative playback snapshot visible.
     pending: Option<Pending>,
@@ -272,7 +273,7 @@ impl PlayerApp {
             reveal: motion::RevealFrame::default(),
             shown_error,
             shown_notice,
-            shown_status: None,
+            shown_status: Option::<StatusKey>::None,
             shown_view: None,
             pending: None,
             transport_seq,

@@ -20,6 +20,7 @@ use crate::player::Phase;
 use crate::style::tertiary;
 use keys::FieldKey;
 pub(super) use link::LinkKind;
+pub(super) use status::StatusKey;
 
 use crate::player::{Command, Placement, RepeatMode};
 
