@@ -93,8 +93,35 @@ pub(super) fn pill_text(state: &State, route: RouteState) -> String {
     }
 }
 
-pub(super) fn capsule_text(route: RouteState) -> Option<&'static str> {
-    (route == RouteState::VoiceIdle).then_some("Voice idle")
+/// The capsule beside the pill: a fixed label or the confirmed listener count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Capsule {
+    Label(&'static str),
+    Listeners(u32),
+}
+
+/// The capsule only when the snapshot confirms something worth showing.
+pub(super) fn capsule(state: &State, route: RouteState) -> Option<Capsule> {
+    match route {
+        RouteState::Connected => state.listeners.map(Capsule::Listeners),
+        RouteState::VoiceIdle => Some(Capsule::Label("Voice idle")),
+        RouteState::Joining
+        | RouteState::Leaving
+        | RouteState::Connecting
+        | RouteState::Unavailable
+        | RouteState::NoDestination
+        | RouteState::NoBot => None,
+    }
+}
+
+/// The route menu's Status line: the connection wording, with the count when known.
+pub(super) fn status_line(state: &State, route: RouteState) -> String {
+    match (route, state.listeners) {
+        (RouteState::Connected, Some(listeners)) => {
+            format!("Voice connected, {listeners} listening")
+        }
+        _ => connection(route).to_owned(),
+    }
 }
 
 pub(super) fn route_color(route: RouteState, theme: &gpui_kit::component::Theme) -> Hsla {
@@ -111,15 +138,24 @@ pub(super) fn route_color(route: RouteState, theme: &gpui_kit::component::Theme)
 }
 
 pub(super) fn pill_name(state: &State, route: RouteState) -> String {
-    match (&state.setup.destination, route) {
-        (Some(destination), _) => format!(
-            "Playback destination: {} on {}. Change destination",
-            destination.channel_name, destination.guild_name
-        ),
-        (None, RouteState::NoBot) => {
+    let listeners = (route == RouteState::Connected)
+        .then_some(state.listeners)
+        .flatten();
+    match &state.setup.destination {
+        Some(destination) => match listeners {
+            Some(listeners) => format!(
+                "Playback destination: {} on {}, {listeners} listening. Change destination",
+                destination.channel_name, destination.guild_name
+            ),
+            None => format!(
+                "Playback destination: {} on {}. Change destination",
+                destination.channel_name, destination.guild_name
+            ),
+        },
+        None if route == RouteState::NoBot => {
             "Playback destination: Set up your bot. Open Discord settings".into()
         }
-        (None, _) => format!(
+        None => format!(
             "Playback destination: {}. Change destination",
             pill_text(state, route)
         ),
@@ -236,7 +272,7 @@ mod tests {
     fn every_route_state_names_its_pill_and_capsule() {
         let cases = [
             ("Music room", None),
-            ("Music room", Some("Voice idle")),
+            ("Music room", Some(Capsule::Label("Voice idle"))),
             ("Joining Music room…", None),
             ("Leaving voice…", None),
             ("Connecting to Discord…", None),
@@ -244,11 +280,49 @@ mod tests {
             ("Choose a voice channel", None),
             ("Set up your bot", None),
         ];
-        for (state, (text, capsule)) in each_route().into_iter().zip(cases) {
+        for (state, (text, expected)) in each_route().into_iter().zip(cases) {
             let route = route_state(&state);
             assert_eq!(pill_text(&state, route), text, "{route:?}");
-            assert_eq!(capsule_text(route), capsule, "{route:?}");
+            assert_eq!(capsule(&state, route), expected, "{route:?}");
         }
+    }
+
+    #[test]
+    fn the_confirmed_count_owns_the_connected_capsule() {
+        let mut connected = routed(Phase::Playing, true, true);
+        assert_eq!(
+            capsule(&connected, RouteState::Connected),
+            None,
+            "an unknown count hides the capsule"
+        );
+        connected.listeners = Some(4);
+        assert_eq!(
+            capsule(&connected, RouteState::Connected),
+            Some(Capsule::Listeners(4))
+        );
+    }
+
+    #[test]
+    fn the_status_line_and_pill_name_carry_the_confirmed_count() {
+        let mut connected = routed(Phase::Playing, true, true);
+        connected.listeners = Some(4);
+        assert_eq!(
+            status_line(&connected, RouteState::Connected),
+            "Voice connected, 4 listening"
+        );
+        assert_eq!(
+            pill_name(&connected, route_state(&connected)),
+            "Playback destination: Music room on Friends’ listening room, 4 listening. Change destination"
+        );
+        connected.listeners = None;
+        assert_eq!(
+            status_line(&connected, RouteState::Connected),
+            "Voice connected"
+        );
+        assert_eq!(
+            pill_name(&connected, route_state(&connected)),
+            "Playback destination: Music room on Friends’ listening room. Change destination"
+        );
     }
 
     #[test]

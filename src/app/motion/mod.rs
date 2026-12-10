@@ -33,6 +33,8 @@ pub(super) const ROUTE_SPRING: gpui_kit::SpringConfig = {
 };
 pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
+/// The listener-count crossfade.
+pub(super) const LISTENERS: Duration = Duration::from_millis(150);
 pub(super) const VIEW: Duration = Duration::from_millis(160);
 pub(super) const REVEAL: Duration = Duration::from_millis(180);
 pub(super) const ARRIVAL: Duration = Duration::from_millis(200);
@@ -52,7 +54,7 @@ pub(super) enum Direction {
     Left,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Pulse {
     pub(super) started: Instant,
 }
@@ -77,6 +79,8 @@ pub(super) struct Frame {
     /// The Playing dot while it pulses: opacity and size.
     pub(super) pulse: Option<DotSample>,
     pub(super) swap: Option<SwapSample>,
+    /// The listener count fading in: the digits it replaces, and progress.
+    pub(super) listeners: Option<(Option<u32>, f32)>,
 }
 
 impl Frame {
@@ -120,6 +124,12 @@ impl Frame {
         self.notice.map(ease_out_cubic)
     }
 
+    /// The count the snapshot confirms, fading in over the digits it replaced.
+    pub(super) fn listeners(&self) -> Option<(Option<u32>, f32)> {
+        self.listeners
+            .map(|(from, progress)| (from, ease_out_cubic(progress)))
+    }
+
     #[cfg(test)]
     pub(super) fn view(&self) -> Option<(Direction, f32)> {
         self.view
@@ -150,6 +160,8 @@ pub(super) struct Motion {
     pulse: PlayingPulse,
     /// The entry the user asked to move, its position then, and when.
     shift: Option<(u64, usize, Instant)>,
+    /// The confirmed listener count, and the digits it is replacing.
+    listeners: Option<(Option<u32>, Pulse)>,
 }
 
 impl Motion {
@@ -199,6 +211,11 @@ impl Motion {
                 },
                 pulse: Pulse { started: now },
             });
+        }
+        if previous.listeners != next.listeners {
+            self.listeners = next
+                .listeners
+                .map(|_| (previous.listeners, Pulse { started: now }));
         }
     }
 
@@ -251,6 +268,7 @@ impl Motion {
             view: sample_keyed(&mut self.view, now, VIEW),
             pulse: self.pulse.sample(now),
             swap: sample_swap(&mut self.swap, now),
+            listeners: sample_keyed(&mut self.listeners, now, LISTENERS),
         };
         if frame != Frame::default() {
             window.request_animation_frame();
@@ -421,5 +439,44 @@ mod tests {
         assert_eq!(frame.saved_scale("https://youtu.be/a"), 0.8);
         assert_eq!(frame.saved_scale("https://youtu.be/b"), 1.);
         assert_eq!(Frame::default().saved_scale("https://youtu.be/a"), 1.);
+    }
+
+    #[test]
+    fn only_a_new_confirmed_count_starts_a_crossfade() {
+        let start = Instant::now();
+        let mut motion = Motion::default();
+        let quiet = State::default();
+        let counted = State {
+            listeners: Some(4),
+            ..State::default()
+        };
+        motion.observe(&quiet, &counted, start);
+        assert_eq!(motion.listeners, Some((None, Pulse { started: start })));
+        motion.observe(&counted, &counted, at(start, 50));
+        assert_eq!(
+            motion.listeners,
+            Some((None, Pulse { started: start })),
+            "an unchanged count keeps its running crossfade"
+        );
+        let mut changed = counted.clone();
+        changed.listeners = Some(3);
+        motion.observe(&counted, &changed, at(start, 80));
+        assert_eq!(
+            motion.listeners,
+            Some((
+                Some(4),
+                Pulse {
+                    started: at(start, 80)
+                }
+            ))
+        );
+        motion.observe(&changed, &quiet, at(start, 90));
+        assert_eq!(motion.listeners, None, "a hidden count has nothing to fade");
+        let frame = Frame {
+            listeners: Some((Some(4), 0.5)),
+            ..Frame::default()
+        };
+        assert_eq!(frame.listeners(), Some((Some(4), ease_out_cubic(0.5))));
+        assert_eq!(Frame::default().listeners(), None);
     }
 }
