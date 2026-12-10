@@ -253,7 +253,7 @@ impl PlayerApp {
                             })),
                     ),
             )
-            .child(detail)
+            .child(menu_detail(detail))
             .test_support()
     }
 

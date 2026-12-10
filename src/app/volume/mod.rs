@@ -116,7 +116,7 @@ impl PlayerApp {
                     .help(name, &self.help)
                     .flex_1()
                     .min_w_0()
-                    .px_1()
+                    .px_2()
                     .rounded(theme.radius)
                     .border_1()
                     .border_color(if focused {
