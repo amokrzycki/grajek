@@ -5,6 +5,10 @@ use super::{Phase, Trailing};
 use crate::playlist::ImportStatus;
 use crate::search::{Error as SearchError, Results, SearchPhase};
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "One constructor keeps the resolution table flat"
+)]
 fn row<'a>(
     searching: bool,
     search: Option<&'a SearchPhase>,
@@ -13,6 +17,7 @@ fn row<'a>(
     kind: LinkKind,
     import: &'a ImportStatus,
     placed: Option<StatusKind>,
+    refused: Option<&'a str>,
 ) -> RowInputs<'a> {
     RowInputs {
         searching,
@@ -23,6 +28,7 @@ fn row<'a>(
         import,
         import_retired: false,
         placed,
+        refused,
     }
 }
 
@@ -49,6 +55,7 @@ fn the_row_resolves_its_states_in_priority_order() {
             None,
             LinkKind::Empty,
             &ready,
+            None,
             None
         )),
         ComposerRow::Empty
@@ -61,7 +68,7 @@ fn the_row_resolves_its_states_in_priority_order() {
         LinkKind::Query,
     ] {
         assert_eq!(
-            resolve_row(&row(false, None, false, None, kind, &ready, None)),
+            resolve_row(&row(false, None, false, None, kind, &ready, None, None)),
             ComposerRow::Actions(ActionSet::Link(kind)),
             "{kind:?} offers its capsules"
         );
@@ -74,6 +81,7 @@ fn the_row_resolves_its_states_in_priority_order() {
             Some(hint),
             LinkKind::Empty,
             &ready,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Note(hint.into()))
@@ -86,7 +94,8 @@ fn the_row_resolves_its_states_in_priority_order() {
             None,
             LinkKind::Empty,
             &ready,
-            Some(placed())
+            Some(placed()),
+            None
         )),
         ComposerRow::Status(placed())
     );
@@ -99,6 +108,7 @@ fn the_row_resolves_its_states_in_priority_order() {
             None,
             LinkKind::Empty,
             &importing,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Note("Importing playlist…".into()))
@@ -111,6 +121,7 @@ fn the_row_resolves_its_states_in_priority_order() {
             None,
             LinkKind::Video,
             &importing,
+            None,
             None
         )),
         ComposerRow::Actions(ActionSet::Link(LinkKind::Video))
@@ -124,6 +135,7 @@ fn the_row_resolves_its_states_in_priority_order() {
             None,
             LinkKind::Empty,
             &failed,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Alert("Playlist import failed.".into()))
@@ -139,6 +151,7 @@ fn the_row_resolves_its_states_in_priority_order() {
             LinkKind::Empty,
             &cancelled,
             Some(placed()),
+            None,
         )
     };
     assert_eq!(
@@ -161,7 +174,16 @@ fn the_search_row_resolves_its_states() {
     });
     let searching = "Searching YouTube…";
     assert_eq!(
-        resolve_row(&row(true, None, false, None, LinkKind::Empty, &ready, None)),
+        resolve_row(&row(
+            true,
+            None,
+            false,
+            None,
+            LinkKind::Empty,
+            &ready,
+            None,
+            None
+        )),
         ComposerRow::Status(StatusKind::Note(searching.into())),
         "a session the controller has not echoed yet is still loading"
     );
@@ -173,6 +195,7 @@ fn the_search_row_resolves_its_states() {
             None,
             LinkKind::Empty,
             &ready,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Note(searching.into()))
@@ -186,6 +209,7 @@ fn the_search_row_resolves_its_states() {
             Some(hint),
             LinkKind::Query,
             &ready,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Note(hint.into()))
@@ -198,6 +222,7 @@ fn the_search_row_resolves_its_states() {
             None,
             LinkKind::Query,
             &ready,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Hint(
@@ -212,6 +237,7 @@ fn the_search_row_resolves_its_states() {
             Some(hint),
             LinkKind::Query,
             &ready,
+            None,
             None
         )),
         ComposerRow::Actions(ActionSet::Search),
@@ -226,6 +252,7 @@ fn the_search_row_resolves_its_states() {
             None,
             LinkKind::Query,
             &ready,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Note("No results. Try other words.".into()))
@@ -239,6 +266,7 @@ fn the_search_row_resolves_its_states() {
             None,
             LinkKind::Query,
             &ready,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Components(
@@ -254,6 +282,7 @@ fn the_search_row_resolves_its_states() {
             None,
             LinkKind::Query,
             &ready,
+            None,
             None
         )),
         ComposerRow::Status(StatusKind::Alert(SearchError::Unavailable.to_string()))
@@ -266,6 +295,7 @@ fn the_search_row_resolves_its_states() {
             None,
             LinkKind::Query,
             &ready,
+            None,
             None
         )),
         ComposerRow::Empty

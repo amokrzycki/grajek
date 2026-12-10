@@ -101,6 +101,7 @@ pub(super) struct RowInputs<'a> {
     pub(super) import: &'a ImportStatus,
     pub(super) import_retired: bool,
     pub(super) placed: Option<StatusKind>,
+    pub(super) refused: Option<&'a str>,
 }
 
 /// A status outranks the capsules: import feedback, a confirmed insertion and
@@ -123,6 +124,9 @@ pub(super) fn resolve_row(row: &RowInputs) -> ComposerRow {
             ImportStatus::Failed(_) => StatusKind::Alert(row.import.message()),
             _ => StatusKind::Note(row.import.message()),
         });
+    }
+    if let Some(text) = row.refused {
+        return ComposerRow::Status(StatusKind::Alert(text.into()));
     }
     if let Some(kind) = row.placed.clone() {
         return ComposerRow::Status(kind);
@@ -186,6 +190,7 @@ impl PlayerApp {
             import: &self.state.import,
             import_retired: self.retired_import.as_ref() == Some(&self.state.import),
             placed: self.placed_status(),
+            refused: self.refused.as_deref(),
         })
     }
 

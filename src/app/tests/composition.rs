@@ -447,6 +447,35 @@ fn the_placeholder_follows_the_window_across_420px(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_refused_enqueue_shows_the_controller_error_in_the_row(cx: &mut TestAppContext) {
+    let (window, _, mut received, states) = open(cx, with_lists(Phase::Ready, 2, 0));
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.input(CANONICAL, cx);
+        window.press("ctrl-enter", cx);
+    });
+    assert!(
+        matches!(received.try_recv(), Ok(Command::EnqueueRequest { .. })),
+        "the request is sent"
+    );
+    let mut refused = with_lists(Phase::Playing, 2, 0);
+    refused.error = Some("The queue is full (100 tracks).".into());
+    states.send_replace(answered(refused, 1, None));
+    settle(cx, window);
+    assert_eq!(
+        status(cx, window),
+        "The queue is full (100 tracks).",
+        "the refusal stays visible in the row"
+    );
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.press("ctrl-a", cx);
+        window.input("https://youtu.be/dQw4w9WgXcQ", cx);
+    });
+    assert_eq!(status(cx, window), "", "any edit retires the refusal");
+}
+
+#[gpui_kit::test]
 fn the_row_keeps_its_8px_gap_under_the_field(cx: &mut TestAppContext) {
     for (width, height) in window_sizes() {
         let ((window, ..), _) = open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);

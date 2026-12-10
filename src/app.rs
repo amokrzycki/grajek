@@ -64,6 +64,9 @@ pub struct PlayerApp {
     enqueue_seq: u64,
     /// The entry the controller last placed for this window, and how it got there.
     added: Option<(u64, Landing)>,
+    /// The controller's refusal text of the last failed enqueue, shown until the
+    /// next request or edit.
+    refused: Option<String>,
     local_hint: Option<String>,
     retired_import: Option<crate::playlist::ImportStatus>,
     volume: Entity<SliderState>,
@@ -183,6 +186,7 @@ impl PlayerApp {
                     }
                     if !this.input_text(cx).is_empty() {
                         this.added = None;
+                        this.refused = None;
                         if this
                             .enqueue_pending
                             .as_ref()
@@ -254,6 +258,7 @@ impl PlayerApp {
             enqueue_pending: None,
             enqueue_seq: 0,
             added: None,
+            refused: None,
             local_hint: None,
             retired_import: None,
             volume,

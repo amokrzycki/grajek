@@ -118,6 +118,7 @@ impl PlayerApp {
         }
         self.enqueue_seq = id;
         self.added = None;
+        self.refused = None;
         self.enqueue_pending = Some(PendingEnqueue { text, id, landing });
         true
     }
@@ -178,6 +179,10 @@ impl PlayerApp {
                 self.input
                     .update(cx, |input, cx| input.set_value("", window, cx));
             }
+        } else {
+            // The controller reports why an enqueue was refused; a stale move
+            // arrives with nothing and stays silent.
+            self.refused = self.state.error.clone();
         }
     }
 

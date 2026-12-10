@@ -90,7 +90,11 @@ fn a_refused_queue_next_keeps_the_text_and_text_typed_since_survives(cx: &mut Te
     states.send_replace(answered(initial.clone(), 1, None));
     settle(cx, window);
     assert_eq!(input(cx, window), VIDEO, "a refusal leaves the text");
-    assert!(!status(cx, window).starts_with("Queued next"));
+    assert_eq!(
+        status(cx, window),
+        "",
+        "a refusal the controller says nothing about stays silent"
+    );
     click(cx, window, "enqueue-next");
     assert_eq!(next_request(&mut received), Some((2, VIDEO.into())));
     type_link(cx, window, "https://youtu.be/bbbbbbbbbbb");
