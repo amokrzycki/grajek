@@ -2,7 +2,6 @@
 
 pub(super) mod lists;
 mod menu;
-pub(super) mod next_row;
 pub(super) mod rows;
 mod tabs;
 
@@ -12,8 +11,8 @@ use gpui_kit::{
 };
 
 use super::PlayerApp;
+use super::history::ClearStep;
 pub(super) use menu::TrackTarget;
-pub(super) use tabs::ClearStep;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Section {

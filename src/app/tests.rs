@@ -1067,7 +1067,7 @@ fn long_titles_and_errors_keep_the_layout(cx: &mut TestAppContext) {
     assert!(title.size.width < window_width, "queue title is truncated");
     assert_eq!(
         bounds(cx, window, ("queue-row", 10_u64)).size.height,
-        crate::app::sections::next_row::NEXT_ROW,
+        crate::app::queue::next_row::NEXT_ROW,
         "the first row is the taller Next row"
     );
     assert_eq!(

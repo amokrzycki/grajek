@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::fmt::compact;
-use crate::app::sections::next_row::{NEXT_ROW, NEXT_ROW_COMPACT};
+use crate::app::queue::next_row::{NEXT_ROW, NEXT_ROW_COMPACT};
 
 fn ids(state: &State) -> Vec<ElementId> {
     let mut ids: Vec<ElementId> = [

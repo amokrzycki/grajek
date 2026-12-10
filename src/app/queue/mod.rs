@@ -1,5 +1,6 @@
 //! Up next: queue rows, keyboard reordering and the Next row.
 
+pub(super) mod next_row;
 mod options;
 
 use std::time::Instant;
@@ -21,13 +22,7 @@ use super::{PlayerApp, Popup, Section};
 impl PlayerApp {
     /// Alt+Up / Alt+Down move the entry holding focus; Delete removes it. Handles are keyed by
     /// entry id, so focus follows a moved entry.
-    pub(super) fn queue_key(
-        &mut self,
-        id: u64,
-        position: usize,
-        event: &KeyDownEvent,
-        now: Instant,
-    ) {
+    fn queue_key(&mut self, id: u64, position: usize, event: &KeyDownEvent, now: Instant) {
         let modifiers = &event.keystroke.modifiers;
         if !self.state.controller_ready {
             return;

@@ -26,8 +26,8 @@ use crate::player::{Command, State, VolumeRequest};
 
 use components::Panel;
 use composer::{Landing, PendingEnqueue, Resolution, StatusKey};
+use history::ClearStep;
 use motion::{Frame, Motion};
-use sections::ClearStep;
 use sections::Section;
 use sections::TrackTarget;
 use sections::lists::ListNavigation;

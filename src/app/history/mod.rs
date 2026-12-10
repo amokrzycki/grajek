@@ -1,3 +1,7 @@
+mod actions;
+
+pub(in crate::app) use actions::ClearStep;
+
 use gpui_kit::component::{
     ActiveTheme, Disableable, IconName, Sizable, button::ButtonRounded, button::ButtonVariants,
 };

@@ -14,7 +14,7 @@ use crate::queue::QueueItem;
 use super::super::PlayerApp;
 use super::super::Popup;
 use super::super::fmt::{compact, label_with_tooltip, stage_clock};
-use super::Section;
+use super::super::sections::Section;
 
 /// The Next row's height: 52 px, 50 in the compact scale.
 pub(in crate::app) const NEXT_ROW: Pixels = px(52.);
@@ -88,8 +88,7 @@ impl PlayerApp {
         let id = item.id;
         let when = next_when(&self.state, item);
         let line = when.line();
-        let menu_open =
-            matches!(&self.popup, Some(Popup::Row(super::TrackTarget::Queue(key))) if *key == id);
+        let menu_open = matches!(&self.popup, Some(Popup::Row(super::super::sections::TrackTarget::Queue(key))) if *key == id);
         let height = if compact(window) {
             NEXT_ROW_COMPACT
         } else {
@@ -116,7 +115,7 @@ impl PlayerApp {
         }))
         .child(
             div()
-                .w(super::rows::LEADING_SLOT)
+                .w(super::super::sections::rows::LEADING_SLOT)
                 .flex_none()
                 .text_xs()
                 .line_height(px(16.))
