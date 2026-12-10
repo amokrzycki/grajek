@@ -82,7 +82,6 @@ pub struct PlayerApp {
     controls_focus: FocusHandle,
     /// One handle per transport button, so keyboard focus can paint its own line.
     transport_focus: [FocusHandle; 3],
-    voice_focus: FocusHandle,
     import_focus: FocusHandle,
     commands: mpsc::Sender<Command>,
     volume_requests: watch::Sender<VolumeRequest>,
@@ -264,7 +263,6 @@ impl PlayerApp {
             progress_preview: None,
             controls_focus: cx.focus_handle(),
             transport_focus: std::array::from_fn(|_| cx.focus_handle()),
-            voice_focus: cx.focus_handle(),
             import_focus: cx.focus_handle(),
             commands,
             volume_requests,

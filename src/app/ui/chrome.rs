@@ -50,36 +50,31 @@ impl PlayerApp {
             )
             .child(middle)
             .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap_1()
-                    .track_focus(&self.voice_focus)
-                    .tab_stop(false)
-                    .child(
-                        self.focus
-                            .button("settings")
-                            .icon(AudioIcon::Settings)
-                            .accessibility_label("Discord settings")
-                            .help("Discord settings", &self.help)
-                            .ghost()
-                            .with_size(Size::Size(px(28.)))
-                            .flex_none()
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.retire_search(cx);
-                                this.help.dismiss(cx);
-                                this.setup_starting = false;
-                                this.settings_open = !this.settings_open;
-                                this.close_popups();
-                                if this.settings_open {
-                                    this.focus_settings(window, cx);
-                                } else {
-                                    window.focus(&this.input.read(cx).focus_handle(cx), cx);
-                                }
-                                cx.notify();
-                            })),
-                    ),
+                div().flex().flex_none().items_center().gap_1().child(
+                    self.focus
+                        .button("settings")
+                        // The header order is visual; tab order starts here, before the pill.
+                        .tab_index(-1)
+                        .icon(AudioIcon::Settings)
+                        .accessibility_label("Discord settings")
+                        .help("Discord settings", &self.help)
+                        .ghost()
+                        .with_size(Size::Size(px(28.)))
+                        .flex_none()
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.retire_search(cx);
+                            this.help.dismiss(cx);
+                            this.setup_starting = false;
+                            this.settings_open = !this.settings_open;
+                            this.close_popups();
+                            if this.settings_open {
+                                this.focus_settings(window, cx);
+                            } else {
+                                window.focus(&this.input.read(cx).focus_handle(cx), cx);
+                            }
+                            cx.notify();
+                        })),
+                ),
             )
     }
 

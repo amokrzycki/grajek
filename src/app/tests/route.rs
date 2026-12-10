@@ -154,3 +154,18 @@ fn the_menu_selects_show_the_playing_destination(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[gpui_kit::test]
+fn the_pill_follows_the_header_settings_button_in_tab_order(cx: &mut TestAppContext) {
+    let (window, _, _, _) = open(cx, configured());
+    tab_until(cx, window, "settings");
+    act(cx, window, |window, cx| {
+        window.press("tab", cx);
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+    });
+    assert!(
+        focused(cx, window, "route-pill"),
+        "the route pill is the tab stop right after the header settings button"
+    );
+}
