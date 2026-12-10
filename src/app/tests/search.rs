@@ -68,6 +68,20 @@ fn explicit_submission_selection_and_acknowledged_enqueue(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
+fn a_single_result_reads_1_result(cx: &mut TestAppContext) {
+    let (window, _view, mut received, states) = open(cx, state(Phase::Ready));
+    submit(cx, window, &mut received);
+    let mut single = snapshot(Phase::Ready, results());
+    let SearchPhase::Results(found) = &mut single.search.phase else {
+        unreachable!()
+    };
+    found.items.truncate(1);
+    states.send_replace(single);
+    settle(cx, window);
+    assert_eq!(text(cx, window, "search-heading"), "1 result");
+}
+
+#[gpui_kit::test]
 fn edit_cancel_and_stale_snapshots_never_restore_results(cx: &mut TestAppContext) {
     let (window, _view, mut received, states) = open(cx, state(Phase::Playing));
     submit(cx, window, &mut received);

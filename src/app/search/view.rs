@@ -171,7 +171,10 @@ impl PlayerApp {
     /// "{n} results" on the left, Back on the right.
     fn search_header(&self, phase: Option<&SearchPhase>, cx: &Context<Self>) -> impl IntoElement {
         let heading = match phase {
-            Some(SearchPhase::Results(results)) => format!("{} results", results.items.len()),
+            Some(SearchPhase::Results(results)) => match results.items.len() {
+                1 => "1 result".into(),
+                count => format!("{count} results"),
+            },
             _ => "YouTube search".into(),
         };
         div()
