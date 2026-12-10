@@ -26,7 +26,6 @@ pub(in crate::app) enum ClearStep {
 }
 
 impl PlayerApp {
-    /// The History actions menu content: the action list or the clear confirmation.
     fn history_actions_content(
         &self,
         cx: &Context<Self>,
@@ -93,7 +92,6 @@ impl PlayerApp {
         content.test_support()
     }
 
-    /// The "…" button at the tab row's right end, shown only in History.
     pub(in crate::app) fn history_actions(&self, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let open = matches!(self.popup, Some(Popup::HistoryActions(_)));
@@ -147,7 +145,6 @@ impl PlayerApp {
         }
     }
 
-    /// Sends Clear History from the menu's confirmation step.
     fn confirm_clear_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.state.controller_ready || self.state.history.is_empty() {
             return;

@@ -18,13 +18,10 @@ use super::super::ui::help::HelpExt;
 use super::Section;
 use super::lists::{Tab, TabPrev};
 
-/// The rows' horizontal padding, gap and inset from the group container.
 const ROW_PADDING: Pixels = px(10.);
 const ROW_GAP: Pixels = px(10.);
 const ROW_INSET: Pixels = px(2.);
-/// The duration slot's width on History and Favorites rows.
 const DURATION_SLOT: Pixels = px(40.);
-/// The leading slot's width.
 pub(in crate::app) const LEADING_SLOT: Pixels = px(28.);
 
 impl Section {

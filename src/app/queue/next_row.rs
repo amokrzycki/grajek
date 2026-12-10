@@ -14,7 +14,6 @@ use super::super::PlayerApp;
 use super::super::fmt::{compact, label_with_tooltip, stage_clock};
 use super::super::sections::Section;
 
-/// The Next row's height: 52 px, 50 in the compact scale.
 pub(in crate::app) const NEXT_ROW: Pixels = px(52.);
 pub(in crate::app) const NEXT_ROW_COMPACT: Pixels = px(50.);
 
@@ -29,9 +28,7 @@ enum NextWhen {
     AfterNext,
     /// Nothing is playing.
     Idle,
-    /// The controller has not resolved the title yet.
     Loading,
-    /// The title lookup failed.
     Unavailable,
 }
 

@@ -1,4 +1,4 @@
-//! Up next: queue rows, keyboard reordering and the Next row.
+//! Up next: queue rows, keyboard reordering and the Playback menu.
 
 pub(super) mod next_row;
 mod options;

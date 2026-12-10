@@ -31,9 +31,8 @@ pub(super) const POPOVER_SPRING: gpui_kit::SpringConfig = {
     let omega = std::f32::consts::TAU / 0.30;
     gpui_kit::SpringConfig::new(omega * omega, 2. * omega, 1.)
 };
-/// Menu content enters 4 px above its resting place.
 pub(super) const MENU_SLIDE: gpui_kit::Pixels = px(-4.);
-/// The route menu enters 6 px below its pill.
+/// The route menu enters 6 px above its resting place.
 pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
 pub(super) const VIEW: Duration = Duration::from_millis(160);

@@ -101,6 +101,7 @@ impl PlayerApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
+        // The pill rides above the flex row; its width and offset mirror the row's gaps and actions box, so it covers exactly the active segment.
         let factor = self.section.index() as f32;
         let target = (segment_width + ROW_GAP) * factor;
         let left = spring("sections-pill", target, PILL_SPRING, window, cx);

@@ -200,7 +200,6 @@ impl PlayerApp {
         title_or_url_id(entry.title.as_deref(), &entry.url)
     }
 
-    /// The 12 px Saved heart queue rows carry when the track is a favorite.
     pub(super) fn saved_heart(
         &self,
         id: impl Into<ElementId>,

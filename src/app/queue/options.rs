@@ -19,7 +19,6 @@ use super::super::motion::MENU_SLIDE;
 use super::super::ui::help::HelpExt;
 use super::super::ui::menu::{layer2, menu_enter, menu_item};
 
-/// The repeat radio items, in menu order.
 const REPEAT_ITEMS: [(RepeatMode, &str); 3] = [
     (RepeatMode::Off, "Off"),
     (RepeatMode::Track, "Repeat track"),
@@ -210,8 +209,6 @@ impl PlayerApp {
             .collect()
     }
 
-    /// One labelled Switch row with its detail line; the value renders only
-    /// from the snapshot.
     fn preference_switch(
         &self,
         id: &'static str,
