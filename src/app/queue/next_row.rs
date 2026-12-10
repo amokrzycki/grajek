@@ -27,6 +27,8 @@ pub(in crate::app) enum NextWhen {
     AfterCurrent,
     /// Repeat Track is on.
     AfterNext,
+    /// Nothing is playing.
+    Idle,
     /// The controller has not resolved the title yet.
     Loading,
     /// The title lookup failed.
@@ -43,25 +45,21 @@ pub(in crate::app) fn next_when(state: &State, item: &QueueItem) -> NextWhen {
             NextWhen::Loading
         };
     }
+    if state.track.is_none() {
+        return NextWhen::Idle;
+    }
     if state.preferences.repeat == RepeatMode::Track {
         return NextWhen::AfterNext;
     }
-    let known = state.phase == Phase::Playing
-        && state
-            .track
-            .as_ref()
-            .and_then(|track| track.duration)
-            .is_some_and(|duration| !duration.is_zero());
-    if known {
-        let duration = state
-            .track
-            .as_ref()
-            .and_then(|track| track.duration)
-            .unwrap_or_default();
-        NextWhen::Countdown(duration.saturating_sub(state.position))
-    } else {
-        NextWhen::AfterCurrent
-    }
+    state
+        .track
+        .as_ref()
+        .and_then(|track| track.duration)
+        .filter(|duration| !duration.is_zero())
+        .filter(|_| state.phase == Phase::Playing)
+        .map_or(NextWhen::AfterCurrent, |duration| {
+            NextWhen::Countdown(duration.saturating_sub(state.position))
+        })
 }
 
 impl NextWhen {
@@ -70,6 +68,7 @@ impl NextWhen {
             Self::Countdown(remaining) => format!("in {}", stage_clock(remaining)),
             Self::AfterCurrent => "after the current track".into(),
             Self::AfterNext => "after you press Next".into(),
+            Self::Idle => "when you press Play".into(),
             Self::Loading => "Loading title…".into(),
             Self::Unavailable => "Title unavailable".into(),
         }
@@ -213,6 +212,15 @@ mod tests {
             next_when(&paused, &item()).line(),
             "after the current track"
         );
+    }
+
+    #[test]
+    fn nothing_playing_answers_when_you_press_play() {
+        let mut idle = playing(Some(Duration::from_secs(160)));
+        idle.phase = Phase::Ready;
+        idle.track = None;
+        assert_eq!(next_when(&idle, &item()), NextWhen::Idle);
+        assert_eq!(next_when(&idle, &item()).line(), "when you press Play");
     }
 
     #[test]
