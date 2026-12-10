@@ -500,6 +500,7 @@ fn native_player_redesign_evidence() {
                             assert!(window.try_find("route-menu").is_some(), "route-menu: the menu mounted");
                             assert!(window.try_find("leave-voice").is_some(), "route-menu: Leave voice is offered");
                         }).expect("open native route menu");
+                        assert!(matches!(receiver.try_recv(), Ok(Command::Setup(crate::discord::setup::Request::Channels(_)))), "route-menu: opening browses the destination server");
                         executor.timer(Duration::from_millis(500)).await;
                     }
                     cx.update_window(window, |_, window, cx| {
