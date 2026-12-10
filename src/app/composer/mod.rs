@@ -371,6 +371,7 @@ impl PlayerApp {
             .flex()
             .flex_none()
             .flex_col()
+            .gap(crate::style::space::GROUP)
             .child(self.link_frame(window, cx))
             .child(self.composer_row_view(cx))
     }

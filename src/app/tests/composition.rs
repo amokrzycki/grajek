@@ -407,6 +407,21 @@ fn adding_nothing_says_so_locally(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_row_keeps_its_8px_gap_under_the_field(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, ..), _) = open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
+        let field = bounds(cx, window, "url");
+        let row = bounds(cx, window, "link-status");
+        assert_eq!(
+            row.top() - field.bottom(),
+            px(8.),
+            "{width}: the field and the 32 px row keep their gap"
+        );
+        assert_eq!(row.size.height, px(32.), "{width}: the row stays 32 px");
+    }
+}
+
+#[gpui_kit::test]
 fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
     for (width, height) in window_sizes() {
         let ((window, _, _, states), _) =
