@@ -98,14 +98,14 @@ impl PlayerApp {
     fn listener_digits(&self, count: u32) -> impl IntoElement {
         let digits = || div().id("route-listeners").relative().flex().test_support();
         match self.frame.listeners() {
-            Some((from, progress)) => digits()
-                .child(div().opacity(progress).child(count.to_string()))
-                .children(from.map(|from| {
+            Some(crossfade) => digits()
+                .child(div().opacity(crossfade.progress).child(count.to_string()))
+                .children(crossfade.from.map(|from| {
                     div()
                         .absolute()
                         .left_0()
                         .top_0()
-                        .opacity(1.0 - progress)
+                        .opacity(1.0 - crossfade.progress)
                         .child(from.to_string())
                 })),
             None => digits().child(count.to_string()),

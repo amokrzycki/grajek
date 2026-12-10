@@ -24,16 +24,14 @@ use swap::spring_scale;
 pub(super) use swap::{SwapSample, SwapWay};
 
 pub(super) const MENU_ENTER: Duration = Duration::from_millis(120);
-/// The route menu's reduced-motion fade.
+/// Reduced-motion stand-in for `ROUTE_SPRING`.
 pub(super) const ROUTE_FADE: Duration = Duration::from_millis(150);
-/// The route menu's spring: critically damped with a 0.3 s response.
 pub(super) const ROUTE_SPRING: gpui_kit::SpringConfig = {
     let omega = std::f32::consts::TAU / 0.30;
     gpui_kit::SpringConfig::new(omega * omega, 2. * omega, 1.)
 };
 pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
-/// The listener-count crossfade.
 pub(super) const LISTENERS: Duration = Duration::from_millis(150);
 pub(super) const VIEW: Duration = Duration::from_millis(160);
 pub(super) const REVEAL: Duration = Duration::from_millis(180);
@@ -67,6 +65,13 @@ impl Pulse {
     }
 }
 
+/// The listener count fading in over the digits it replaced.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Crossfade {
+    pub(super) from: Option<u32>,
+    pub(super) progress: f32,
+}
+
 /// What this frame should look like. `Default` is the resting presentation.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Frame {
@@ -79,8 +84,7 @@ pub(super) struct Frame {
     /// The Playing dot while it pulses: opacity and size.
     pub(super) pulse: Option<DotSample>,
     pub(super) swap: Option<SwapSample>,
-    /// The listener count fading in: the digits it replaces, and progress.
-    pub(super) listeners: Option<(Option<u32>, f32)>,
+    pub(super) listeners: Option<Crossfade>,
 }
 
 impl Frame {
@@ -108,7 +112,6 @@ impl Frame {
         }
     }
 
-    /// The Save heart's icon scale while the confirmed save for `url` settles.
     pub(super) fn saved_scale(&self, url: &str) -> f32 {
         match &self.saved {
             Some((key, progress)) if key == url => spring_scale(SAVED.mul_f32(*progress)),
@@ -124,10 +127,11 @@ impl Frame {
         self.notice.map(ease_out_cubic)
     }
 
-    /// The count the snapshot confirms, fading in over the digits it replaced.
-    pub(super) fn listeners(&self) -> Option<(Option<u32>, f32)> {
-        self.listeners
-            .map(|(from, progress)| (from, ease_out_cubic(progress)))
+    pub(super) fn listeners(&self) -> Option<Crossfade> {
+        self.listeners.map(|crossfade| Crossfade {
+            progress: ease_out_cubic(crossfade.progress),
+            ..crossfade
+        })
     }
 
     #[cfg(test)]
@@ -268,7 +272,8 @@ impl Motion {
             view: sample_keyed(&mut self.view, now, VIEW),
             pulse: self.pulse.sample(now),
             swap: sample_swap(&mut self.swap, now),
-            listeners: sample_keyed(&mut self.listeners, now, LISTENERS),
+            listeners: sample_keyed(&mut self.listeners, now, LISTENERS)
+                .map(|(from, progress)| Crossfade { from, progress }),
         };
         if frame != Frame::default() {
             window.request_animation_frame();
@@ -473,10 +478,19 @@ mod tests {
         motion.observe(&changed, &quiet, at(start, 90));
         assert_eq!(motion.listeners, None, "a hidden count has nothing to fade");
         let frame = Frame {
-            listeners: Some((Some(4), 0.5)),
+            listeners: Some(Crossfade {
+                from: Some(4),
+                progress: 0.5,
+            }),
             ..Frame::default()
         };
-        assert_eq!(frame.listeners(), Some((Some(4), ease_out_cubic(0.5))));
+        assert_eq!(
+            frame.listeners(),
+            Some(Crossfade {
+                from: Some(4),
+                progress: ease_out_cubic(0.5)
+            })
+        );
         assert_eq!(Frame::default().listeners(), None);
     }
 }
