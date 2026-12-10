@@ -402,14 +402,14 @@ fn switch_disabled(cx: &mut TestAppContext, window: AnyWindowHandle, id: &'stati
     disabled
 }
 
-/// The selected state of one repeat radio item, `None` when the menu is closed.
+/// The checked state of one repeat radio item, `None` when the menu is closed.
 fn radio(cx: &mut TestAppContext, window: AnyWindowHandle, index: usize) -> Option<bool> {
     menu_target(cx, window, ("repeat", index).into());
     let mut state = None;
     act(cx, window, |window, cx| {
         window.render_frame(cx);
-        if window.try_find(("repeat", index)).is_some() {
-            state = Some(window.try_find(("repeat-mark", index)).is_some());
+        if let Some(radio) = window.try_find(("repeat", index)) {
+            state = radio.checked();
         }
     });
     state

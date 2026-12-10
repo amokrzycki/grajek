@@ -20,7 +20,7 @@ pub(in crate::app) const NEXT_ROW_COMPACT: Pixels = px(50.);
 
 /// What the Next row's second line says about when the track plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::app) enum NextWhen {
+enum NextWhen {
     /// While Playing with a known duration and Repeat Track off.
     Countdown(Duration),
     /// Paused, an unknown duration or a live stream.
@@ -37,7 +37,7 @@ pub(in crate::app) enum NextWhen {
 
 /// Reads the selection from the snapshot alone; never interpolates between
 /// snapshots.
-pub(in crate::app) fn next_when(state: &State, item: &QueueItem) -> NextWhen {
+fn next_when(state: &State, item: &QueueItem) -> NextWhen {
     if item.title.is_none() {
         return if item.title_unavailable {
             NextWhen::Unavailable

@@ -33,7 +33,7 @@ impl Section {
         }
     }
 
-    pub(super) fn name(self) -> &'static str {
+    fn name(self) -> &'static str {
         match self {
             Self::Queue => "Up next",
             Self::History => "History",

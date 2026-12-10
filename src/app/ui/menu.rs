@@ -7,7 +7,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Context, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels,
-    Styled, Window, div, hsla, px,
+    Styled, Window, div, px,
 };
 
 use crate::style;
@@ -37,8 +37,8 @@ pub(in crate::app) fn layer2(popover: Popover, cx: &App) -> Popover {
         .border_color(style::edge())
         .p(px(6.))
         .shadow(vec![
-            gpui_kit::base::box_shadow(px(0.), px(10.), px(28.), px(0.), hsla(0., 0., 0., 0.5)),
-            gpui_kit::base::box_shadow(px(0.), px(2.), px(6.), px(0.), hsla(0., 0., 0., 0.3)),
+            gpui_kit::base::box_shadow(px(0.), px(10.), px(28.), px(0.), style::shadow_drop()),
+            gpui_kit::base::box_shadow(px(0.), px(2.), px(6.), px(0.), style::shadow_edge()),
         ])
 }
 

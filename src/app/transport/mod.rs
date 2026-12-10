@@ -419,7 +419,7 @@ impl PlayerApp {
             .justify_between()
             .gap(space::GROUP)
             .mt(px(10.))
-            .h(px(28.))
+            .h(crate::style::size::CAPSULE)
             .child(self.playback_menu(cx))
             .child(
                 div()

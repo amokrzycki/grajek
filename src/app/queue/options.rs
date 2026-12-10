@@ -9,8 +9,6 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, TestSupportExt, div, px,
 };
 
-use gpui_kit::prelude::FluentBuilder;
-
 use crate::player::{Command, FAILURE_LIMIT, RepeatMode};
 use crate::playlist::ImportStatus;
 use crate::style;
@@ -197,6 +195,7 @@ impl PlayerApp {
                 )
                 .role(Role::MenuItemRadio)
                 .selected(selected)
+                .toggled(selected)
                 .icon(
                     Icon::new(gpui_kit::assets::IconName::Check)
                         .size(px(14.))
@@ -206,9 +205,6 @@ impl PlayerApp {
                             theme.transparent
                         }),
                 )
-                .when(selected, |item| {
-                    item.child(div().id(("repeat-mark", index)).w(px(0.)).test_support())
-                })
                 .into_any_element()
             })
             .collect()

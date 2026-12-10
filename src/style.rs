@@ -27,7 +27,7 @@ pub mod size {
 
     /// The route pill's one-line text cap.
     pub const PILL_TEXT: Pixels = px(160.);
-    /// The route menu's width.
+    /// The route and Playback menus' width.
     pub const MENU: Pixels = px(300.);
     /// The route capsule's height.
     pub const ROUTE_CAPSULE: Pixels = px(18.);
@@ -213,6 +213,18 @@ pub fn group() -> Hsla {
 /// 1px top edge of layer-2 surfaces.
 pub fn edge() -> Hsla {
     rgb(0x003a_3f34).into()
+}
+
+/// The wide drop shadow behind a layer-2 popover.
+pub fn shadow_drop() -> Hsla {
+    let black: Hsla = rgb(0x0000_0000).into();
+    black.opacity(0.5)
+}
+
+/// The tight edge shadow beneath a layer-2 popover.
+pub fn shadow_edge() -> Hsla {
+    let black: Hsla = rgb(0x0000_0000).into();
+    black.opacity(0.3)
 }
 
 /// Error callout and error capsule backing.
