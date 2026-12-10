@@ -10,6 +10,7 @@ use gpui_kit::{App, Context, Div, Hsla, Styled, Window, px};
 
 mod pulse;
 mod reveal;
+mod status;
 mod swap;
 
 use super::PlayerApp;
@@ -23,12 +24,6 @@ use swap::sample_swap;
 pub(super) use swap::{SwapSample, SwapWay};
 
 pub(super) const MENU_ENTER: Duration = Duration::from_millis(120);
-/// How long the composer's status capsule keeps settling; the spring is settled
-/// well within this.
-pub(super) const STATUS: Duration = Duration::from_millis(400);
-const STATUS_SLIDE: f32 = 4.0;
-/// The spring's response: 0.25 s at damping 1.0, no overshoot.
-const STATUS_RESPONSE: f32 = 0.25;
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
 pub(super) const VIEW: Duration = Duration::from_millis(160);
 pub(super) const REVEAL: Duration = Duration::from_millis(180);
@@ -40,6 +35,22 @@ pub(super) const MARK: Duration = Duration::from_millis(240);
 pub(super) const SHIFT_WAIT: Duration = Duration::from_secs(2);
 const MARK_PEAK: f32 = 0.16;
 const VIEW_SLIDE: f32 = 12.0;
+
+/// The critically damped spring both entrances share: 0 to 1 with the given
+/// response, x(t) = 1 - (1 + ωt)e^(-ωt), no overshoot.
+pub(super) fn spring_progress(elapsed: Duration, response: f32) -> f32 {
+    let omega = std::f32::consts::TAU / response;
+    let t = elapsed.as_secs_f32();
+    1.0 - (1.0 + omega * t) * (-omega * t).exp()
+}
+
+/// Springs settle only once their length has passed and the remaining distance is
+/// below one part in a thousand.
+pub(super) const SPRING_EPSILON: f32 = 0.001;
+
+pub(super) fn spring_settled(elapsed: Duration, length: Duration, progress: f32) -> bool {
+    elapsed >= length && (1.0 - progress) < SPRING_EPSILON
+}
 
 /// The edge the incoming surface enters from: Settings arrives from the right,
 /// the player returns from the left.
@@ -62,12 +73,10 @@ impl Pulse {
     }
 }
 
+#[cfg(test)]
+pub(super) use status::STATUS;
 /// The composer's status capsule entrance: opacity and vertical offset.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct StatusEnter {
-    pub(super) opacity: f32,
-    pub(super) offset: f32,
-}
+pub(super) use status::StatusEnter;
 
 /// What this frame should look like. `Default` is the resting presentation.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -239,16 +248,13 @@ impl Motion {
         if cx.reduce_motion() {
             // Reduced motion keeps the capsule's plain 150 ms fade; nothing else moves.
             let now = cx.background_executor().now();
-            let fade = sample(&mut self.status, now, CALLOUT);
+            let fading = sample(&mut self.status, now, CALLOUT);
             *self = Self {
                 status: self.status,
                 ..Self::default()
             };
             let frame = Frame {
-                status: fade.map(|progress| StatusEnter {
-                    opacity: ease_out_cubic(progress),
-                    offset: 0.,
-                }),
+                status: fading.map(status::fade),
                 ..Frame::default()
             };
             if frame != Frame::default() {
@@ -274,7 +280,7 @@ impl Motion {
             view: sample_keyed(&mut self.view, now, VIEW),
             pulse: self.pulse.sample(now),
             swap: sample_swap(&mut self.swap, now),
-            status: sample_status(&mut self.status, now),
+            status: status::sample_enter(&mut self.status, now),
         };
         if frame != Frame::default() {
             window.request_animation_frame();
@@ -298,23 +304,6 @@ fn sample_keyed<K: Copy>(
 
 /// The capsule entrance: a critically damped spring with a 0.25 s response slides
 /// 4 px up while fading in, sampled until it settles.
-fn sample_status(slot: &mut Option<Pulse>, now: Instant) -> Option<StatusEnter> {
-    let pulse = (*slot)?;
-    let elapsed = now.saturating_duration_since(pulse.started);
-    let omega = std::f32::consts::TAU / STATUS_RESPONSE;
-    let settled = elapsed >= STATUS;
-    if settled {
-        *slot = None;
-        return None;
-    }
-    let t = elapsed.as_secs_f32();
-    let eased = 1.0 - (1.0 + omega * t) * (-omega * t).exp();
-    Some(StatusEnter {
-        opacity: eased,
-        offset: STATUS_SLIDE * (1.0 - eased),
-    })
-}
-
 fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f32> {
     let pulse = (*slot)?;
     let progress = pulse.progress(now, length);
