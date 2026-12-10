@@ -43,7 +43,7 @@ impl EventHandler for GatewayEvents {
                 name: guild.name,
                 available: true,
             });
-            health.seed_voice_states(guild.id, &guild.voice_states);
+            health.seed_voice_states(guild.id, &guild.voice_states, &guild.members);
         });
     }
 

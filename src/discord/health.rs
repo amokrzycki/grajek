@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use serenity::all::{ChannelId, GuildId, UserId, VoiceState};
+use serenity::all::{ChannelId, GuildId, Member, UserId, VoiceState};
 
 use crate::discord::setup::{Server, Setup, Status};
 
@@ -181,6 +181,7 @@ impl Health {
         &mut self,
         guild: GuildId,
         voice_states: &HashMap<UserId, VoiceState>,
+        members: &HashMap<UserId, Member>,
     ) {
         if matches!(self.voice_states.get(&guild), Some(GuildVoice::Seeded(_))) {
             return;
@@ -189,7 +190,10 @@ impl Health {
             .values()
             .filter_map(|state| {
                 let channel = state.channel_id?;
-                let bot = state.member.as_ref().is_some_and(|member| member.user.bot);
+                let bot = state.member.as_ref().is_some_and(|member| member.user.bot)
+                    || members
+                        .get(&state.user_id)
+                        .is_some_and(|member| member.user.bot);
                 Some((state.user_id, Occupant { channel, bot }))
             })
             .collect();
@@ -266,8 +270,10 @@ impl Health {
             return None;
         };
         let humans = members
-            .values()
-            .filter(|occupant| occupant.channel == destination.channel && !occupant.bot)
+            .iter()
+            .filter(|&(user, occupant)| {
+                *user != destination.bot && occupant.channel == destination.channel && !occupant.bot
+            })
             .count();
         Some(u32::try_from(humans).unwrap_or(u32::MAX))
     }
