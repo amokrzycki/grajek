@@ -6,7 +6,6 @@ use gpui_kit::{Pixels, px};
 
 use crate::player::{Phase, State};
 
-/// One pulse cycle per second: opacity 1 to 0.45 to 1, size 8 to 6 to 8 px.
 const CYCLE: Duration = Duration::from_secs(1);
 const REST_OPACITY: f32 = 1.;
 const DIPPED_OPACITY: f32 = 0.45;

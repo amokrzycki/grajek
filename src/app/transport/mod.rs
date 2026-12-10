@@ -264,7 +264,6 @@ impl PlayerApp {
         }
     }
 
-    /// The transport row's height, which the ready card's action slot reserves.
     pub(super) fn transport_height(window: &Window) -> Pixels {
         if compact(window) { COMPACT_ROW } else { ROW }
     }
@@ -316,7 +315,6 @@ impl PlayerApp {
             (EDGE, ROW, ACCENT_ICON)
         };
         let copy = control_copy(&self.state, self.pending, enabled);
-        // The confirmed Pause/Resume of this track springs the icon to its new glyph.
         let swap_scale = self
             .frame
             .swap_for(self.state.track_id)

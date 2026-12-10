@@ -106,7 +106,6 @@ impl PlayerApp {
                 .settle(self.state.track_id, muted, theme.foreground),
             _ => muted,
         };
-        // The confirmed Pause/Resume of this track moves the colour over SWAP.
         let color = self
             .frame
             .swap_color(self.state.track_id, theme.foreground, muted)

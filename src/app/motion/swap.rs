@@ -7,7 +7,7 @@ use super::{Frame, Pulse};
 
 /// The title and slider colours travel this far on a confirmed Pause/Resume.
 const SWAP: Duration = Duration::from_millis(200);
-/// The accent icon's swap spring: 0.8 to 1, response 0.25 s, no overshoot.
+/// Critically damped, so the icon never overshoots.
 const SWAP_RESPONSE: f32 = 0.25;
 const SWAP_FROM_SCALE: f32 = 0.8;
 const SPRING_EPSILON: f32 = 0.001;
@@ -25,7 +25,7 @@ pub(in crate::app) enum SwapWay {
 pub(in crate::app) struct SwapSample {
     pub(in crate::app) track_id: u64,
     pub(in crate::app) way: SwapWay,
-    /// The accent icon's scale, 0.8 to 1.
+    /// The accent icon's scale.
     pub(in crate::app) scale: f32,
     /// The colour progress between the rests, eased 0 to 1.
     pub(in crate::app) color: f32,
@@ -67,7 +67,6 @@ impl Frame {
     }
 }
 
-/// Samples the icon spring and the colour progress of a confirmed Pause/Resume.
 pub(super) fn sample_swap(slot: &mut Option<SwapPulse>, now: Instant) -> Option<SwapSample> {
     let current = (*slot)?;
     let SwapPulse {
