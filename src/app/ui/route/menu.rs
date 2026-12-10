@@ -70,7 +70,7 @@ impl PlayerApp {
             .flex()
             .flex_none()
             .items_center()
-            .h(crate::style::size::CAPSULE)
+            .h(crate::style::size::ROUTE_CAPSULE)
             .px(px(8.))
             .rounded_full()
             .bg(theme.secondary)
@@ -86,7 +86,7 @@ impl PlayerApp {
                 .aria_label(format!("{count} listening"))
                 .child(
                     Icon::new(AudioIcon::Users)
-                        .size(crate::style::size::CAPSULE_ICON)
+                        .size(crate::style::size::ROUTE_CAPSULE_ICON)
                         .flex_none()
                         .text_color(theme.muted_foreground),
                 )

@@ -1,6 +1,6 @@
 use super::support::{frame, tab_until, wheel_at};
 use super::*;
-use crate::app::motion::{ARRIVAL, CALLOUT, MARK, SAVED};
+use crate::app::motion::{ARRIVAL, CALLOUT, MARK, SAVED, STATUS};
 use crate::app::motion::{Frame, REST_SIZE, SHIFT_WAIT, SwapWay};
 use crate::favorites::{FavoriteEntry, FavoriteResult};
 use crate::player::Placement;
@@ -430,7 +430,7 @@ fn the_mark_does_not_refire_on_unrelated_snapshots(cx: &mut TestAppContext) {
         &states,
     );
     assert!(has_mark(cx, window, &view, 99));
-    cx.executor().advance_clock(MARK);
+    cx.executor().advance_clock(STATUS.max(MARK));
     assert_eq!(frame(cx, window, &view), Frame::default());
     settle_state(
         cx,
@@ -450,6 +450,44 @@ fn the_mark_does_not_refire_on_unrelated_snapshots(cx: &mut TestAppContext) {
         "a retained result is not a new confirmation"
     );
     assert_eq!(frame(cx, window, &view), Frame::default());
+}
+
+#[gpui_kit::test]
+fn the_entrance_does_not_replay_when_the_status_text_moves(cx: &mut TestAppContext) {
+    let (window, view, mut received, states) = open(cx, with_lists(Phase::Ready, 6, 0));
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.input(CANONICAL, cx);
+        window.press("ctrl-enter", cx);
+    });
+    assert!(received.try_recv().is_ok());
+    let mut acknowledged = with_lists(Phase::Ready, 6, 0);
+    acknowledged.queue.push(entry(99, CANONICAL, "Aqua"));
+    settle_state(
+        cx,
+        window,
+        answered(acknowledged.clone(), 1, Some(99)),
+        &states,
+    );
+    assert_eq!(status(cx, window), "Added as #7, Aqua");
+    assert!(
+        frame(cx, window, &view).status_enter().is_some(),
+        "the confirmation starts the entrance"
+    );
+    cx.executor().advance_clock(STATUS.max(MARK));
+    assert_eq!(frame(cx, window, &view), Frame::default());
+
+    // The queue advances before it: "Added as #8" replaces "Added as #7" for the
+    // same confirmed entry, and the entrance must not replay.
+    let mut advanced = acknowledged;
+    advanced.queue.insert(0, entry(98, CANONICAL, "Brass"));
+    settle_state(cx, window, answered(advanced, 1, Some(99)), &states);
+    assert_eq!(status(cx, window), "Added as #8, Aqua");
+    assert_eq!(
+        frame(cx, window, &view),
+        Frame::default(),
+        "a text change inside one confirmation is not a new one"
+    );
 }
 
 #[gpui_kit::test]

@@ -10,6 +10,7 @@ use gpui_kit::{App, Context, Div, Hsla, Styled, Window, px};
 
 mod pulse;
 mod reveal;
+mod status;
 mod swap;
 
 use super::PlayerApp;
@@ -44,6 +45,22 @@ pub(super) const SHIFT_WAIT: Duration = Duration::from_secs(2);
 const MARK_PEAK: f32 = 0.16;
 const VIEW_SLIDE: f32 = 12.0;
 
+/// The critically damped spring both entrances share: 0 to 1 with the given
+/// response, x(t) = 1 - (1 + ωt)e^(-ωt), no overshoot.
+pub(super) fn spring_progress(elapsed: Duration, response: f32) -> f32 {
+    let omega = std::f32::consts::TAU / response;
+    let t = elapsed.as_secs_f32();
+    1.0 - (1.0 + omega * t) * (-omega * t).exp()
+}
+
+/// Springs settle only once their length has passed and the remaining distance is
+/// below one part in a thousand.
+pub(super) const SPRING_EPSILON: f32 = 0.001;
+
+pub(super) fn spring_settled(elapsed: Duration, length: Duration, progress: f32) -> bool {
+    elapsed >= length && (1.0 - progress) < SPRING_EPSILON
+}
+
 /// The edge the incoming surface enters from: Settings arrives from the right,
 /// the player returns from the left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,6 +89,11 @@ pub(super) struct Crossfade {
     pub(super) progress: f32,
 }
 
+#[cfg(test)]
+pub(super) use status::STATUS;
+/// The composer's status capsule entrance: opacity and vertical offset.
+pub(super) use status::StatusEnter;
+
 /// What this frame should look like. `Default` is the resting presentation.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Frame {
@@ -85,6 +107,7 @@ pub(super) struct Frame {
     pub(super) pulse: Option<DotSample>,
     pub(super) swap: Option<SwapSample>,
     pub(super) listeners: Option<Crossfade>,
+    pub(super) status: Option<StatusEnter>,
 }
 
 impl Frame {
@@ -121,6 +144,11 @@ impl Frame {
 
     pub(super) fn error_fade(&self) -> Option<f32> {
         self.error.map(ease_out_cubic)
+    }
+
+    /// The confirmed-status capsule's entrance, `None` at rest.
+    pub(super) fn status_enter(&self) -> Option<StatusEnter> {
+        self.status
     }
 
     pub(super) fn notice_fade(&self) -> Option<f32> {
@@ -161,6 +189,7 @@ pub(super) struct Motion {
     notice: Option<Pulse>,
     view: Option<(Direction, Pulse)>,
     swap: Option<SwapPulse>,
+    status: Option<Pulse>,
     pulse: PlayingPulse,
     /// The entry the user asked to move, its position then, and when.
     shift: Option<(u64, usize, Instant)>,
@@ -248,11 +277,28 @@ impl Motion {
         self.view = Some((direction, Pulse { started: now }));
     }
 
+    pub(super) fn status_shown(&mut self, now: Instant) {
+        self.status = Some(Pulse { started: now });
+    }
+
     /// Samples the clock and asks for the next frame only while a pulse runs.
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
         if cx.reduce_motion() {
-            *self = Self::default();
-            return Frame::default();
+            // Reduced motion keeps the capsule's plain 150 ms fade; nothing else moves.
+            let now = cx.background_executor().now();
+            let fading = sample(&mut self.status, now, CALLOUT);
+            *self = Self {
+                status: self.status,
+                ..Self::default()
+            };
+            let frame = Frame {
+                status: fading.map(status::fade),
+                ..Frame::default()
+            };
+            if frame != Frame::default() {
+                window.request_animation_frame();
+            }
+            return frame;
         }
         let now = cx.background_executor().now();
         let saved = self.saved.as_ref().and_then(|(url, pulse)| {
@@ -274,6 +320,7 @@ impl Motion {
             swap: sample_swap(&mut self.swap, now),
             listeners: sample_keyed(&mut self.listeners, now, LISTENERS)
                 .map(|(from, progress)| Crossfade { from, progress }),
+            status: status::sample_enter(&mut self.status, now),
         };
         if frame != Frame::default() {
             window.request_animation_frame();
@@ -295,6 +342,8 @@ fn sample_keyed<K: Copy>(
     progress.map(|progress| (key, progress))
 }
 
+/// The capsule entrance: a critically damped spring with a 0.25 s response slides
+/// 4 px up while fading in, sampled until it settles.
 fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f32> {
     let pulse = (*slot)?;
     let progress = pulse.progress(now, length);
@@ -322,6 +371,13 @@ impl PlayerApp {
                 .view_entered(direction, cx.background_executor().now());
         }
         self.shown_view = Some(self.settings_open);
+        let status = self.composer_status_key(cx);
+        if status != self.shown_status {
+            if status.is_some() {
+                self.motion.status_shown(cx.background_executor().now());
+            }
+            self.shown_status = status;
+        }
         self.sample_reveals(window, cx);
         self.motion.frame(window, cx)
     }

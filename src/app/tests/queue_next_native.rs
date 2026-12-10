@@ -261,7 +261,7 @@ pub(super) async fn drive_case(
                     "Move for a consumed entry: acknowledged without a claim, no error text.",
                 );
             } else {
-                assert!(fixture.status(cx).starts_with("Moved to next · "));
+                assert!(fixture.status(cx).starts_with("Moved to next, "));
                 if name != "qn-move" {
                     let (focused, visible) = cx
                         .update_window(fixture.window, |_, window, _| {
@@ -309,7 +309,7 @@ pub(super) async fn drive_case(
                 Some(reply.queue[0].id),
             ));
             fixture.settle(500).await;
-            assert!(fixture.status(cx).starts_with("Queued next · "));
+            assert!(fixture.status(cx).starts_with("Queued next, "));
             fixture.record(
                 name,
                 "History Queue next: one request, claim only after the acknowledgement.",
@@ -342,7 +342,7 @@ pub(super) async fn drive_case(
                 .send_replace(answered(reply, request, Some(id)));
             fixture.settle(500).await;
             let status = fixture.status(cx);
-            assert!(status.starts_with("Queued next · "), "{name}: {status}");
+            assert!(status.starts_with("Queued next, "), "{name}: {status}");
             assert_eq!(status.contains(NOTE), name == "qn-repeat-track");
             fixture.record(name, "Composer Queue next: one request, active or preparing track untouched, claim only after the acknowledgement.");
         }

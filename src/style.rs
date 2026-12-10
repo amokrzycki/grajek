@@ -30,13 +30,29 @@ pub mod size {
     /// The route menu's width.
     pub const MENU: Pixels = px(300.);
     /// The route capsule's height.
-    pub const CAPSULE: Pixels = px(18.);
+    pub const ROUTE_CAPSULE: Pixels = px(18.);
     /// The route capsule's users icon.
-    pub const CAPSULE_ICON: Pixels = px(13.);
+    pub const ROUTE_CAPSULE_ICON: Pixels = px(13.);
     /// The Save heart button's edge.
     pub const HEART: Pixels = px(24.);
     /// The Save heart icons inside the button.
     pub const HEART_ICON: Pixels = px(18.);
+    /// The pill-shaped field.
+    pub const FIELD: Pixels = px(36.);
+    /// The fixed row and the trailing button's hit area.
+    pub const ROW: Pixels = px(32.);
+    /// The trailing button's visual circle.
+    pub const TRAILING: Pixels = px(26.);
+    /// The leading recognition and status capsule icons.
+    pub const ICON: Pixels = px(16.);
+    /// The trailing button's icon.
+    pub const TRAILING_ICON: Pixels = px(14.);
+    /// The row's action and status capsules.
+    pub const CAPSULE: Pixels = px(28.);
+    pub const CAPSULE_TEXT: Pixels = px(13.);
+    pub const CAPSULE_GAP: Pixels = px(6.);
+    /// One search result row.
+    pub const RESULT_ROW: Pixels = px(52.);
 }
 
 /// Text sizes the theme slots do not cover.

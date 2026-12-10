@@ -1,18 +1,16 @@
 //! Playlist import: the composer action and its controller request.
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::ButtonVariants};
-use gpui_kit::{
-    Context, Focusable, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
-    prelude::FluentBuilder,
-};
+use gpui_kit::component::Disableable;
+use gpui_kit::component::button::Button;
+use gpui_kit::{Context, Focusable, InteractiveElement, Window};
 
 use crate::player::Command;
 use crate::playlist::ImportStatus;
 
+use super::super::PlayerApp;
 use super::super::ui::help::HelpExt;
 use super::super::ui::menu::Activate;
-use super::PlayerApp;
+use super::LinkKind;
 
 impl PlayerApp {
     fn import_playlist(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -36,55 +34,31 @@ impl PlayerApp {
         }
     }
 
-    /// Import playlist, or Cancel import while one runs. A playlist link in the field gives it
-    /// the accent; otherwise it stays a quiet action beside Add to queue.
-    pub(super) fn import_button(
-        &self,
-        playlist_link: bool,
-        cx: &Context<Self>,
-    ) -> impl IntoElement {
+    pub(super) fn import_capsule(&self, narrow: bool, cx: &Context<Self>) -> Button {
         let running = self.state.import == ImportStatus::Importing;
-        let label = if running {
-            "Cancel import"
+        let playlist = LinkKind::of(&self.input_text(cx)).is_playlist();
+        let (name, short) = if running {
+            ("Cancel import", "Cancel")
         } else {
-            "Import playlist"
+            ("Import playlist", "Import")
         };
-        div()
-            .flex_none()
-            .track_focus(&self.import_focus)
-            .tab_stop(false)
-            .child(
-                self.focus
-                    .button("import-playlist")
-                    .key_context("PlayerMenuControl")
-                    .on_action(cx.listener(|this, _: &Activate, window, cx| {
-                        this.import_playlist(window, cx);
-                    }))
-                    .icon(if running {
-                        IconName::Close
-                    } else {
-                        IconName::Import
-                    })
-                    .label(label)
-                    .accessibility_label(label)
-                    .help(
-                        if running {
-                            "Stop the playlist import; tracks already found stay queued.".to_owned()
-                        } else {
-                            format!(
-                                "Add the playlist in the link to the queue, up to {} tracks. Never interrupts playback.",
-                                crate::playlist::ENTRY_LIMIT
-                            )
-                        },
-                        &self.help,
+        self.fitted_capsule("import-playlist", name, short, narrow)
+            .key_context("PlayerMenuControl")
+            .on_action(cx.listener(|this, _: &Activate, window, cx| {
+                this.import_playlist(window, cx);
+            }))
+            .help(
+                if running {
+                    "Stop the playlist import; tracks already found stay queued.".to_owned()
+                } else {
+                    format!(
+                        "Add the playlist in the link to the queue, up to {} tracks. Never interrupts playback.",
+                        crate::playlist::ENTRY_LIMIT
                     )
-                    .ghost()
-                    .small()
-                    .when(playlist_link && !running, |button| {
-                        button.text_color(cx.theme().primary)
-                    })
-                    .disabled(self.import_pending || (!running && !self.state.can_import()))
-                    .on_click(cx.listener(|this, _, window, cx| this.import_playlist(window, cx))),
+                },
+                &self.help,
             )
+            .disabled(self.import_pending || (!running && (!playlist || !self.state.can_import())))
+            .on_click(cx.listener(|this, _, window, cx| this.import_playlist(window, cx)))
     }
 }

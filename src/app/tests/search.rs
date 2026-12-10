@@ -31,9 +31,9 @@ fn explicit_submission_selection_and_acknowledged_enqueue(cx: &mut TestAppContex
     states.send_replace(snapshot(Phase::Ready, results()));
     settle(cx, window);
     assert!(present(cx, window, "search-row-0"));
-    click(cx, window, "search-play");
-    click(cx, window, "search-enqueue");
-    assert!(received.try_recv().is_err());
+    // Nothing is selected: the row offers the choose hint, not actions.
+    assert!(!present(cx, window, "search-play"));
+    assert_eq!(status(cx, window), "Choose a result to play or queue it.");
     click(cx, window, "search-row-0");
     assert!(received.try_recv().is_err());
     click(cx, window, "search-enqueue");
@@ -62,9 +62,42 @@ fn explicit_submission_selection_and_acknowledged_enqueue(cx: &mut TestAppContex
     assert!(!present(cx, window, "search-cancel"));
     assert_eq!(
         status(cx, window),
-        "Added to queue · #1 · Loading title…",
+        "Added as #1, Loading title…",
         "the accepted result is confirmed in the composer"
     );
+}
+
+#[gpui_kit::test]
+fn the_query_hint_shows_once_and_never_as_a_failure_alert(cx: &mut TestAppContext) {
+    let (window, _view, mut received, states) = open(cx, state(Phase::Ready));
+    submit(cx, window, &mut received);
+    states.send_replace(snapshot(Phase::Ready, results()));
+    settle(cx, window);
+    act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+    settle(cx, window);
+    assert_eq!(
+        status(cx, window),
+        "Search, then select a result to add or queue next.",
+        "the hint speaks once, as the row's Note"
+    );
+    assert!(
+        !present(cx, window, "search-action-status-text"),
+        "local guidance is never painted as the controller's failure alert"
+    );
+}
+
+#[gpui_kit::test]
+fn a_single_result_reads_1_result(cx: &mut TestAppContext) {
+    let (window, _view, mut received, states) = open(cx, state(Phase::Ready));
+    submit(cx, window, &mut received);
+    let mut single = snapshot(Phase::Ready, results());
+    let SearchPhase::Results(found) = &mut single.search.phase else {
+        unreachable!()
+    };
+    found.items.truncate(1);
+    states.send_replace(single);
+    settle(cx, window);
+    assert_eq!(text(cx, window, "search-heading"), "1 result");
 }
 
 #[gpui_kit::test]
@@ -107,9 +140,10 @@ fn geometry_and_keyboard_selection_stay_inside_the_clipped_list(cx: &mut TestApp
         assert!(list.size.height >= px(44.), "{width}: {list:?}");
         assert!(first.top() >= list.top() && first.bottom() <= list.bottom());
         assert!(
-            bounds(cx, window, "search-actions").bottom()
-                <= bounds(cx, window, "audio-footer").top()
+            !present(cx, window, "search-actions"),
+            "{width}: the row waits for a selection"
         );
+        assert_eq!(status(cx, window), "Choose a result to play or queue it.");
         tab_until(cx, window, "search-row-0");
         act(cx, window, |window, cx| {
             window.press("end", cx);
@@ -117,6 +151,19 @@ fn geometry_and_keyboard_selection_stay_inside_the_clipped_list(cx: &mut TestApp
         });
         assert!(received.try_recv().is_err());
         settle(cx, window);
+        let actions = bounds(cx, window, "search-actions");
+        assert!(
+            actions.bottom() <= bounds(cx, window, "audio-footer").top(),
+            "{width}: the composer row keeps the capsules above the footer"
+        );
+        for id in ["search-play", "search-enqueue", "search-enqueue-next"] {
+            let rect = bounds(cx, window, id);
+            assert!(
+                rect.right() <= actions.right() && rect.left() >= actions.left(),
+                "{width}: {id}"
+            );
+            assert!(rect.bottom() <= actions.bottom() && rect.top() >= actions.top());
+        }
         let final_row = bounds(cx, window, "search-row-4");
         assert!(
             final_row.top() >= list.top() && final_row.bottom() <= list.bottom(),
@@ -261,7 +308,7 @@ fn selection_marks_the_row_with_an_inside_border_that_keeps_every_row_box(cx: &m
     let neighbour = bounds(cx, window, "search-row-1");
     let title = bounds(cx, window, "search-title-0");
     let neighbour_title = bounds(cx, window, "search-title-1");
-    assert_eq!(row.size.height, px(44.));
+    assert_eq!(row.size.height, px(52.));
     assert_eq!(
         title.left(),
         neighbour_title.left(),
@@ -272,7 +319,10 @@ fn selection_marks_the_row_with_an_inside_border_that_keeps_every_row_box(cx: &m
     let selected_row = bounds(cx, window, "search-row-0");
     let selected_title = bounds(cx, window, "search-title-0");
     assert_eq!(selected_row.origin, row.origin);
-    assert_eq!(selected_row.size, row.size, "the border stays inside 44px");
+    assert_eq!(
+        selected_row.size, row.size,
+        "the border stays inside the row"
+    );
     assert_eq!(
         bounds(cx, window, "search-row-1"),
         neighbour,
