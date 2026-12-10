@@ -191,6 +191,7 @@ impl Discord {
         self.health_tx.send_modify(|health| {
             health.setup.destination = Some(destination);
             health.setup.status = Status::Ready;
+            health.recount();
         });
         Ok(())
     }

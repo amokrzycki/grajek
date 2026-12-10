@@ -1,6 +1,7 @@
 use serenity::{
     all::{
-        ConnectionStage, Context, EventHandler, Ready, ShardStageUpdateEvent, UserId, VoiceState,
+        ConnectionStage, Context, EventHandler, Ready, ResumedEvent, ShardStageUpdateEvent, UserId,
+        VoiceState,
     },
     async_trait,
 };
@@ -32,6 +33,17 @@ impl EventHandler for GatewayEvents {
     }
 
     async fn guild_create(&self, _: Context, guild: serenity::all::Guild, _: Option<bool>) {
+        let voice_states: Vec<_> = guild
+            .voice_states
+            .values()
+            .map(|state| {
+                (
+                    state.user_id,
+                    state.channel_id,
+                    state.member.as_ref().is_some_and(|member| member.user.bot),
+                )
+            })
+            .collect();
         self.health.send_modify(|health| {
             if health.session_epoch != self.epoch {
                 return;
@@ -41,6 +53,7 @@ impl EventHandler for GatewayEvents {
                 name: guild.name,
                 available: true,
             });
+            health.seed_voice_states(guild.id, voice_states);
         });
     }
 
@@ -139,6 +152,7 @@ impl EventHandler for GatewayEvents {
                 health.voice_requested = false;
                 health.voice_retry = false;
                 health.voice_epoch = health.voice_epoch.wrapping_add(1);
+                health.recount();
             }
         });
     }
@@ -155,23 +169,38 @@ impl EventHandler for GatewayEvents {
             } else {
                 Some("Discord gateway reconnecting. Check the network.".into())
             };
+            if !connected {
+                health.hide_listeners();
+            }
+        });
+    }
+
+    async fn resume(&self, _: Context, _: ResumedEvent) {
+        self.health.send_if_modified(|health| {
+            health.session_epoch == self.epoch && health.hide_listeners()
         });
     }
 
     async fn voice_state_update(&self, _: Context, _: Option<VoiceState>, new: VoiceState) {
-        if new.user_id == self.user {
-            self.health.send_if_modified(|health| {
-                if health.session_epoch != self.epoch {
-                    return false;
-                }
+        self.health.send_if_modified(|health| {
+            if health.session_epoch != self.epoch {
+                return false;
+            }
+            let bot = new.member.as_ref().is_some_and(|member| member.user.bot);
+            let mut modified = new.guild_id.is_some_and(|guild| {
+                health.track_voice_state(guild, new.user_id, new.channel_id, bot)
+            });
+            if new.user_id == self.user {
                 let Some(destination) = &health.setup.destination else {
-                    return false;
+                    return modified;
                 };
                 if new.guild_id != Some(destination.guild) {
-                    return false;
+                    return modified;
                 }
-                health.voice_state(&new.session_id, new.channel_id == Some(destination.channel))
-            });
-        }
+                modified |= health
+                    .voice_state(&new.session_id, new.channel_id == Some(destination.channel));
+            }
+            modified
+        });
     }
 }

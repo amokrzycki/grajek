@@ -1,6 +1,11 @@
-use serenity::all::GuildId;
+use std::collections::HashMap;
+
+use serenity::all::{ChannelId, GuildId, UserId};
 
 use crate::discord::setup::{Server, Setup, Status};
+
+/// Who sits in which voice channel, per guild, as the gateway reports it.
+type VoiceStates = HashMap<GuildId, HashMap<UserId, (ChannelId, bool)>>;
 
 #[derive(Clone, Default)]
 #[expect(
@@ -21,6 +26,11 @@ pub struct Health {
     pub voice_requested: bool,
     // Session IDs are compared for stale-event protection, never displayed or logged.
     pub voice_session: Option<String>,
+    /// Humans in the destination channel. None until the gateway reports a complete
+    /// picture of the channel, after the destination changes and while disconnected.
+    pub listeners: Option<u32>,
+    // Only the count ever reaches the UI; names and IDs never leave the Discord layer.
+    pub(crate) voice_states: VoiceStates,
 }
 
 impl Health {
@@ -61,6 +71,7 @@ impl Health {
             self.voice_retry = false;
             self.voice_epoch = self.voice_epoch.wrapping_add(1);
         }
+        self.recount();
         if self.setup.browsing == Some(guild) {
             self.setup.channels.clear();
         }
@@ -145,6 +156,97 @@ impl Health {
         self.voice_epoch = self.voice_epoch.wrapping_add(1);
         self.voice_error = Some("Bot left or was moved from the configured voice channel. Check permissions, then press Next or Play URL.".into());
         true
+    }
+
+    /// A `GUILD_CREATE` carries every voice state of one guild, so the count may be
+    /// shown again after a resume or a reconnect. The seed replaces the old picture.
+    pub(super) fn seed_voice_states(
+        &mut self,
+        guild: GuildId,
+        states: Vec<(UserId, Option<ChannelId>, bool)>,
+    ) {
+        let seeded = states
+            .into_iter()
+            .filter_map(|(user, channel, bot)| channel.map(|channel| (user, (channel, bot))))
+            .collect();
+        self.voice_states.insert(guild, seeded);
+        if self.destination_is(guild) {
+            self.recount();
+        }
+    }
+
+    /// One voice-state event. Only an event touching the destination channel can
+    /// change the count; returns whether it did, so the UI is never woken without
+    /// a new count to show.
+    pub(super) fn track_voice_state(
+        &mut self,
+        guild: GuildId,
+        user: UserId,
+        channel: Option<ChannelId>,
+        bot: bool,
+    ) -> bool {
+        let members = self.voice_states.entry(guild).or_default();
+        let before = members.get(&user).map(|(channel, _)| *channel);
+        match channel {
+            Some(channel) => {
+                members.insert(user, (channel, bot));
+            }
+            None => {
+                members.remove(&user);
+            }
+        }
+        let touched = self.setup.destination.as_ref().is_some_and(|destination| {
+            destination.guild == guild
+                && (before == Some(destination.channel) || channel == Some(destination.channel))
+        });
+        if !touched {
+            return false;
+        }
+        let count = self.count();
+        if self.listeners == count {
+            return false;
+        }
+        self.listeners = count;
+        true
+    }
+
+    /// A resume cannot be confirmed, so a count carried across it stops being shown
+    /// until a `GUILD_CREATE` or a destination-channel event reseeds it.
+    pub(super) fn hide_listeners(&mut self) -> bool {
+        if self.listeners.is_none() {
+            return false;
+        }
+        self.listeners = None;
+        true
+    }
+
+    /// Recomputes the count for the destination as it stands now.
+    pub(super) fn recount(&mut self) {
+        self.listeners = self.count();
+    }
+
+    fn destination_is(&self, guild: GuildId) -> bool {
+        self.setup
+            .destination
+            .as_ref()
+            .is_some_and(|destination| destination.guild == guild)
+    }
+
+    /// Humans in the destination channel. Bot accounts never count, which also
+    /// excludes Grajek itself.
+    fn count(&self) -> Option<u32> {
+        if !self.gateway {
+            return None;
+        }
+        let destination = self.setup.destination.as_ref()?;
+        let members = self.voice_states.get(&destination.guild)?;
+        u32::try_from(
+            members
+                .values()
+                .filter(|(channel, bot)| *channel == destination.channel && !*bot)
+                .count(),
+        )
+        .ok()
     }
 
     pub fn error(&self) -> Option<String> {
