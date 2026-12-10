@@ -31,7 +31,6 @@ impl PlayerApp {
             .p(if compact(window) { px(12.) } else { px(16.) })
     }
 
-    /// The card's body below the route row, dimmed while the route menu is open.
     fn card_body(&self) -> gpui_kit::Div {
         div()
             .flex()

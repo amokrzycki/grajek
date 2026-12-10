@@ -40,7 +40,6 @@ impl PlayerApp {
         cx.notify();
     }
 
-    /// Opens the settings surface from the route row.
     fn open_route_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.retire_search(cx);
         self.help.dismiss(cx);

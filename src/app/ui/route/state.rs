@@ -24,7 +24,7 @@ pub(super) fn connection(route: RouteState) -> &'static str {
 pub(super) enum RouteState {
     /// Joined to the chosen channel.
     Connected,
-    /// The bot sits in the channel with nothing playing.
+    /// Discord is reachable but the bot is not in voice.
     VoiceIdle,
     Joining,
     Leaving,
@@ -35,7 +35,6 @@ pub(super) enum RouteState {
     NoBot,
 }
 
-/// The channel name the pill can name, from the confirmed destination.
 pub(super) fn channel_name(state: &State) -> Option<String> {
     state
         .setup
@@ -94,7 +93,6 @@ pub(super) fn pill_text(state: &State, route: RouteState) -> String {
     }
 }
 
-/// The chip beside the pill; the listening count joins it in #38.
 pub(super) fn capsule_text(route: RouteState) -> Option<&'static str> {
     (route == RouteState::VoiceIdle).then_some("Voice idle")
 }

@@ -24,7 +24,6 @@ fn footnote(text: &'static str) -> gpui_kit::Div {
     div().text_xs().line_height(px(16.)).child(text)
 }
 
-/// The footnote label above a destination selector, dimmed while it is unusable.
 pub(in crate::app) fn destination_label(
     text: &'static str,
     dim: bool,
@@ -99,7 +98,6 @@ impl PlayerApp {
             .disabled(unusable)
     }
 
-    /// The server Select alone, shared by Settings and the route menu.
     pub(in crate::app) fn server_select(
         &self,
         window: &Window,
@@ -116,7 +114,6 @@ impl PlayerApp {
         .placeholder("Choose a server")
     }
 
-    /// The voice channel Select alone, shared by Settings and the route menu.
     pub(in crate::app) fn channel_select(
         &self,
         window: &Window,
