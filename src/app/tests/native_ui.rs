@@ -273,6 +273,18 @@ fn native_player_redesign_evidence() {
                             channel_name: "Music room".into(),
                         });
                     }
+                    if name == "route-menu" {
+                        snapshot.setup.servers = vec![crate::discord::setup::Server {
+                            id: serenity::all::GuildId::new(2),
+                            name: "Friends’ listening room".into(),
+                            available: true,
+                        }];
+                        snapshot.setup.channels = vec![crate::discord::setup::Channel {
+                            id: serenity::all::ChannelId::new(3),
+                            name: "Music room".into(),
+                            reason: None,
+                        }];
+                    }
                     if name == "permission" { snapshot.setup.channels[2].name = "Private listening room · 夜の音楽 · A very long unavailable channel name".into(); }
                     if name == "confirmation" { snapshot.confirm_setup = true; snapshot.phase = Phase::Paused; snapshot.track = playing(Phase::Paused, Some("Nils Frahm — Says"), 84).track; snapshot.voice_connected = true; }
                     // ROW_HEIGHT is 44px and the taller 2.0 windows fit roughly three

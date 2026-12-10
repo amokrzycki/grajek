@@ -130,3 +130,27 @@ fn the_menu_names_the_playing_destination_in_full_lines(cx: &mut TestAppContext)
         "the server line keeps its height instead of collapsing to a clipped fragment"
     );
 }
+
+#[gpui_kit::test]
+fn the_menu_selects_show_the_playing_destination(cx: &mut TestAppContext) {
+    let mut snapshot = playing(Phase::Playing, Some("Says"), 84);
+    snapshot.voice_connected = true;
+    snapshot.setup = configured().setup;
+    snapshot.setup.browsing = None;
+    let (window, view, _, _) = open(cx, snapshot);
+    click(cx, window, "route-pill");
+    settle(cx, window);
+    cx.update(|cx| {
+        let app = view.read(cx);
+        assert_eq!(
+            app.server_select.read(cx).selected_value(),
+            Some(&2),
+            "the server Select names the playing destination's guild"
+        );
+        assert_eq!(
+            app.channel_select.read(cx).selected_value(),
+            Some(&3),
+            "the channel Select names the playing destination's channel"
+        );
+    });
+}

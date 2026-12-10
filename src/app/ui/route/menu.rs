@@ -26,6 +26,9 @@ impl PlayerApp {
     /// Opens or closes the route menu; no other popup may stay open beside it.
     fn set_route_menu(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.popup = open.then_some(Popup::Route);
+        if open {
+            self.sync_selectors(window, cx);
+        }
         self.help.dismiss(cx);
         if open && window.last_input_was_keyboard() {
             cx.on_next_frame(window, |this, window, cx| {
