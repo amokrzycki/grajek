@@ -160,7 +160,7 @@ fn native_player_redesign_evidence() {
         })).expect("native window");
         let executor = cx.background_executor().clone();
         cx.spawn(async move |cx| {
-            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "channel-line"];
+            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "stage-playing", "stage-paused", "stage-live", "channel-line"];
             cases.extend(super::native_search::CASES);
             cases.extend(super::native_favorites::CASES);
             cases.extend(super::queue_next_native::CASES);
@@ -214,13 +214,26 @@ fn native_player_redesign_evidence() {
                         }
                         if name == "idle-history" { snapshot.history = with_lists(Phase::Ready, 0, 12).history; }
                         snapshot
-                    } else if matches!(name, "stage-joining" | "stage-preparing" | "stage-error") {
+                    } else if matches!(name, "stage-joining" | "stage-preparing" | "stage-error" | "stage-playing" | "stage-paused" | "stage-live") {
                         let phase = match name {
                             "stage-joining" => Phase::Connecting,
                             "stage-preparing" => Phase::Resolving,
+                            "stage-playing" => Phase::Playing,
+                            "stage-paused" => Phase::Paused,
                             _ => Phase::Error,
                         };
                         let mut snapshot = with_lists(phase, 12, 12);
+                        if matches!(name, "stage-playing" | "stage-paused" | "stage-live") {
+                            let mut track = playing(phase, Some("Nils Frahm — Says (Live at the Funkhaus Berlin)"), 84).track;
+                            if name == "stage-live" && let Some(track) = &mut track {
+                                // A live stream has no duration and cannot be seeked.
+                                track.duration = None;
+                                track.seekable = false;
+                            }
+                            snapshot.track = track;
+                            snapshot.track_id = 1;
+                            snapshot.position = Duration::from_secs(84);
+                        }
                         if name == "stage-error" {
                             snapshot.error = Some("Offline fixture: cannot join Discord voice. Check Connect/Speak permissions and channel capacity.".into());
                         }

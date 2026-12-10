@@ -49,10 +49,15 @@ pub(in crate::app) enum Listening {
     Stage(StagePhase),
 }
 
-/// The mark beside the state word in the times row.
+/// The mark beside the state word in the times row. The dot is decorative: the
+/// word carries the state, so the mark is hidden from accessibility.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum StateMark {
-    Dot(Hsla),
+    Dot {
+        color: Hsla,
+        opacity: f32,
+        size: Pixels,
+    },
     Ellipsis,
     Alert,
 }

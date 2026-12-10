@@ -6,13 +6,16 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::animation::{Lerp, ease_out_cubic};
-use gpui_kit::{App, Context, Div, Hsla, Styled, Window, px};
+use gpui_kit::{App, Context, Div, Hsla, Pixels, Styled, Window, px};
 
+mod pulse;
 mod reveal;
 
 use super::PlayerApp;
-use crate::player::State;
+use crate::player::{Phase, State};
 
+use pulse::PlayingPulse;
+pub(super) use pulse::REST_SIZE;
 pub(super) use reveal::{HeightReveals, RevealFrame};
 
 pub(super) const MENU_ENTER: Duration = Duration::from_millis(120);
@@ -22,11 +25,17 @@ pub(super) const REVEAL: Duration = Duration::from_millis(180);
 pub(super) const ARRIVAL: Duration = Duration::from_millis(200);
 pub(super) const SAVED: Duration = Duration::from_millis(200);
 pub(super) const MARK: Duration = Duration::from_millis(240);
+/// The title and slider colours travel this far on a confirmed Pause/Resume.
+pub(super) const SWAP: Duration = Duration::from_millis(200);
 
 /// A move request the controller has not answered within this long is forgotten.
 pub(super) const SHIFT_WAIT: Duration = Duration::from_secs(2);
 const MARK_PEAK: f32 = 0.16;
 const VIEW_SLIDE: f32 = 12.0;
+/// The accent icon's swap spring: 0.8 to 1, response 0.25 s, no overshoot.
+const SWAP_RESPONSE: f32 = 0.25;
+const SWAP_FROM_SCALE: f32 = 0.8;
+const SPRING_EPSILON: f32 = 0.001;
 
 /// The edge the incoming surface enters from: Settings arrives from the right,
 /// the player returns from the left.
@@ -49,6 +58,25 @@ impl Pulse {
     }
 }
 
+/// The direction of a confirmed Pause/Resume of the same track.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SwapWay {
+    Pausing,
+    Resuming,
+}
+
+/// The confirmed Pause/Resume of one track: the accent icon springs to its new
+/// glyph while the title and slider colours travel between their rests.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct SwapSample {
+    pub(super) track_id: u64,
+    pub(super) way: SwapWay,
+    /// The accent icon's scale, 0.8 to 1.
+    pub(super) scale: f32,
+    /// The colour progress between the rests, eased 0 to 1.
+    pub(super) color: f32,
+}
+
 /// What this frame should look like. `Default` is the resting presentation.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Frame {
@@ -58,6 +86,9 @@ pub(super) struct Frame {
     error: Option<f32>,
     notice: Option<f32>,
     view: Option<(Direction, f32)>,
+    /// The Playing dot while it pulses: opacity and size.
+    pub(super) pulse: Option<(f32, Pixels)>,
+    pub(super) swap: Option<SwapSample>,
 }
 
 impl Frame {
@@ -82,6 +113,19 @@ impl Frame {
         match &self.saved {
             Some((key, progress)) if key == url => from.lerp(&rest, ease_out_cubic(*progress)),
             _ => rest,
+        }
+    }
+
+    /// The colour between the Playing and Paused rests while `track_id`'s
+    /// confirmed Pause/Resume travels.
+    pub(super) fn swap_color(&self, track_id: u64, playing: Hsla, paused: Hsla) -> Option<Hsla> {
+        let swap = self.swap?;
+        if swap.track_id != track_id {
+            return None;
+        }
+        match swap.way {
+            SwapWay::Pausing => Some(playing.lerp(&paused, swap.color)),
+            SwapWay::Resuming => Some(paused.lerp(&playing, swap.color)),
         }
     }
 
@@ -119,6 +163,8 @@ pub(super) struct Motion {
     error: Option<Pulse>,
     notice: Option<Pulse>,
     view: Option<(Direction, Pulse)>,
+    swap: Option<(u64, SwapWay, Pulse)>,
+    pulse: PlayingPulse,
     /// The entry the user asked to move, its position then, and when.
     shift: Option<(u64, usize, Instant)>,
 }
@@ -150,6 +196,18 @@ impl Motion {
             && !next.queue.iter().any(|item| item.id == key)
         {
             self.mark = None;
+        }
+        self.pulse.observe(previous, next, now);
+        if previous.track_id == next.track_id {
+            match (previous.phase, next.phase) {
+                (Phase::Playing, Phase::Paused) => {
+                    self.swap = Some((next.track_id, SwapWay::Pausing, Pulse { started: now }));
+                }
+                (Phase::Paused, Phase::Playing) => {
+                    self.swap = Some((next.track_id, SwapWay::Resuming, Pulse { started: now }));
+                }
+                _ => {}
+            }
         }
     }
 
@@ -200,6 +258,8 @@ impl Motion {
             error: sample(&mut self.error, now, CALLOUT),
             notice: sample(&mut self.notice, now, CALLOUT),
             view: sample_keyed(&mut self.view, now, VIEW),
+            pulse: self.pulse.sample(now),
+            swap: sample_swap(&mut self.swap, now),
         };
         if frame != Frame::default() {
             window.request_animation_frame();
@@ -228,6 +288,26 @@ fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f3
         *slot = None;
     }
     progress
+}
+
+/// Samples the icon spring and the colour progress of a confirmed Pause/Resume.
+fn sample_swap(slot: &mut Option<(u64, SwapWay, Pulse)>, now: Instant) -> Option<SwapSample> {
+    let (track_id, way, pulse) = (*slot)?;
+    let elapsed = now.saturating_duration_since(pulse.started);
+    // Critically damped spring: x(t) = 1 - (1 - x0)(1 + ωt)e^(-ωt).
+    let omega = std::f32::consts::TAU / SWAP_RESPONSE;
+    let step = omega * elapsed.as_secs_f32();
+    let remaining = (1. - SWAP_FROM_SCALE) * (1. + step) * (-step).exp();
+    if elapsed >= SWAP && remaining < SPRING_EPSILON {
+        *slot = None;
+        return None;
+    }
+    Some(SwapSample {
+        track_id,
+        way,
+        scale: 1. - remaining,
+        color: ease_out_cubic((elapsed.as_secs_f32() / SWAP.as_secs_f32()).min(1.)),
+    })
 }
 
 impl PlayerApp {
@@ -359,5 +439,60 @@ mod tests {
         };
         assert_eq!(frame.saved("https://youtu.be/a", from, rest), from);
         assert_eq!(frame.saved("https://youtu.be/b", from, rest), rest);
+    }
+
+    #[test]
+    fn the_swap_springs_the_icon_without_overshoot_and_settles() {
+        let start = Instant::now();
+        let mut slot = Some((7, SwapWay::Pausing, Pulse { started: start }));
+        assert_eq!(
+            sample_swap(&mut slot, start).map(|sample| (sample.scale, sample.color)),
+            Some((SWAP_FROM_SCALE, 0.0)),
+            "the swap starts at 0.8"
+        );
+        let mut previous = SWAP_FROM_SCALE;
+        let mut settled = None;
+        for millis in [50, 100, 150, 200, 250, 300, 350, 400] {
+            let Some(sample) = sample_swap(&mut slot, at(start, millis)) else {
+                settled = Some(millis);
+                break;
+            };
+            assert!(
+                sample.scale > previous && sample.scale <= 1.0,
+                "monotonic toward 1, never overshooting, at {millis} ms"
+            );
+            assert!(
+                (0.0..=1.0).contains(&sample.color),
+                "the colour progress stays in range at {millis} ms"
+            );
+            previous = sample.scale;
+        }
+        assert!(settled.is_some(), "the swap settles and requests no frame");
+        assert!(
+            sample_swap(&mut slot, at(start, 10_000)).is_none(),
+            "a settled swap stays settled"
+        );
+    }
+
+    #[test]
+    fn the_swap_colour_travels_only_for_its_own_track() {
+        let playing = gpui_kit::hsla(0.0, 0.0, 0.9, 1.0);
+        let paused = gpui_kit::hsla(0.0, 0.0, 0.2, 1.0);
+        let frame = Frame {
+            swap: Some(SwapSample {
+                track_id: 7,
+                way: SwapWay::Pausing,
+                scale: 0.9,
+                color: 0.5,
+            }),
+            ..Frame::default()
+        };
+        let mid = frame.swap_color(7, playing, paused).map(|colour| colour.l);
+        assert!(
+            mid.is_some_and(|lightness| (lightness - 0.55).abs() < 0.001),
+            "half way between rests"
+        );
+        assert!(frame.swap_color(8, playing, paused).is_none());
+        assert!(Frame::default().swap_color(7, playing, paused).is_none());
     }
 }

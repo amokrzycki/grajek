@@ -42,7 +42,11 @@ impl StagePhase {
     /// The mark beside the state word; the dot carries the phase's own color.
     pub(super) fn mark(self, dot: Hsla) -> StateMark {
         match self {
-            Self::Ready | Self::Playing | Self::Paused => StateMark::Dot(dot),
+            Self::Ready | Self::Playing | Self::Paused => StateMark::Dot {
+                color: dot,
+                opacity: 1.,
+                size: crate::app::motion::REST_SIZE,
+            },
             Self::Initializing
             | Self::Joining
             | Self::Preparing
@@ -94,12 +98,17 @@ impl PlayerApp {
             .stage_track(phase)
             .and_then(|track| track.title.clone())
             .unwrap_or_else(|| phase.fallback_title().into());
-        let color = match phase {
+        let resting = match phase {
             StagePhase::Playing => self
                 .frame
                 .settle(self.state.track_id, muted, theme.foreground),
             _ => muted,
         };
+        // The confirmed Pause/Resume of this track moves the colour over SWAP.
+        let color = self
+            .frame
+            .swap_color(self.state.track_id, theme.foreground, muted)
+            .unwrap_or(resting);
         (title, color)
     }
 
@@ -130,8 +139,19 @@ impl PlayerApp {
             ),
             StagePhase::Error => (theme.danger, phase.resting_word().into(), theme.danger),
         };
+        let mut mark = phase.mark(dot);
+        if phase == StagePhase::Playing
+            && let Some((opacity, size)) = self.frame.pulse
+        {
+            // The dot pulses only while the confirmed position advances.
+            mark = StateMark::Dot {
+                color: dot,
+                opacity,
+                size,
+            };
+        }
         StageWord {
-            mark: phase.mark(dot),
+            mark,
             word: self.progress_status(&resting),
             color,
         }
