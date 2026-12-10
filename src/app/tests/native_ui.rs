@@ -160,7 +160,7 @@ fn native_player_redesign_evidence() {
         })).expect("native window");
         let executor = cx.background_executor().clone();
         cx.spawn(async move |cx| {
-            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "stage-playing", "stage-paused", "stage-live", "channel-line"];
+            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "composer-empty", "status-error", "query", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "stage-playing", "stage-paused", "stage-live", "channel-line"];
             cases.extend(super::native_search::CASES);
             cases.extend(super::native_favorites::CASES);
             cases.extend(super::queue_next_native::CASES);
@@ -205,7 +205,7 @@ fn native_player_redesign_evidence() {
                         let mut snapshot = super::support::configured();
                         if matches!(name, "destination" | "destination-player") { snapshot.setup.destination = None; snapshot.available = false; snapshot.setup.status = crate::discord::setup::Status::NeedsDestination; }
                         snapshot
-                    } else if matches!(name, "idle" | "idle-queued" | "idle-queued-card" | "idle-history" | "play-pointer" | "play-keyboard" | "qn-idle") || name.starts_with("focus-action-") {
+                    } else if matches!(name, "idle" | "composer-empty" | "idle-queued" | "idle-queued-card" | "idle-history" | "play-pointer" | "play-keyboard" | "qn-idle") || name.starts_with("focus-action-") {
                         let mut snapshot = super::support::configured();
                         if matches!(name, "idle-queued" | "idle-queued-card" | "qn-idle") { snapshot.queue = with_lists(Phase::Ready, 3, 0).queue; }
                         if name == "idle-queued-card" {
@@ -391,17 +391,19 @@ fn native_player_redesign_evidence() {
                         cx.update_window(window, |_, window, _| super::native_search::assert_geometry(name, window)).expect("native search geometry");
                         std::fs::write(directory.join(format!("{name}-{width:.0}.interaction.txt")), "Explicit Enter search; no paste/typing or selection mutations; native geometry passed. Offline snapshots, no network/audio.\n").expect("search interaction evidence");
                     }
-                    if matches!(name, "link-video" | "link-playlist" | "added") {
+                    if matches!(name, "link-video" | "link-playlist" | "added" | "status-error") {
                         let link = if name == "link-playlist" { "https://www.youtube.com/watch?v=aqz-KE-bpKQ&list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG" } else { "https://youtu.be/aqz-KE-bpKQ" };
                         cx.update_window(window, |_, window, cx| {
                             view.update(cx, |app, cx| window.focus(&app.input.read(cx).focus_handle(cx), cx));
                             window.input(link, cx);
-                            if name == "added" { window.press("ctrl-enter", cx); }
+                            // While audio is live plain Enter queues (decision D7);
+                            // Ctrl+Enter would play instead and never enqueue.
+                            if matches!(name, "added" | "status-error") { window.press("enter", cx); }
                         }).expect("type a link");
                         if name == "added" {
                             executor.timer(Duration::from_millis(150)).await;
                             let Command::EnqueueRequest { id: request_id, value, .. } = receiver.try_recv().expect("enqueue intent") else { panic!("expected enqueue request"); };
-                            assert_eq!(value, link);
+                            assert_eq!(value, "https://youtu.be/aqz-KE-bpKQ");
                             let mut acknowledged = after_commands.clone();
                             let id = acknowledged.queue.iter().map(|item| item.id).max().unwrap_or(0) + 1;
                             acknowledged.enqueue_result = Some(crate::player::EnqueueResult { request_id, item_id: Some(id) });
@@ -410,6 +412,24 @@ fn native_player_redesign_evidence() {
                             snapshots.send_replace(acknowledged);
                             executor.timer(Duration::from_millis(300)).await;
                         }
+                    }
+                    if name == "status-error" {
+                        executor.timer(Duration::from_millis(150)).await;
+                        let Command::EnqueueRequest { id: request_id, value, .. } = receiver.try_recv().expect("enqueue intent") else { panic!("expected enqueue request"); };
+                        assert_eq!(value, "https://youtu.be/aqz-KE-bpKQ");
+                        let mut refused = after_commands.clone();
+                        refused.error = Some("Queue full (100 tracks). Remove a track to add another.".into());
+                        refused.enqueue_result = Some(crate::player::EnqueueResult { request_id, item_id: None });
+                        snapshots.send_replace(refused);
+                        executor.timer(Duration::from_millis(300)).await;
+                    }
+                    if name == "query" {
+                        cx.update_window(window, |_, window, cx| {
+                            view.update(cx, |app, cx| window.focus(&app.input.read(cx).focus_handle(cx), cx));
+                            window.input("Bach cello", cx);
+                        }).expect("type a query");
+                        executor.timer(Duration::from_millis(100)).await;
+                        assert!(receiver.try_recv().is_err(), "typing a query sends nothing");
                     }
                     if name.starts_with("fav-") {
                         let mut fixture = super::native_favorites::Fixture { view: &view, window, executor: &executor, snapshots: &snapshots, receiver: &mut receiver, directory: &directory, width };
