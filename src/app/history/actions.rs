@@ -43,6 +43,8 @@ impl PlayerApp {
             .flex_col()
             .gap(px(8.))
             .w(px(220.))
+            .track_focus(&self.history_menu_focus)
+            .tab_stop(false)
             .on_key_down(Self::menu_key);
         if confirming {
             content = content
@@ -60,7 +62,7 @@ impl PlayerApp {
                         self.focus,
                         "history-clear",
                         "Clear history",
-                        false,
+                        !self.state.controller_ready,
                         cx,
                         Self::confirm_clear_history,
                     )
@@ -124,11 +126,11 @@ impl PlayerApp {
         )
     }
 
-    /// Cancel returns to the action list: focus steps back onto Clear history,
-    /// whose keyed focus handle survives the content swap.
+    /// Cancel returns to the action list and focuses its Clear history item.
     fn back_to_clear_actions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.popup = Some(Popup::HistoryActions(ClearStep::Actions));
-        window.focus_prev(cx);
+        window.focus(&self.history_menu_focus, cx);
+        cx.on_next_frame(window, |_, window, cx| window.focus_next(cx));
         cx.notify();
     }
 

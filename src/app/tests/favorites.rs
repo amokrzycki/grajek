@@ -725,6 +725,22 @@ fn history_clear_confirmation_is_preserved_at_both_sizes(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn cancel_returns_focus_to_the_clear_history_item(cx: &mut TestAppContext) {
+    let (window, view, _, _) = open(cx, with_lists(Phase::Ready, 0, 2));
+    show(cx, &view, Section::History);
+    click(cx, window, "history-actions");
+    click(cx, window, "history-clear");
+    assert!(present(cx, window, "history-clear-question"));
+    click(cx, window, "history-clear-cancel");
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+    });
+    assert!(focused(cx, window, "history-clear"));
+}
+
+#[gpui_kit::test]
 fn closing_the_history_menu_forgets_the_clear_confirmation(cx: &mut TestAppContext) {
     let (window, view, mut received, _) = open(cx, with_lists(Phase::Ready, 0, 2));
     show(cx, &view, Section::History);

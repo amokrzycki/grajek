@@ -122,6 +122,8 @@ pub struct PlayerApp {
     section: Section,
     /// One focus handle per tab segment, so Left/Right/Home/End can move focus.
     section_focus: [FocusHandle; 3],
+    /// The History actions menu content, so Cancel can focus its item explicitly.
+    history_menu_focus: FocusHandle,
     subscriptions: Vec<Subscription>,
     _updates: Task<()>,
     #[cfg(target_os = "windows")]
@@ -300,6 +302,7 @@ impl PlayerApp {
             volume_pending: None,
             section: Section::Queue,
             section_focus: std::array::from_fn(|_| cx.focus_handle()),
+            history_menu_focus: cx.focus_handle(),
             subscriptions,
             _updates: updates,
             #[cfg(target_os = "windows")]
