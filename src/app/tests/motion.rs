@@ -1,6 +1,6 @@
 use super::support::{frame, tab_until, wheel_at};
 use super::*;
-use crate::app::motion::{ARRIVAL, CALLOUT, MARK, SAVED};
+use crate::app::motion::{ARRIVAL, CALLOUT, MARK, SAVED, STATUS};
 use crate::app::motion::{Frame, REST_SIZE, SHIFT_WAIT, SwapWay};
 use crate::favorites::{FavoriteEntry, FavoriteResult};
 use crate::player::Placement;
@@ -430,7 +430,7 @@ fn the_mark_does_not_refire_on_unrelated_snapshots(cx: &mut TestAppContext) {
         &states,
     );
     assert!(has_mark(cx, window, &view, 99));
-    cx.executor().advance_clock(MARK);
+    cx.executor().advance_clock(STATUS.max(MARK));
     assert_eq!(frame(cx, window, &view), Frame::default());
     settle_state(
         cx,

@@ -492,7 +492,7 @@ fn new_url_replaces_a_paused_track(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         window.click("url", cx);
         window.input("https://youtu.be/BaW_jenozKc", cx);
-        window.click("play", cx);
+        window.click("play-now", cx);
     })
     .expect("test window should accept a URL while paused");
     assert!(
@@ -955,6 +955,7 @@ fn long_titles_and_errors_keep_the_layout(cx: &mut TestAppContext) {
     initial.history[0].title = Some("ż".repeat(4000));
     initial.error = Some(long);
     let (window, view, _received, _states) = open(cx, initial);
+    type_link(cx, window, "https://youtu.be/aqz-KE-bpKQ");
     let window_width = DEFAULT_WINDOW.width;
     let title = bounds(cx, window, ("queue-title", 10_u64));
     assert!(title.size.width < window_width, "queue title is truncated");
@@ -1224,6 +1225,7 @@ fn compact_windows_keep_input_and_actions_usable(cx: &mut TestAppContext) {
             let mut initial = with_lists(phase, 3, 3);
             initial.error = (phase == Phase::Error).then(|| "Playback failed. ".repeat(40));
             let ((window, view, _, _), _) = open_at(cx, initial, width, height);
+            type_link(cx, window, "https://youtu.be/aqz-KE-bpKQ");
             let input = bounds(cx, window, "url");
             assert!(
                 input.size.width >= px(width - 40.),
@@ -1703,17 +1705,9 @@ fn import_feedback_and_actions_fit_both_native_sizes(cx: &mut TestAppContext) {
             let play = bounds(cx, window, "play");
             assert!(
                 play.right() <= right && play.left() > bounds(cx, window, "url").left(),
-                "{width}: Play now sits inside the link frame"
+                "{width}: the trailing button sits inside the link frame"
             );
-            let mut edge = px(0.);
-            for id in ["enqueue", "import-playlist"] {
-                let button = bounds(cx, window, id);
-                assert!(
-                    button.left() >= edge && button.right() <= right,
-                    "{width}: overlapping {id}, edge={edge:?}, bounds={button:?}"
-                );
-                edge = button.right();
-            }
+            // The empty field leaves the row to the import feedback alone.
             let status = cx
                 .update_window(window, |_, window, _| {
                     window
@@ -1724,6 +1718,22 @@ fn import_feedback_and_actions_fit_both_native_sizes(cx: &mut TestAppContext) {
                 })
                 .ok();
             assert_eq!(status, Some(import.message()));
+            if import == ImportStatus::Importing {
+                type_link(
+                    cx,
+                    window,
+                    "https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
+                );
+                let mut edge = px(0.);
+                for id in ["play-now", "enqueue", "enqueue-next", "import-playlist"] {
+                    let button = bounds(cx, window, id);
+                    assert!(
+                        button.left() >= edge && button.right() <= right,
+                        "{width}: overlapping {id}, edge={edge:?}, bounds={button:?}"
+                    );
+                    edge = button.right();
+                }
+            }
             for section in [Section::Queue, Section::History] {
                 show(cx, &view, section);
                 let second = if section == Section::Queue {
@@ -1748,11 +1758,21 @@ fn import_feedback_and_actions_fit_both_native_sizes(cx: &mut TestAppContext) {
         })
         .collect();
     let (window, _, mut received, _) = open(cx, full.clone());
+    type_link(
+        cx,
+        window,
+        "https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
+    );
     assert!(button(cx, window, "import-playlist").1);
     click(cx, window, "import-playlist");
     assert!(received.try_recv().is_err());
     full.import = ImportStatus::Importing;
     let (window, _, _, _) = open(cx, full);
+    type_link(
+        cx,
+        window,
+        "https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
+    );
     assert!(
         !button(cx, window, "import-playlist").1,
         "cancel stays available at capacity"
@@ -1911,6 +1931,11 @@ fn full_queue_and_long_discord_context_fit_with_real_transport(cx: &mut TestAppC
             channel_name: "音楽チャンネル".repeat(30),
         });
         let ((window, view, _, _), _) = open_at(cx, snapshot, width, height);
+        type_link(
+            cx,
+            window,
+            "https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
+        );
         for id in [
             "title",
             "voice-status",
