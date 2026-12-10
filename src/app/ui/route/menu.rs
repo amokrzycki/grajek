@@ -148,9 +148,7 @@ impl PlayerApp {
         cx: &Context<Self>,
     ) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
         let theme = cx.theme();
-        let setup = &self.state.setup;
-        let busy = self.state.setup_busy;
-        let destination = setup.destination.as_ref();
+        let destination = self.state.setup.destination.as_ref();
         let channel = destination.map_or_else(
             || "Choose a voice channel".into(),
             |destination| destination.channel_name.clone(),
@@ -204,15 +202,11 @@ impl PlayerApp {
                     .child(status),
             )
             .child(div().flex_none().h(px(1.)).bg(style::edge()))
-            .child(destination_label(
-                "Server",
-                busy || setup.servers.is_empty(),
-                cx,
-            ))
+            .child(destination_label("Server", self.server_unusable(), cx))
             .child(self.server_select(window, cx))
             .child(destination_label(
                 "Voice channel",
-                busy || setup.browsing.is_none(),
+                self.channel_unusable(),
                 cx,
             ))
             .child(self.channel_select(window, cx))
