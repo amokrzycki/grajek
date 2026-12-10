@@ -42,8 +42,12 @@ impl Section {
     }
 
     /// The count beside the name: hidden at zero, "Full" at capacity.
-    fn count(self, app: &PlayerApp) -> Option<String> {
-        let len = self.len(app);
+    fn count(self, state: &crate::player::State) -> Option<String> {
+        let len = match self {
+            Self::Queue => state.queue.len(),
+            Self::History => state.history.len(),
+            Self::Favorites => state.favorites.len(),
+        };
         if len == 0 {
             return None;
         }
@@ -125,7 +129,7 @@ impl PlayerApp {
         let active = self.section == section;
         let focus = self.section_focus[index].clone();
         let keyboard_focus = self.focus.keyboard && focus.is_focused(window);
-        let name = match section.count(self) {
+        let name = match section.count(&self.state) {
             Some(count) => format!("{}, {count}", section.name()),
             None => section.name().to_owned(),
         };
@@ -197,7 +201,7 @@ impl PlayerApp {
                 )
             })
             .child(section.name())
-            .children(section.count(self).map(|count| {
+            .children(section.count(&self.state).map(|count| {
                 div()
                     .id(("section-count", index))
                     .text_xs()
@@ -210,5 +214,57 @@ impl PlayerApp {
             }))
             .test_support()
             .track_focus(&focus.tab_stop(active))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::player::State;
+    use crate::queue::QueueItem;
+
+    fn queue(len: u64) -> Vec<QueueItem> {
+        (10..10 + len)
+            .map(|id| QueueItem {
+                id,
+                url: format!("https://youtu.be/{id}"),
+                title: Some(format!("Track {id}")),
+                title_unavailable: false,
+            })
+            .collect()
+    }
+
+    fn history(len: usize) -> Vec<crate::history::HistoryEntry> {
+        (0..len)
+            .map(|index| crate::history::HistoryEntry {
+                url: format!("https://www.youtube.com/watch?v={index:0>11}"),
+                title: Some(format!("Played {index}")),
+                duration_secs: Some(225),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn counts_hide_at_zero_and_read_full_at_capacity() {
+        let mut state = State::default();
+        assert_eq!(Section::Queue.count(&state), None);
+        assert_eq!(Section::History.count(&state), None);
+        assert_eq!(Section::Favorites.count(&state), None);
+        state.queue = queue(100);
+        assert_eq!(Section::Queue.count(&state), Some("Full".into()));
+        state.queue = queue(99);
+        assert_eq!(Section::Queue.count(&state), Some("99".into()));
+        state.favorites = (1000..1500)
+            .map(|id| crate::favorites::FavoriteEntry {
+                url: format!("https://www.youtube.com/watch?v={id:011}"),
+                title: Some(format!("Saved {id}")),
+                channel: None,
+                duration_secs: Some(225),
+                live: false,
+            })
+            .collect();
+        assert_eq!(Section::Favorites.count(&state), Some("Full".into()));
+        state.history = history(12);
+        assert_eq!(Section::History.count(&state), Some("12".into()));
     }
 }

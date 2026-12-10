@@ -54,6 +54,7 @@ impl PlayerApp {
                         .text_sm()
                         .line_height(px(20.))
                         .text_color(theme.foreground)
+                        .aria_label(format!("Clear all {count} videos from History?"))
                         .child(format!("Clear all {count} videos from History?"))
                         .test_support(),
                 )

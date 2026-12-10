@@ -700,7 +700,7 @@ fn empty_favorites_explains_itself(cx: &mut TestAppContext) {
 fn history_clear_confirmation_is_preserved_at_both_sizes(cx: &mut TestAppContext) {
     for (width, height) in window_sizes() {
         let ((window, view, mut received, _), _) =
-            open_at(cx, with_lists(Phase::Ready, 0, 2), width, height);
+            open_at(cx, with_lists(Phase::Ready, 0, 12), width, height);
         show(cx, &view, Section::History);
         assert!(
             !present(cx, window, "history-clear"),
@@ -710,7 +710,10 @@ fn history_clear_confirmation_is_preserved_at_both_sizes(cx: &mut TestAppContext
         assert_eq!(button(cx, window, "history-clear").0, "Clear history");
         click(cx, window, "history-clear");
         assert!(received.try_recv().is_err(), "first click asks");
-        assert!(present(cx, window, "history-clear-question"));
+        assert_eq!(
+            text(cx, window, "history-clear-question"),
+            "Clear all 12 videos from History?"
+        );
         assert!(present(cx, window, "history-clear-cancel"));
         let menu = bounds(cx, window, "history-actions-menu");
         assert!(

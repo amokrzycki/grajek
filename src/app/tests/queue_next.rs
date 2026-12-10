@@ -537,3 +537,37 @@ fn a_deep_row_moved_to_next_is_revealed_and_keeps_focus(cx: &mut TestAppContext)
     );
     assert!(focused(cx, window, ("queue-more", deep)));
 }
+
+#[gpui_kit::test]
+fn an_error_and_an_import_keep_full_rows_above_the_footer_at_420(cx: &mut TestAppContext) {
+    let mut snapshot = with_lists(Phase::Ready, 12, 0);
+    snapshot.import = crate::playlist::ImportStatus::Failed(
+        "Offline fixture: the playlist import failed.".into(),
+    );
+    let ((window, _, _, _), _) = open_min(cx, snapshot);
+    assert_eq!(
+        text(cx, window, "link-status"),
+        "Offline fixture: the playlist import failed.",
+        "the import error is visible"
+    );
+    let list = bounds(cx, window, "queue-list");
+    let footer = bounds(cx, window, "audio-footer");
+    assert!(
+        list.bottom() <= footer.top(),
+        "the list never overlaps the footer"
+    );
+    let next = bounds(cx, window, ("queue-row", 10_u64));
+    assert_eq!(
+        next.size.height,
+        crate::app::queue::next_row::NEXT_ROW_COMPACT,
+        "the first row is the compact Next row"
+    );
+    for id in [("queue-row", 11_u64), ("queue-row", 12_u64)] {
+        let row = bounds(cx, window, id);
+        assert_eq!(row.size.height, px(44.), "a full 44 px row fits");
+        assert!(
+            row.top() >= list.top() && row.bottom() <= list.bottom(),
+            "complete rows stay above the footer: {row:?} outside {list:?}"
+        );
+    }
+}

@@ -154,6 +154,15 @@ pub(super) fn assert_bounds(name: &str, window: &gpui_kit::Window, state: &State
             }
         }
     }
+    if let (Some(tab), Some(actions)) = (
+        window.try_find(("section-tab", 2_usize)),
+        window.try_find("history-actions"),
+    ) {
+        assert!(
+            tab.bounds().right() <= actions.bounds().left(),
+            "{name}: the Favorites tab overlaps the History actions button"
+        );
+    }
     assert_menu_bounds(name, window, state);
 }
 
