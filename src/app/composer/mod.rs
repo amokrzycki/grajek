@@ -231,50 +231,83 @@ impl PlayerApp {
             .child(self.trailing_button(cx))
             .test_support()
     }
+}
 
+/// The trailing button's one decision: what the field's content and the phase make it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Trailing {
+    Search,
+    Enqueue,
+    Play,
+}
+
+impl Trailing {
+    /// One pure choice: a query always searches, live audio queues, the rest plays.
+    fn pick(kind: LinkKind, phase: Phase) -> Self {
+        if kind == LinkKind::Query {
+            Self::Search
+        } else if matches!(phase, Phase::Playing | Phase::Paused) {
+            Self::Enqueue
+        } else {
+            Self::Play
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Search => "Search YouTube",
+            Self::Enqueue => "Add to queue",
+            Self::Play => "Play now",
+        }
+    }
+
+    fn icon(self) -> AudioIcon {
+        match self {
+            Self::Search => AudioIcon::Search,
+            Self::Enqueue => AudioIcon::Plus,
+            Self::Play => AudioIcon::Play,
+        }
+    }
+
+    fn accent(self) -> bool {
+        self == Self::Play
+    }
+}
+
+impl PlayerApp {
     /// The one trailing button: Play now while nothing plays, Add to queue while
     /// audio is live, `Search YouTube` for a query. The 32 px hit area carries the
     /// 26 px visual, so the small circle stays easy to hit.
     fn trailing_button(&self, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let live = matches!(self.state.phase, Phase::Playing | Phase::Paused);
-        let query = LinkKind::of(&self.input_text(cx)) == LinkKind::Query;
-        let (label, icon, accent) = if query {
-            ("Search YouTube", AudioIcon::Search, false)
-        } else if live {
-            ("Add to queue", AudioIcon::Plus, false)
-        } else {
-            ("Play now", AudioIcon::Play, true)
+        let trailing = Trailing::pick(LinkKind::of(&self.input_text(cx)), self.state.phase);
+        let disabled = match trailing {
+            Trailing::Search => !self.state.controller_ready,
+            Trailing::Enqueue => !self.state.can_enqueue(),
+            Trailing::Play => !self.play_enabled(),
         };
-        let disabled = if query {
-            !self.state.controller_ready
-        } else if live {
-            !self.state.can_enqueue()
-        } else {
-            !self.play_enabled()
-        };
-        let tip = if query {
-            "Search YouTube. Shortcut: Enter. Select a result, then Play now or Add to queue."
-                .to_string()
-        } else if live {
-            format!(
+        let tip = match trailing {
+            Trailing::Search => {
+                "Search YouTube. Shortcut: Enter. Select a result, then Play now or Add to queue."
+                    .to_string()
+            }
+            Trailing::Enqueue => format!(
                 "Add this video to the end of the queue. Shortcut: {}.",
                 FieldKey::add_to_queue(self.state.phase)
-            )
-        } else {
-            format!(
+            ),
+            Trailing::Play => format!(
                 "Play this video now. Shortcut: {}. Replaces what is playing; the queue is kept.",
                 FieldKey::play_now(self.state.phase)
-            )
+            ),
         };
-        let visual = if accent {
+        let visual = if trailing.accent() {
             theme.primary
         } else {
             theme.secondary
         };
         self.focus
             .button("play")
-            .accessibility_label(label)
+            .accessibility_label(trailing.label())
             .help(tip, &self.help)
             .disabled(disabled)
             .size(px(32.))
@@ -289,20 +322,18 @@ impl PlayerApp {
                     .justify_center()
                     .rounded_full()
                     .bg(visual)
-                    .child(Icon::new(icon).size(px(14.)).text_color(if accent {
-                        theme.primary_foreground
-                    } else {
-                        theme.foreground
-                    })),
+                    .child(Icon::new(trailing.icon()).size(px(14.)).text_color(
+                        if trailing.accent() {
+                            theme.primary_foreground
+                        } else {
+                            theme.foreground
+                        },
+                    )),
             )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if query {
-                    this.submit_search(window, cx);
-                } else if live {
-                    this.enqueue(Placement::End, cx);
-                } else {
-                    this.play(window, cx);
-                }
+            .on_click(cx.listener(move |this, _, window, cx| match trailing {
+                Trailing::Search => this.submit_search(window, cx),
+                Trailing::Enqueue => this.enqueue(Placement::End, cx),
+                Trailing::Play => this.play(window, cx),
             }))
     }
 
@@ -352,5 +383,54 @@ impl PlayerApp {
         } else {
             "Add a link or search YouTube"
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LinkKind, Phase, Trailing};
+
+    #[test]
+    fn the_trailing_button_follows_the_phase_table() {
+        let phases = [
+            Phase::Initializing,
+            Phase::Ready,
+            Phase::Connecting,
+            Phase::Resolving,
+            Phase::Stopping,
+            Phase::Disconnecting,
+            Phase::Error,
+            Phase::Playing,
+            Phase::Paused,
+        ];
+        for phase in phases {
+            assert_eq!(
+                Trailing::pick(LinkKind::Query, phase),
+                Trailing::Search,
+                "{phase:?}: a query always searches"
+            );
+            let quiet = match phase {
+                Phase::Playing | Phase::Paused => Trailing::Enqueue,
+                _ => Trailing::Play,
+            };
+            for kind in [
+                LinkKind::Empty,
+                LinkKind::Video,
+                LinkKind::VideoInPlaylist,
+                LinkKind::Playlist,
+                LinkKind::Other,
+            ] {
+                assert_eq!(Trailing::pick(kind, phase), quiet, "{phase:?}: {kind:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_trailing_variant_carries_its_own_labels() {
+        assert_eq!(Trailing::Search.label(), "Search YouTube");
+        assert_eq!(Trailing::Enqueue.label(), "Add to queue");
+        assert_eq!(Trailing::Play.label(), "Play now");
+        assert!(Trailing::Play.accent());
+        assert!(!Trailing::Search.accent() && !Trailing::Enqueue.accent());
     }
 }
