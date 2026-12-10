@@ -521,10 +521,12 @@ title and slider colours travel over 200ms; reduced motion swaps instantly.
 label shows the preview time and the state word becomes "Seeking…"; release
 sends exactly one seek and the label returns to the confirmed position until
 the snapshot answers. The slider width never changes between states, and the
-keyboard stays Left/Right ±5s, Page Up/Down ±10s, Home and End. A track that
-cannot be seeked keeps its slider visible but disabled, with the tooltip "This
-stream can't be seeked." While Playing the slider keeps the kit's colours;
-Paused greys it: fill tertiary, thumb secondary, time unmoving.
+keyboard stays Left/Right ±5s, Page Up/Down ±10s, Home and End. No duration
+means no slider: live and unknown durations show the elapsed time only. A track
+with a confirmed duration that cannot be seeked keeps its slider visible but
+disabled, with the tooltip "This stream can't be seeked." While Playing the
+slider keeps the kit's colours; Paused greys it: fill tertiary, thumb
+secondary, time unmoving.
 
 **Playing indicator (issue #36).** An 8px dot before the state word, decorative
 and hidden from accessibility; the word carries the state in a Status role.

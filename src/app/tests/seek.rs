@@ -339,3 +339,46 @@ fn accessible_seek_actions_use_controller_intents_and_reject_disabled_or_invalid
     );
     assert!(received.try_recv().is_err());
 }
+
+#[gpui_kit::test]
+fn an_unseekable_duration_keeps_a_disabled_slider_and_no_duration_means_no_slider(
+    cx: &mut TestAppContext,
+) {
+    let mut unseekable = playing(Phase::Playing, Some("Song"), 45);
+    if let Some(track) = unseekable.track.as_mut() {
+        track.seekable = false;
+    }
+    let (window, view, mut received, _) = open(cx, unseekable);
+    assert!(
+        present(cx, window, "seek-slider"),
+        "a confirmed duration keeps the slider"
+    );
+    assert_eq!(
+        tooltip(cx, window, "seek-slider"),
+        "This stream can't be seeked.",
+        "the disabled slider explains itself"
+    );
+    let track = bounds(cx, window, slider(cx, &view));
+    pointer(cx, window, track.center(), "down");
+    pointer(
+        cx,
+        window,
+        point(track.right() - px(4.), track.center().y),
+        "move",
+    );
+    pointer(cx, window, track.center(), "up");
+    assert!(
+        received.try_recv().is_err(),
+        "an unseekable stream never seeks"
+    );
+
+    let mut live = playing(Phase::Playing, Some("Stream"), 45);
+    if let Some(track) = live.track.as_mut() {
+        track.duration = None;
+    }
+    let (window, _, _, _) = open(cx, live);
+    assert!(
+        !present(cx, window, "seek-slider"),
+        "no duration means no slider"
+    );
+}
