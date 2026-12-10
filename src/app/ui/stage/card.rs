@@ -79,63 +79,64 @@ impl PlayerApp {
         Self::card_shell(window, cx)
             .child(self.route_row(window, cx))
             .child(
-                self.card_body().child(
-                    div()
-                        .mt(TITLE_GAP)
-                        .flex_none()
-                        .min_h(title_line * 2.)
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_xs()
-                                .line_height(px(16.))
-                                .text_color(style::tertiary())
-                                .child("Ready to play"),
-                        )
-                        .child(
-                            div()
-                                .id("stage-ready")
-                                .mt(ROW_GAP)
-                                .flex_none()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(title_size)
-                                .line_height(title_line)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .when_some(display_font_family(), Styled::font_family)
-                                .text_color(theme.foreground)
-                                .child(count_line.clone())
-                                .aria_label(count_line)
-                                .test_support(),
-                        ),
-                ),
-            )
-            .child(
-                div()
-                    .id("stage-starts")
-                    .mt(ROW_GAP)
-                    .flex_none()
-                    .h(CHANNEL_ROW)
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(13.))
-                    .line_height(CHANNEL_ROW)
-                    .text_color(theme.muted_foreground)
-                    .child(starts.clone())
-                    .help(starts, &self.help)
-                    .test_support(),
-            )
-            .child(div().mt(SLOT_GAP).flex_none().h(SEEK_ROW))
-            .child(div().flex_none().h(TIMES_ROW))
-            .child(
-                div()
-                    .mt(SLOT_GAP)
-                    .flex()
-                    .flex_none()
-                    .justify_center()
-                    // The stage transport's height, so a phase change never moves the composer.
-                    .h(Self::transport_height(window))
-                    .child(self.play_queue_button(cx)),
+                self.card_body()
+                    .child(
+                        div()
+                            .mt(TITLE_GAP)
+                            .flex_none()
+                            .min_h(title_line * 2.)
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_xs()
+                                    .line_height(px(16.))
+                                    .text_color(style::tertiary())
+                                    .child("Ready to play"),
+                            )
+                            .child(
+                                div()
+                                    .id("stage-ready")
+                                    .mt(ROW_GAP)
+                                    .flex_none()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(title_size)
+                                    .line_height(title_line)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .when_some(display_font_family(), Styled::font_family)
+                                    .text_color(theme.foreground)
+                                    .child(count_line.clone())
+                                    .aria_label(count_line)
+                                    .test_support(),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("stage-starts")
+                            .mt(ROW_GAP)
+                            .flex_none()
+                            .h(CHANNEL_ROW)
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(13.))
+                            .line_height(CHANNEL_ROW)
+                            .text_color(theme.muted_foreground)
+                            .child(starts.clone())
+                            .help(starts, &self.help)
+                            .test_support(),
+                    )
+                    .child(div().mt(SLOT_GAP).flex_none().h(SEEK_ROW))
+                    .child(div().flex_none().h(TIMES_ROW))
+                    .child(
+                        div()
+                            .mt(SLOT_GAP)
+                            .flex()
+                            .flex_none()
+                            .justify_center()
+                            // The stage transport's height, so a phase change never moves the composer.
+                            .h(Self::transport_height(window))
+                            .child(self.play_queue_button(cx)),
+                    ),
             )
     }
 
