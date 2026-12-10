@@ -559,7 +559,7 @@ fn native_player_redesign_evidence() {
                             assert!(window.try_find("components-later").is_some());
                             return;
                         }
-                        if view.read(cx).settings_open { assert!(window.try_find("bot-token").is_some() || window.try_find("server-selector").is_some() || window.try_find("confirm-setup").is_some()); } else if matches!(view.read(cx).listening(), Listening::Stage(_)) {
+                        if view.read(cx).settings_open { assert!(window.try_find("bot-token").is_some() || window.try_find("server-selector").is_some() || window.try_find("confirm-setup").is_some()); } else if matches!(view.read(cx).listening(), Listening::Stage(phase) if phase != crate::app::ui::stage::StagePhase::Ready) {
                             assert_eq!(window.find("pause-resume").label(), Some(if expected_phase == Phase::Paused { "Resume" } else { "Pause" }), "{name}: rendered transport matches snapshot");
                         }
                         if name == "history" { assert!(window.try_find("history-count").is_some()); }

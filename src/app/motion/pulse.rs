@@ -57,9 +57,7 @@ impl PlayingPulse {
         self.state
     }
 
-    /// Only a pair of Playing snapshots counts as a read, and only a reading
-    /// that moves the position advances the dot; queue, volume, search and
-    /// favorites snapshots carry no reading, so they never stall it.
+    /// Only a position increase between two Playing snapshots advances the dot.
     pub(super) fn observe(&mut self, previous: &State, next: &State, now: Instant) {
         if previous.phase != Phase::Playing
             || next.phase != Phase::Playing
@@ -74,9 +72,18 @@ impl PlayingPulse {
             }
             self.state = PulseState::Advancing;
             self.last_moved = now;
-        } else if self.state == PulseState::Advancing
+        } else {
+            self.stall_if_silent(now);
+        }
+    }
+
+    fn stall_if_silent(&mut self, now: Instant) {
+        if self.state == PulseState::Advancing
             && now.saturating_duration_since(self.last_moved) >= STALL_AFTER
         {
+            while now.saturating_duration_since(self.cycle) >= CYCLE {
+                self.cycle += CYCLE;
+            }
             self.state = PulseState::Stalled;
         }
     }
@@ -86,6 +93,8 @@ impl PlayingPulse {
         if self.state == PulseState::Static {
             return None;
         }
+        // The controller only publishes changes, so a frozen position sends nothing.
+        self.stall_if_silent(now);
         let mut elapsed = now.saturating_duration_since(self.cycle);
         while elapsed >= CYCLE {
             if self.state == PulseState::Stalled {
@@ -161,17 +170,15 @@ mod tests {
             PulseState::Advancing,
             "two queue edits while playing are not two reads"
         );
-        pulse.observe(
-            &snapshot(Phase::Playing, 11),
-            &snapshot(Phase::Playing, 11),
-            at(start, 2000),
-        );
+        assert!(pulse.sample(at(start, 1999)).is_some());
+        assert_eq!(pulse.state(), PulseState::Advancing);
+        pulse.sample(at(start, 2000));
         assert_eq!(
             pulse.state(),
             PulseState::Stalled,
-            "two seconds without a position increase stall the dot"
+            "two seconds without a position increase stall the dot with no snapshot at all"
         );
-        assert!(pulse.sample(at(start, 2000)).is_none());
+        assert!(pulse.sample(at(start, 3000)).is_none());
         assert_eq!(pulse.state(), PulseState::Static);
     }
 
@@ -185,7 +192,7 @@ mod tests {
             start,
         );
         pulse.sample(at(start, 1000));
-        pulse.sample(at(start, 2000));
+        pulse.sample(at(start, 1999));
         pulse.observe(
             &snapshot(Phase::Playing, 11),
             &snapshot(Phase::Playing, 11),
