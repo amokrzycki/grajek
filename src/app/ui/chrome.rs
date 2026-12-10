@@ -5,72 +5,31 @@ use gpui_kit::component::{ActiveTheme, Icon, Sizable, Size, button::ButtonVarian
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, px,
+    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 
-use super::super::fmt::label;
 use super::super::{PlayerApp, motion};
 use super::help::HelpExt;
-use super::route::{connection, connection_color};
 use super::stage::Listening;
 
 impl PlayerApp {
-    /// The connection context while no stage card exists.
-    fn header_connection(&self, cx: &Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let status_color = connection_color(&self.state, theme);
+    /// The route pill and its capsule lead the header while no stage card exists.
+    fn header_connection(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         div()
             .flex()
-            .flex_col()
             .flex_1()
             .min_w_0()
-            .text_xs()
-            .line_height(px(16.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .size(px(5.))
-                            .flex_none()
-                            .rounded_full()
-                            .bg(status_color),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_1()
-                            .min_w_0()
-                            .text_color(if self.state.available {
-                                theme.muted_foreground
-                            } else {
-                                status_color
-                            })
-                            .child(label(
-                                "voice-status",
-                                connection(&self.state).into(),
-                                &self.help,
-                            )),
-                    ),
-            )
-            .children(self.state.setup.destination.as_ref().map(|destination| {
-                div()
-                    .flex()
-                    .min_w_0()
-                    .text_color(theme.muted_foreground)
-                    .child(label(
-                        "voice-destination",
-                        format!("{} / {}", destination.guild_name, destination.channel_name),
-                        &self.help,
-                    ))
-            }))
+            .items_center()
+            .gap(px(8.))
+            .child(self.route_pill(window, cx))
+            .children(self.route_capsule(cx))
     }
 
-    pub(in crate::app) fn header(&self, cx: &Context<Self>) -> impl IntoElement {
+    pub(in crate::app) fn header(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         let middle: AnyElement = match self.listening() {
-            Listening::Nothing | Listening::Setup => self.header_connection(cx).into_any_element(),
+            Listening::Nothing | Listening::Setup => {
+                self.header_connection(window, cx).into_any_element()
+            }
             Listening::Stage(_) => div().flex_1().h(px(24.)).into_any_element(),
         };
         div()
@@ -98,9 +57,6 @@ impl PlayerApp {
                     .gap_1()
                     .track_focus(&self.voice_focus)
                     .tab_stop(false)
-                    .when(self.state.can_leave_voice(), |row| {
-                        row.child(self.leave_button(cx))
-                    })
                     .child(
                         self.focus
                             .button("settings")

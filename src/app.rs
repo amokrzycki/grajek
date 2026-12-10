@@ -44,6 +44,7 @@ pub struct PlayerApp {
     help: Help,
     focus: FocusPresentation,
     row_menu: Option<TrackTarget>,
+    route_menu_open: bool,
     token_error: bool,
     token_storage: settings::TokenStorage,
     token: Entity<InputState>,
@@ -230,6 +231,7 @@ impl PlayerApp {
             help,
             focus: FocusPresentation::from_window(window),
             row_menu: None,
+            route_menu_open: false,
             token_error: false,
             token_storage: settings::TokenStorage::default(),
             token,
@@ -319,9 +321,8 @@ impl PlayerApp {
         let credentials_removed = self.state.setup.bot.is_some() && state.setup.bot.is_none();
         let before = self.controls_enabled();
         let lost_gateway = self.state.available && !state.available;
-        let lost_voice_control = self.state.can_leave_voice()
-            && !state.can_leave_voice()
-            && self.voice_focus.contains_focused(window, cx);
+        let lost_voice_control =
+            self.state.can_leave_voice() && !state.can_leave_voice() && self.route_menu_open;
         let import_finished = self.state.import == crate::playlist::ImportStatus::Importing
             && state.import != crate::playlist::ImportStatus::Importing
             && self.import_focus.contains_focused(window, cx);
@@ -331,7 +332,7 @@ impl PlayerApp {
         if self.state.track_id != state.track_id || !state.can_seek() {
             self.progress_preview = None;
         }
-        if lost_gateway {
+        if lost_gateway || lost_voice_control {
             self.close_popups();
         }
         let list_focus = self.list_focus(&state, window, cx);
@@ -357,6 +358,12 @@ impl PlayerApp {
         if setup_changed {
             self.sync_selectors(window, cx);
         }
+        // A destination change while playback runs confirms through Settings,
+        // wherever the change was made: the confirmation group lives there.
+        if confirmation_changed && self.state.confirm_setup {
+            self.close_popups();
+            self.settings_open = true;
+        }
         if self.settings_open && (confirmation_changed || authenticated || credentials_removed) {
             self.focus_settings(window, cx);
         }
@@ -381,6 +388,7 @@ impl PlayerApp {
     /// Closes every transient menu so only one popup can own the window at a time.
     fn close_popups(&mut self) {
         self.row_menu = None;
+        self.route_menu_open = false;
         self.queue_options_open = false;
     }
 

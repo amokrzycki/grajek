@@ -62,7 +62,10 @@ impl Render for PlayerApp {
             return self.components_surface(window, cx);
         }
         self.help.enable(
-            !self.settings_open && !self.queue_options_open && self.row_menu.is_none(),
+            !self.settings_open
+                && !self.queue_options_open
+                && self.row_menu.is_none()
+                && !self.route_menu_open,
             cx,
         );
         let help = self.help.clone();
@@ -111,7 +114,7 @@ impl Render for PlayerApp {
                     }
                 }
             }))
-            .child(self.header(cx))
+            .child(self.header(window, cx))
             .children(self.notice(cx))
             .when_some(listening, |root, listening| {
                 root.child(div().mt(after_header).child(listening))
@@ -123,6 +126,7 @@ impl Render for PlayerApp {
                     } else {
                         after_header
                     })
+                    .when(self.route_menu_open, |region| region.opacity(0.55))
                     .child(self.composer(window, cx)),
             )
             .child(

@@ -40,6 +40,26 @@ pub(super) fn wheel_at(
     });
 }
 
+/// A popover button's label and disabled flag, without the composer's escape reset.
+pub(super) fn menu_button(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    id: &'static str,
+) -> (String, bool) {
+    let mut button = (String::new(), false);
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        let snapshot = window.find(id);
+        button = (
+            snapshot.label().unwrap_or_default().to_owned(),
+            snapshot
+                .disabled()
+                .unwrap_or_else(|| snapshot.focused().is_none()),
+        );
+    });
+    button
+}
+
 pub(super) fn tab_until(
     cx: &mut TestAppContext,
     window: AnyWindowHandle,

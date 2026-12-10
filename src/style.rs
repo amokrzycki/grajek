@@ -170,10 +170,6 @@ pub fn group() -> Hsla {
 }
 
 /// 1px top edge of layer-2 surfaces.
-#[expect(
-    dead_code,
-    reason = "Foundation token for the Grajek 2.0 layer-2 surfaces"
-)]
 pub fn edge() -> Hsla {
     rgb(0x003a_3f34).into()
 }

@@ -9,9 +9,8 @@ use gpui_kit::{
 use std::time::Duration;
 
 use crate::app::PlayerApp;
-use crate::app::fmt::{compact, format_remaining, heading_scale, label, stage_clock};
+use crate::app::fmt::{compact, format_remaining, heading_scale, stage_clock};
 use crate::app::ui::help::HelpExt;
-use crate::app::ui::route::{connection, connection_color};
 use crate::style::{self, display_font_family, tnum};
 
 use super::phase::StageWord;
@@ -32,22 +31,26 @@ impl PlayerApp {
             .p(if compact(window) { px(12.) } else { px(16.) })
     }
 
-    fn route_row(&self, cx: &Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let color = connection_color(&self.state, theme);
+    /// The card's body below the route row, dimmed while the route menu is open.
+    fn card_body(&self) -> gpui_kit::Div {
+        div()
+            .flex()
+            .flex_col()
+            .when(self.route_menu_open, |body| body.opacity(0.55))
+    }
+
+    fn route_row(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         div()
             .id("stage-route")
             .flex()
             .flex_none()
             .items_center()
-            .gap_2()
+            .gap(px(8.))
             .h(ROUTE_ROW)
-            .child(div().flex_none().size(px(5.)).rounded_full().bg(color))
-            .child(label(
-                "voice-status",
-                connection(&self.state).into(),
-                &self.help,
-            ))
+            .child(self.route_pill(window, cx))
+            .children(self.route_capsule(cx))
+            .child(div().flex_1())
+            .children(self.now_playing_favorite(cx))
             .test_support()
     }
 
@@ -74,36 +77,38 @@ impl PlayerApp {
             None => "Starts with the first queued track".to_owned(),
         };
         Self::card_shell(window, cx)
-            .child(self.route_row(cx))
+            .child(self.route_row(window, cx))
             .child(
-                div()
-                    .mt(TITLE_GAP)
-                    .flex_none()
-                    .min_h(title_line * 2.)
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_xs()
-                            .line_height(px(16.))
-                            .text_color(style::tertiary())
-                            .child("Ready to play"),
-                    )
-                    .child(
-                        div()
-                            .id("stage-ready")
-                            .mt(ROW_GAP)
-                            .flex_none()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(title_size)
-                            .line_height(title_line)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .when_some(display_font_family(), Styled::font_family)
-                            .text_color(theme.foreground)
-                            .child(count_line.clone())
-                            .aria_label(count_line)
-                            .test_support(),
-                    ),
+                self.card_body().child(
+                    div()
+                        .mt(TITLE_GAP)
+                        .flex_none()
+                        .min_h(title_line * 2.)
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_xs()
+                                .line_height(px(16.))
+                                .text_color(style::tertiary())
+                                .child("Ready to play"),
+                        )
+                        .child(
+                            div()
+                                .id("stage-ready")
+                                .mt(ROW_GAP)
+                                .flex_none()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(title_size)
+                                .line_height(title_line)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .when_some(display_font_family(), Styled::font_family)
+                                .text_color(theme.foreground)
+                                .child(count_line.clone())
+                                .aria_label(count_line)
+                                .test_support(),
+                        ),
+                ),
             )
             .child(
                 div()
@@ -171,51 +176,53 @@ impl PlayerApp {
                 .into_any_element(),
         };
         Self::card_shell(window, cx)
-            .child(self.route_row(cx))
+            .child(self.route_row(window, cx))
             .child(
-                div()
-                    .mt(TITLE_GAP)
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap_2()
+                self.card_body()
                     .child(
                         div()
-                            .id("title")
-                            .flex_1()
-                            .min_w_0()
-                            .line_clamp(2)
-                            .min_h(title_line * 2.)
-                            .text_size(title_size)
-                            .line_height(title_line)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .when_some(display_font_family(), Styled::font_family)
-                            .text_color(title_color)
-                            .child(title.clone())
-                            .aria_label(title.clone())
-                            .help(title, &self.help)
-                            .test_support(),
+                            .mt(TITLE_GAP)
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("title")
+                                    .flex_1()
+                                    .min_w_0()
+                                    .line_clamp(2)
+                                    .min_h(title_line * 2.)
+                                    .text_size(title_size)
+                                    .line_height(title_line)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .when_some(display_font_family(), Styled::font_family)
+                                    .text_color(title_color)
+                                    .child(title.clone())
+                                    .aria_label(title.clone())
+                                    .help(title, &self.help)
+                                    .test_support(),
+                            ),
                     )
-                    .children(self.now_playing_favorite(cx)),
-            )
-            .child(channel_row)
-            .child(
-                div()
-                    .mt(SLOT_GAP)
-                    .flex()
-                    .flex_none()
-                    .h(SEEK_ROW)
-                    .items_center()
-                    .children(self.progress_row(window, cx, &word.word)),
-            )
-            .child(self.times_row(phase, word, duration, cx))
-            .child(
-                div()
-                    .mt(SLOT_GAP)
-                    .flex()
-                    .flex_none()
-                    .justify_center()
-                    .child(self.controls(window, cx)),
+                    .child(channel_row)
+                    .child(
+                        div()
+                            .mt(SLOT_GAP)
+                            .flex()
+                            .flex_none()
+                            .h(SEEK_ROW)
+                            .items_center()
+                            .children(self.progress_row(window, cx, &word.word)),
+                    )
+                    .child(self.times_row(phase, word, duration, cx))
+                    .child(
+                        div()
+                            .mt(SLOT_GAP)
+                            .flex()
+                            .flex_none()
+                            .justify_center()
+                            .child(self.controls(window, cx)),
+                    ),
             )
     }
 
