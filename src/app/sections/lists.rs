@@ -103,11 +103,7 @@ impl Section {
                 "Keep discoveries here. Save a track from playback, Up next, History or search results."
             }
         };
-        let count = match self {
-            Self::Queue => app.state.queue.len(),
-            Self::History => app.state.history.len(),
-            Self::Favorites => app.state.favorites.len(),
-        };
+        let count = self.len(app);
         let group = div()
             .id(self.ids().list)
             .flex_1()

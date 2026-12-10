@@ -7,6 +7,7 @@ use gpui_kit::{
 };
 
 use super::super::fmt::title_or_url_id;
+use super::super::motion::MENU_SLIDE;
 use super::super::ui::help::HelpExt;
 use super::super::ui::menu::{layer2, menu_enter, menu_item};
 use super::super::{PlayerApp, Popup};
@@ -145,24 +146,15 @@ impl PlayerApp {
             .gap(px(8.))
             .on_key_down(Self::menu_key);
         for (name, title, enabled) in actions {
-            let keyboard_target = target.clone();
-            let pointer_target = target.clone();
-            content = content.child(
-                menu_item(self.focus, id(name), title, !enabled)
-                    .key_context("PlayerMenuControl")
-                    .on_action(cx.listener(
-                        move |this, _: &super::super::ui::menu::Activate, window, cx| {
-                            if enabled {
-                                this.track_operation(&keyboard_target, name, window, cx);
-                            }
-                        },
-                    ))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if enabled {
-                            this.track_operation(&pointer_target, name, window, cx);
-                        }
-                    })),
-            );
+            let target = target.clone();
+            content = content.child(menu_item(
+                self.focus,
+                id(name),
+                title,
+                !enabled,
+                cx,
+                move |this, window, cx| this.track_operation(&target, name, window, cx),
+            ));
         }
         let open = matches!(&self.popup, Some(Popup::Row(open)) if open == &target);
         let enter_id = id("track-options-menu-enter");
@@ -173,17 +165,7 @@ impl PlayerApp {
                 .open(open)
                 .anchor(gpui_kit::Anchor::TopRight)
                 .on_open_change(cx.listener(move |this, open: &bool, window, cx| {
-                    this.popup = open.then(|| Popup::Row(target.clone()));
-                    this.help.dismiss(cx);
-                    if *open && window.last_input_was_keyboard() {
-                        let target = target.clone();
-                        cx.on_next_frame(window, move |this, window, cx| {
-                            if matches!(&this.popup, Some(Popup::Row(open)) if open == &target) {
-                                window.focus_next(cx);
-                            }
-                        });
-                    }
-                    cx.notify();
+                    this.set_popup(*open, Popup::Row(target.clone()), window, cx);
                 }))
                 .trigger(
                     self.focus
@@ -201,7 +183,7 @@ impl PlayerApp {
                             this.list_tab(section, row, 1, true, window, cx);
                         })),
                 )
-                .child(menu_enter(content.test_support(), enter_id, cx)),
+                .child(menu_enter(content.test_support(), enter_id, MENU_SLIDE, cx)),
             cx,
         )
     }

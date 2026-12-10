@@ -17,8 +17,9 @@ use crate::style;
 
 use super::super::PlayerApp;
 use super::super::Popup;
+use super::super::motion::MENU_SLIDE;
 use super::super::ui::help::HelpExt;
-use super::super::ui::menu::{Activate, layer2, menu_enter, menu_item};
+use super::super::ui::menu::{layer2, menu_enter, menu_item};
 
 /// The repeat radio items, in menu order.
 const REPEAT_ITEMS: [(RepeatMode, &str); 3] = [
@@ -54,16 +55,7 @@ impl PlayerApp {
                 .open(open)
                 .anchor(gpui_kit::Anchor::TopLeft)
                 .on_open_change(cx.listener(|this, open: &bool, window, cx| {
-                    this.popup = open.then_some(Popup::QueueOptions);
-                    this.help.dismiss(cx);
-                    if *open && window.last_input_was_keyboard() {
-                        cx.on_next_frame(window, |this, window, cx| {
-                            if matches!(this.popup, Some(Popup::QueueOptions)) {
-                                window.focus_next(cx);
-                            }
-                        });
-                    }
-                    cx.notify();
+                    this.set_popup(*open, Popup::QueueOptions, window, cx);
                 }))
                 .trigger(
                     self.focus
@@ -110,6 +102,7 @@ impl PlayerApp {
                 .child(menu_enter(
                     self.playback_menu_content(cx),
                     "queue-options-menu-enter",
+                    MENU_SLIDE,
                     cx,
                 )),
             cx,
@@ -166,23 +159,16 @@ impl PlayerApp {
                 cx,
             ))
             .child(div().flex_none().h(px(1.)).bg(style::edge()))
-            .child(
-                menu_item(
-                    self.focus,
-                    "queue-clear",
-                    "Clear queue",
-                    !self.state.controller_ready
-                        || (self.state.queue.is_empty()
-                            && self.state.import != ImportStatus::Importing),
-                )
-                .key_context("PlayerMenuControl")
-                .on_action(cx.listener(|this, _: &Activate, _, _| {
-                    this.send_clear_queue();
-                }))
-                .on_click(cx.listener(|this, _, _, _| {
-                    this.send_clear_queue();
-                })),
-            )
+            .child(menu_item(
+                self.focus,
+                "queue-clear",
+                "Clear queue",
+                !self.state.controller_ready
+                    || (self.state.queue.is_empty()
+                        && self.state.import != ImportStatus::Importing),
+                cx,
+                |this, _, _| this.send_clear_queue(),
+            ))
             .child(menu_detail(
                 "Keeps the current track and cancels playlist imports.",
             ))
@@ -199,33 +185,31 @@ impl PlayerApp {
             .map(|(index, (mode, label))| {
                 let selected = self.state.preferences.repeat == *mode;
                 let target = *mode;
-                menu_item(self.focus, ("repeat", index), *label, disabled)
-                    .role(Role::MenuItemRadio)
-                    .selected(selected)
-                    .key_context("PlayerMenuControl")
-                    .icon(
-                        Icon::new(gpui_kit::assets::IconName::Check)
-                            .size(px(14.))
-                            .text_color(if selected {
-                                theme.primary
-                            } else {
-                                theme.transparent
-                            }),
-                    )
-                    .when(selected, |item| {
-                        item.child(div().id(("repeat-mark", index)).w(px(0.)).test_support())
-                    })
-                    .on_action(cx.listener(move |this, _: &Activate, _, _| {
-                        if this.state.available {
-                            this.send(Command::Repeat(target));
-                        }
-                    }))
-                    .on_click(cx.listener(move |this, _, _, _| {
-                        if this.state.available {
-                            this.send(Command::Repeat(target));
-                        }
-                    }))
-                    .into_any_element()
+                menu_item(
+                    self.focus,
+                    ("repeat", index),
+                    *label,
+                    disabled,
+                    cx,
+                    move |this, _, _| {
+                        this.send(Command::Repeat(target));
+                    },
+                )
+                .role(Role::MenuItemRadio)
+                .selected(selected)
+                .icon(
+                    Icon::new(gpui_kit::assets::IconName::Check)
+                        .size(px(14.))
+                        .text_color(if selected {
+                            theme.primary
+                        } else {
+                            theme.transparent
+                        }),
+                )
+                .when(selected, |item| {
+                    item.child(div().id(("repeat-mark", index)).w(px(0.)).test_support())
+                })
+                .into_any_element()
             })
             .collect()
     }

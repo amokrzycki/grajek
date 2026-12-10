@@ -37,6 +37,7 @@ use ui::stage::remembered_track;
 use ui::{FocusPresentation, Help};
 
 /// The one transient popup that may own the window at a time.
+#[derive(Clone, PartialEq)]
 enum Popup {
     Row(TrackTarget),
     Route,
