@@ -330,6 +330,23 @@ fn click(cx: &mut TestAppContext, window: AnyWindowHandle, id: impl Into<Element
     clippy::expect_used,
     reason = "GPUI's test macro requires a unit-returning callback; window setup failures must fail the test"
 )]
+fn pick(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    group: impl Into<ElementId>,
+    index: usize,
+) {
+    let group = group.into();
+    cx.update_window(window, move |_, window, cx| {
+        window.within(group).click(index, cx);
+    })
+    .expect("test window should dispatch the radio click");
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "GPUI's test macro requires a unit-returning callback; window setup failures must fail the test"
+)]
 fn button(
     cx: &mut TestAppContext,
     window: AnyWindowHandle,
@@ -1752,7 +1769,7 @@ fn first_run_token_controls_fit_minimum_size_and_clear_secret_after_submit(
 ) {
     let ((window, view, mut received, _), _) = open_min(cx, State::default());
     click(cx, window, "settings");
-    for id in ["bot-token", "save-token", "session-token", "setup-help"] {
+    for id in ["bot-token", "token-storage", "connect-token", "setup-help"] {
         let control = bounds(cx, window, id);
         assert!(
             control.right() <= MIN_WINDOW.width && control.bottom() <= MIN_WINDOW.height,
@@ -1768,11 +1785,38 @@ fn first_run_token_controls_fit_minimum_size_and_clear_secret_after_submit(
         window.render_frame(cx);
     })
     .expect("test window should render token entry");
-    click(cx, window, "session-token");
+    pick(cx, window, "storage-options", 1);
+    click(cx, window, "connect-token");
     assert!(
         matches!(received.try_recv(), Ok(Command::Setup(crate::discord::setup::Request::Authenticate { token, remember: false })) if token == "test-bot-secret")
     );
     cx.update(|cx| assert_eq!(view.read(cx).token.read(cx).value().as_ref(), ""));
+}
+
+#[gpui_kit::test]
+#[expect(
+    clippy::expect_used,
+    reason = "GPUI test setup failure must fail the test"
+)]
+fn token_storage_defaults_to_the_keychain(cx: &mut TestAppContext) {
+    let (window, view, mut received, _) = open(cx, State::default());
+    click(cx, window, "settings");
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |app, cx| {
+            app.token.update(cx, |input, cx| {
+                input.set_value("test-bot-secret", window, cx);
+            });
+        });
+        window.render_frame(cx);
+    })
+    .expect("test window should render token entry");
+    click(cx, window, "connect-token");
+    assert!(matches!(
+        received.try_recv(),
+        Ok(Command::Setup(
+            crate::discord::setup::Request::Authenticate { remember: true, .. }
+        ))
+    ));
 }
 
 #[gpui_kit::test]

@@ -245,7 +245,7 @@ fn help_flips_and_clamps_at_every_window_corner(cx: &mut TestAppContext) {
 fn empty_credentials_report_the_problem_without_sending_a_secret(cx: &mut TestAppContext) {
     let (window, _, mut received, _) = open(cx, State::default());
     click(cx, window, "settings");
-    click(cx, window, "session-token");
+    click(cx, window, "connect-token");
     assert!(received.try_recv().is_err());
     assert!(present(cx, window, "token-error"));
     assert!(present(cx, window, "bot-token"));

@@ -8,6 +8,7 @@ mod reveal;
 mod selectors;
 use reveal::RevealExt;
 
+pub(super) use credentials::TokenStorage;
 pub(super) use selectors::{DestinationSelect, selectors};
 
 use gpui_kit::component::{

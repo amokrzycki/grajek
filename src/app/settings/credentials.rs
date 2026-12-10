@@ -3,19 +3,50 @@ use gpui_kit::component::{
     ActiveTheme, Disableable, Sizable,
     button::ButtonVariants,
     input::{Input, InputState},
+    radio::{Radio, RadioGroup},
 };
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AppContext, Context, Focusable, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, Window, div,
+    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 
 use crate::discord::setup::{Request, Status};
 use crate::player::Command;
+use crate::style::space;
 
 use super::PlayerApp;
 use super::detail;
 use super::reveal::RevealExt;
+
+/// Where the pasted bot token is kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::app) enum TokenStorage {
+    #[default]
+    Keychain,
+    Session,
+}
+
+impl TokenStorage {
+    fn index(self) -> usize {
+        match self {
+            Self::Keychain => 0,
+            Self::Session => 1,
+        }
+    }
+
+    fn from_index(index: usize) -> Option<Self> {
+        match index {
+            0 => Some(Self::Keychain),
+            1 => Some(Self::Session),
+            _ => None,
+        }
+    }
+
+    fn remember(self) -> bool {
+        self == Self::Keychain
+    }
+}
 
 impl PlayerApp {
     pub(super) fn credential_settings(
@@ -30,16 +61,28 @@ impl PlayerApp {
                 .child("Bot token")
                 .child(Input::new(&self.token).focus_bordered(self.focus.keyboard || self.token_error).border_color(self.focus.editing_border(self.token.read(cx).focus_handle(cx).is_focused(window), cx)).id("bot-token").aria_label("Bot token").disabled(busy).reveal("token-control", &self.settings_scroll)))
             .when(self.token_error, |panel| panel.child(div().id("token-error").role(gpui_kit::Role::Alert).text_xs().text_color(cx.theme().danger).child("Paste a bot token before connecting.").test_support()))
-            .child(div().flex().flex_wrap().gap_2()
-                .child(self.focus.button("save-token")
+            .child(div().id("token-storage").role(gpui_kit::Role::Group).aria_label("Where to keep the token").mt_1().test_support()
+                .child(RadioGroup::vertical("storage-options")
+                    .gap(px(6.))
+                    .disabled(busy)
+                    .selected_index(Some(self.token_storage.index()))
+                    .child(Radio::new("keychain").label("Save in the system keychain"))
+                    .child(Radio::new("session").label("Use for this session only"))
+                    .on_change(cx.listener(|this, ix: &usize, _, cx| {
+                        if let Some(storage) = TokenStorage::from_index(*ix) {
+                            this.token_storage = storage;
+                            cx.notify();
+                        }
+                    })))
+                .reveal("storage-control", &self.settings_scroll))
+            .child(div().flex().flex_wrap().mt_2().gap(space::DETAIL)
+                .child(self.focus.button("connect-token")
                     .when(!self.components_action().takes_accent(), ButtonVariants::primary)
-                    .label("Save in the system keychain").disabled(busy)
-                    .on_click(cx.listener(|this, _, window, cx| this.authenticate(true, window, cx))).reveal("save-control", &self.settings_scroll))
-                .child(self.focus.button("session-token").label("Use for this session only").disabled(busy)
-                    .on_click(cx.listener(|this, _, window, cx| this.authenticate(false, window, cx))).reveal("session-control", &self.settings_scroll)))
+                    .label("Connect a bot").disabled(busy)
+                    .on_click(cx.listener(|this, _, window, cx| this.authenticate(this.token_storage.remember(), window, cx))).reveal("connect-control", &self.settings_scroll))
+                .child(self.focus.button("setup-help").ghost().small().label(if self.setup_help { "Hide bot setup guide" } else { "How to create a bot" })
+                    .on_click(cx.listener(|this, _, _, cx| { this.setup_help = !this.setup_help; cx.notify(); })).reveal("guide-control", &self.settings_scroll)))
             .child(detail("The keychain keeps the token in your OS credential vault. Session-only lasts until Quit; an older saved token may return next launch. Never use a personal Discord token or password.", cx))
-            .child(div().flex().child(self.focus.button("setup-help").ghost().small().label(if self.setup_help { "Hide bot setup guide" } else { "How to create a bot" })
-                .on_click(cx.listener(|this, _, _, cx| { this.setup_help = !this.setup_help; cx.notify(); })).reveal("guide-control", &self.settings_scroll)))
             .children(self.reveal.panel("guide-reveal", self.reveal.guide, self.setup_help, || {
                 div().flex().flex_col().gap_2()
                     .child(detail("In the Discord Developer Portal, create an application. Open Bot and copy its bot token here. Keep it private: anyone with it can control your bot.", cx))

@@ -222,10 +222,10 @@ fn without_a_bot_the_settings_screen_keeps_exactly_one_accent_button(cx: &mut Te
     });
     cx.run_until_parked();
     // Both components ready: no components action competes with the connect flow,
-    // which owns the screen's one accent through the save-token button.
+    // which owns the screen's one accent through the connect-token button.
     assert!(!cx.update(|cx| app.read(cx).components_action().takes_accent()));
     assert!(!present(cx, window, "manage-components"));
-    assert!(present(cx, window, "save-token"));
+    assert!(present(cx, window, "connect-token"));
 
     app.update(cx, |app, cx| {
         app.components.reports = reports();
@@ -236,5 +236,5 @@ fn without_a_bot_the_settings_screen_keeps_exactly_one_accent_button(cx: &mut Te
     assert!(cx.update(|cx| app.read(cx).components_action().takes_accent()));
     assert!(present(cx, window, "manage-components"));
     assert!(present(cx, window, "check-components"));
-    assert!(present(cx, window, "save-token"));
+    assert!(present(cx, window, "connect-token"));
 }
