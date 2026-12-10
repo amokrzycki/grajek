@@ -43,14 +43,15 @@ impl PlayerApp {
     /// Play now, Add to queue, Queue next and Import playlist for the field's link;
     /// a query keeps the single `Search YouTube` capsule.
     pub(super) fn link_capsules(&self, kind: LinkKind, cx: &Context<Self>) -> AnyElement {
+        let actions = div()
+            .id("link-actions")
+            .test_support()
+            .flex()
+            .items_center()
+            .gap(GAP)
+            .min_w_0();
         if kind == LinkKind::Query {
-            return div()
-                .id("link-actions")
-                .test_support()
-                .flex()
-                .items_center()
-                .gap(GAP)
-                .min_w_0()
+            return actions
                 .child(
                     self.capsule("composer-search", "Search YouTube")
                         .disabled(!self.state.controller_ready)
@@ -72,13 +73,7 @@ impl PlayerApp {
             Some(note) => format!("{}. {note}", self.enqueue_help()),
             None => self.enqueue_help(),
         };
-        div()
-            .id("link-actions")
-            .test_support()
-            .flex()
-            .items_center()
-            .gap(GAP)
-            .min_w_0()
+        actions
             .child(
                 self.capsule("play-now", "Play now")
                     .disabled(!self.play_enabled())
@@ -111,6 +106,7 @@ impl PlayerApp {
             .title
             .clone()
             .unwrap_or_else(|| "Title unavailable".into());
+        let play_now = format!("Play now: {title}. Replaces current playback; keeps the queue.");
         let blocked = self.search_action_pending();
         div()
             .id("search-actions")
@@ -121,13 +117,8 @@ impl PlayerApp {
             .min_w_0()
             .child(
                 self.capsule("search-play", "Play now")
-                    .accessibility_label(format!(
-                        "Play now: {title}. Replaces current playback; keeps the queue."
-                    ))
-                    .help(
-                        format!("Play now: {title}. Replaces current playback; keeps the queue."),
-                        &self.help,
-                    )
+                    .accessibility_label(play_now.clone())
+                    .help(play_now, &self.help)
                     .disabled(blocked || !self.play_enabled())
                     .on_click(
                         cx.listener(|this, _, _, cx| this.apply_search_action(Choice::Play, cx)),
@@ -154,19 +145,17 @@ impl PlayerApp {
                         this.apply_search_action(Choice::Enqueue(Placement::Next), cx);
                     })),
             )
-            .child(self.search_favorite_capsule(cx))
+            .child(self.search_favorite_capsule(item, &title, cx))
             .into_any_element()
     }
 
-    fn search_favorite_capsule(&self, cx: &Context<Self>) -> AnyElement {
-        let Some(item) = self.selected_search_item() else {
-            return div().into_any_element();
-        };
+    fn search_favorite_capsule(
+        &self,
+        item: &crate::search::ResultItem,
+        title: &str,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let saved = self.is_favorite_url(&item.url);
-        let title = item
-            .title
-            .clone()
-            .unwrap_or_else(|| "Title unavailable".into());
         let name = if saved {
             format!("Remove from Favorites: {title}")
         } else {

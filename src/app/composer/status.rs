@@ -342,11 +342,7 @@ impl PlayerApp {
                     .child(
                         div()
                             .flex_none()
-                            .text_color(if failed {
-                                theme.danger
-                            } else {
-                                theme.foreground
-                            })
+                            .text_color(theme.foreground)
                             .child(lead.clone()),
                     )
                     .child(
@@ -354,11 +350,7 @@ impl PlayerApp {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_color(if failed {
-                                theme.danger
-                            } else {
-                                theme.muted_foreground
-                            })
+                            .text_color(theme.muted_foreground)
                             .child(title.clone()),
                     )
                     .into_any_element(),

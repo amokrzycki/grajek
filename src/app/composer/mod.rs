@@ -380,9 +380,7 @@ impl PlayerApp {
             .child(self.link_frame(window, cx))
             .child(self.composer_row_view(cx))
     }
-}
 
-impl PlayerApp {
     /// The placeholder follows the supported window sizes; the kit keeps the
     /// placeholder painted in its theme's muted foreground.
     pub(super) fn link_placeholder(window: &Window) -> &'static str {
