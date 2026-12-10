@@ -221,8 +221,7 @@ impl PlayerApp {
                 self.leave_button(cx)
                     .key_context("PlayerMenuControl")
                     .on_action(cx.listener(|this, _: &Activate, window, cx| {
-                        this.close_popups();
-                        this.leave_voice(window, cx);
+                        this.leave_voice_from_menu(window, cx);
                     })),
             )
             .child(
