@@ -67,10 +67,6 @@ pub mod text {
 pub mod radius {
     use super::{Pixels, px};
 
-    #[expect(
-        dead_code,
-        reason = "Radius for Grajek 2.0 row hover, menus and segments"
-    )]
     pub const XS: Pixels = px(6.);
     /// The stage card.
     pub const LG: Pixels = px(14.);

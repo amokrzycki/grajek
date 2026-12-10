@@ -1,6 +1,6 @@
 //! Track option menus: who each row menu targets and what each action sends.
 
-use gpui_kit::component::{Disableable, Sizable, button::ButtonVariants, popover::Popover};
+use gpui_kit::component::{Sizable, button::ButtonVariants, popover::Popover};
 use gpui_kit::{
     Context, ElementId, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, TestSupportExt, Window, div, px,
@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use super::super::fmt::title_or_url_id;
 use super::super::ui::help::HelpExt;
-use super::super::ui::menu::menu_enter;
+use super::super::ui::menu::{layer2, menu_enter, menu_item};
 use super::super::{PlayerApp, Popup};
 use super::Section;
 use super::lists::{Tab, TabPrev};
@@ -113,9 +113,9 @@ impl Section {
 
     fn menu_help(self, label: &str) -> String {
         match self {
-            Self::Queue => "Track options · Alt+Up/Down to reorder · Delete to remove".into(),
+            Self::Queue => "Track options. Alt+Up/Down to reorder, Delete to remove.".into(),
             Self::History => {
-                "Track options · add to queue, queue next or forget from History".into()
+                "Track options. Add to queue, queue next or forget from History.".into()
             }
             Self::Favorites => label.to_owned(),
         }
@@ -141,21 +141,14 @@ impl PlayerApp {
             .aria_label("Track options")
             .flex()
             .flex_col()
-            .w(px(200.))
-            .gap_1()
+            .w(px(220.))
+            .gap(px(8.))
             .on_key_down(Self::menu_key);
         for (name, title, enabled) in actions {
             let keyboard_target = target.clone();
             let pointer_target = target.clone();
             content = content.child(
-                self.focus
-                    .button(id(name))
-                    .label(title)
-                    .child(div().flex_1())
-                    .ghost()
-                    .small()
-                    .w_full()
-                    .disabled(!enabled)
+                menu_item(self.focus, id(name), title, !enabled)
                     .key_context("PlayerMenuControl")
                     .on_action(cx.listener(
                         move |this, _: &super::super::ui::menu::Activate, window, cx| {
@@ -175,39 +168,42 @@ impl PlayerApp {
         let enter_id = id("track-options-menu-enter");
         let label = section.menu_label(self, row);
         let help = section.menu_help(&label);
-        Popover::new(id(ids.popover))
-            .open(open)
-            .anchor(gpui_kit::Anchor::TopRight)
-            .on_open_change(cx.listener(move |this, open: &bool, window, cx| {
-                this.popup = open.then(|| Popup::Row(target.clone()));
-                this.help.dismiss(cx);
-                if *open && window.last_input_was_keyboard() {
-                    let target = target.clone();
-                    cx.on_next_frame(window, move |this, window, cx| {
-                        if matches!(&this.popup, Some(Popup::Row(open)) if open == &target) {
-                            window.focus_next(cx);
-                        }
-                    });
-                }
-                cx.notify();
-            }))
-            .trigger(
-                self.focus
-                    .button(id(prefix))
-                    .icon(gpui_kit::assets::IconName::Ellipsis)
-                    .ghost()
-                    .small()
-                    .accessibility_label(label)
-                    .help(help, &self.help)
-                    .key_context("PlayerList")
-                    .on_action(cx.listener(move |this, _: &Tab, window, cx| {
-                        this.list_tab(section, row, 1, false, window, cx);
-                    }))
-                    .on_action(cx.listener(move |this, _: &TabPrev, window, cx| {
-                        this.list_tab(section, row, 1, true, window, cx);
-                    })),
-            )
-            .child(menu_enter(content.test_support(), enter_id, cx))
+        layer2(
+            Popover::new(id(ids.popover))
+                .open(open)
+                .anchor(gpui_kit::Anchor::TopRight)
+                .on_open_change(cx.listener(move |this, open: &bool, window, cx| {
+                    this.popup = open.then(|| Popup::Row(target.clone()));
+                    this.help.dismiss(cx);
+                    if *open && window.last_input_was_keyboard() {
+                        let target = target.clone();
+                        cx.on_next_frame(window, move |this, window, cx| {
+                            if matches!(&this.popup, Some(Popup::Row(open)) if open == &target) {
+                                window.focus_next(cx);
+                            }
+                        });
+                    }
+                    cx.notify();
+                }))
+                .trigger(
+                    self.focus
+                        .button(id(prefix))
+                        .icon(gpui_kit::assets::IconName::Ellipsis)
+                        .ghost()
+                        .small()
+                        .accessibility_label(label)
+                        .help(help, &self.help)
+                        .key_context("PlayerList")
+                        .on_action(cx.listener(move |this, _: &Tab, window, cx| {
+                            this.list_tab(section, row, 1, false, window, cx);
+                        }))
+                        .on_action(cx.listener(move |this, _: &TabPrev, window, cx| {
+                            this.list_tab(section, row, 1, true, window, cx);
+                        })),
+                )
+                .child(menu_enter(content.test_support(), enter_id, cx)),
+            cx,
+        )
     }
 
     pub(in crate::app) fn track_operation(

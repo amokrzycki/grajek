@@ -1,4 +1,4 @@
-use super::support::focused;
+use super::support::{focused, tab_until};
 use super::*;
 
 #[gpui_kit::test]
@@ -231,24 +231,26 @@ fn clearing_history_and_cancelling_confirmation_keep_a_usable_focus_target(
     let initial = with_lists(Phase::Ready, 0, 2);
     let (window, view, mut received, states) = open(cx, initial.clone());
     show(cx, &view, Section::History);
-    for _ in 0..20 {
-        if focused(cx, window, "history-clear") {
-            break;
-        }
-        act(cx, window, |window, cx| {
-            window.press("tab", cx);
-            window.simulate_next_frame(cx);
-        });
-    }
-    act(cx, window, |window, cx| {
-        window.press("enter", cx);
-        window.press("tab", cx);
-    });
-    assert!(focused(cx, window, "history-clear-cancel"));
+    tab_until(cx, window, "history-actions");
     act(cx, window, |window, cx| {
         window.press("enter", cx);
         window.simulate_next_frame(cx);
+        window.render_frame(cx);
     });
+    assert!(focused(cx, window, "history-clear"));
+    act(cx, window, |window, cx| {
+        window.press("enter", cx);
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+    });
+    assert!(present(cx, window, "history-clear-question"));
+    tab_until(cx, window, "history-clear-cancel");
+    act(cx, window, |window, cx| {
+        window.press("enter", cx);
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+    });
+    assert!(!present(cx, window, "history-clear-question"));
     assert!(focused(cx, window, "history-clear"));
     act(cx, window, |window, cx| {
         window.press("enter", cx);

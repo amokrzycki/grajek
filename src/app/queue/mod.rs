@@ -7,20 +7,27 @@ use std::time::Instant;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Styled,
-    TestSupportExt, Window, div, px,
+    Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Styled, TestSupportExt,
+    Window, div, px,
 };
 
 use crate::player::Command;
 use crate::queue::QueueItem;
 
 use super::fmt::label_with_tooltip;
+use super::sections::TrackTarget;
 use super::{PlayerApp, Popup, Section};
 
 impl PlayerApp {
     /// Alt+Up / Alt+Down move the entry holding focus; Delete removes it. Handles are keyed by
     /// entry id, so focus follows a moved entry.
-    fn queue_key(&mut self, id: u64, position: usize, event: &KeyDownEvent, now: Instant) {
+    pub(super) fn queue_key(
+        &mut self,
+        id: u64,
+        position: usize,
+        event: &KeyDownEvent,
+        now: Instant,
+    ) {
         let modifiers = &event.keystroke.modifiers;
         if !self.state.controller_ready {
             return;
@@ -63,20 +70,29 @@ impl PlayerApp {
         item: &QueueItem,
         window: &Window,
         cx: &Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui_kit::AnyElement {
         #[cfg(test)]
         let _row_timer = crate::app::ui::row_probe::RowTimer::start();
+        if position == 0 {
+            return self.next_row(item, window, cx).into_any_element();
+        }
         let theme = cx.theme();
         let id = item.id;
-        let next = position == 0;
         let wash = self.row_wash(position, id, window, cx);
+        let menu_open =
+            matches!(&self.popup, Some(Popup::Row(TrackTarget::Queue(key))) if *key == id);
         self.track_row(
             ("queue-row", id).into(),
             &self.queue_scroll.rows[position].1,
+            super::sections::lists::ROW_HEIGHT,
+            menu_open,
             window,
             cx,
         )
         .when_some(wash, Styled::bg)
+        .when(position + 1 < self.state.queue.len(), |row| {
+            row.child(Section::separator())
+        })
         .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
             if !matches!(this.popup, Some(Popup::Row(_))) {
                 this.list_key(Section::Queue, position, event, window, cx);
@@ -85,24 +101,20 @@ impl PlayerApp {
         }))
         .child(
             div()
-                .w(px(24.))
+                .w(super::sections::rows::LEADING_SLOT)
                 .flex_none()
                 .text_right()
                 .text_xs()
+                .line_height(px(16.))
                 .font_features(crate::style::tnum())
-                .text_color(theme.muted_foreground)
-                .child(format!("{}", position + 1)),
+                .text_color(crate::style::tertiary())
+                .child((position + 1).to_string()),
         )
         .child(
             div()
                 .flex()
                 .flex_1()
                 .min_w_0()
-                .font_weight(if next {
-                    FontWeight::MEDIUM
-                } else {
-                    FontWeight::NORMAL
-                })
                 .text_color(theme.foreground)
                 .child(label_with_tooltip(
                     ("queue-title", id),
@@ -112,27 +124,10 @@ impl PlayerApp {
                 )),
         )
         .when(self.is_favorite_url(&item.url), |row| {
-            row.child(Self::saved_label(
-                ("queue-saved", id),
-                self.saved_label_color(&item.url, cx),
-            ))
+            row.child(self.saved_heart(("queue-saved", id), &item.url, cx))
         })
         .child(self.row_menu(Section::Queue, position, id, cx))
         .test_support()
-    }
-
-    pub(super) fn queue_list(&self, cx: &Context<Self>) -> impl IntoElement {
-        let count = self.state.queue.len();
-        div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(if count == 0 {
-                super::ui::empty("queue-empty", "Nothing up next.", cx).into_any_element()
-            } else {
-                self.scroll_list(Section::Queue, cx).into_any_element()
-            })
+        .into_any_element()
     }
 }

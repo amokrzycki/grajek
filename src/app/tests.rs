@@ -248,23 +248,25 @@ fn entry(id: u64, url: &str, title: &str) -> QueueItem {
 // Secondary actions are reached through the same native disclosure as production.
 fn reveal_action(cx: &mut TestAppContext, window: AnyWindowHandle, id: &ElementId) -> ElementId {
     if let ElementId::NamedInteger(name, key) = id {
-        let trigger = match name.as_ref() {
+        let row_trigger = match name.as_ref() {
             "queue-next" | "queue-up" | "queue-down" | "queue-remove" | "queue-favorite" => {
-                "queue-more"
+                Some("queue-more")
             }
             "history-queue" | "history-next" | "history-remove" | "history-favorite" => {
-                "history-more"
+                Some("history-more")
             }
-            _ => return id.clone(),
+            _ => None,
         };
-        if !present(cx, window, id.clone()) {
-            act(cx, window, |window, cx| window.press("escape", cx));
-            act(cx, window, |window, cx| {
-                window.render_frame(cx);
-                window.click((trigger, *key), cx);
-            });
+        if let Some(trigger) = row_trigger {
+            if !present(cx, window, id.clone()) {
+                act(cx, window, |window, cx| window.press("escape", cx));
+                act(cx, window, |window, cx| {
+                    window.render_frame(cx);
+                    window.click((trigger, *key), cx);
+                });
+            }
+            return id.clone();
         }
-        return id.clone();
     }
     if let ElementId::Name(name) = id {
         const FAVORITE_MENU_ACTIONS: [&str; 3] =
@@ -289,9 +291,12 @@ fn reveal_action(cx: &mut TestAppContext, window: AnyWindowHandle, id: &ElementI
         ElementId::Name(name)
             if matches!(
                 name.as_ref(),
-                "repeat" | "remember-queue" | "continue-on-error" | "queue-clear"
+                "remember-queue" | "continue-on-error" | "queue-clear"
             ) =>
         {
+            Some("queue-options")
+        }
+        ElementId::NamedInteger(name, _) if matches!(name.as_ref(), "repeat") => {
             Some("queue-options")
         }
         _ => None,
@@ -299,14 +304,12 @@ fn reveal_action(cx: &mut TestAppContext, window: AnyWindowHandle, id: &ElementI
     if let Some(menu) = menu {
         if !present(cx, window, id.clone()) {
             act(cx, window, |window, cx| {
-                window.press("escape", cx);
-                window.render_frame(cx);
                 window.click(menu, cx);
                 window.render_frame(cx);
             });
         }
     } else if !present(cx, window, "search-region")
-        && (present(cx, window, "repeat") || present(cx, window, "import-playlist"))
+        && (present(cx, window, ("repeat", 0_usize)) || present(cx, window, "import-playlist"))
     {
         act(cx, window, |window, cx| {
             window.press("escape", cx);
@@ -367,6 +370,62 @@ fn button(
         )
     })
     .expect("test window should expose the button")
+}
+
+/// Opens the Playback menu when the target is not on screen, like `button`.
+fn menu_target(cx: &mut TestAppContext, window: AnyWindowHandle, id: ElementId) -> ElementId {
+    reveal_action(cx, window, &id);
+    id
+}
+
+/// The checked state of a menu Switch, `None` when it is not on screen.
+fn switch(cx: &mut TestAppContext, window: AnyWindowHandle, id: &'static str) -> Option<bool> {
+    menu_target(cx, window, id.into());
+    let mut state = None;
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        state = window.find(id).checked();
+    });
+    state
+}
+
+fn switch_disabled(cx: &mut TestAppContext, window: AnyWindowHandle, id: &'static str) -> bool {
+    menu_target(cx, window, id.into());
+    let mut disabled = true;
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        let snapshot = window.find(id);
+        disabled = snapshot
+            .disabled()
+            .unwrap_or_else(|| snapshot.focused().is_none());
+    });
+    disabled
+}
+
+/// The selected state of one repeat radio item, `None` when the menu is closed.
+fn radio(cx: &mut TestAppContext, window: AnyWindowHandle, index: usize) -> Option<bool> {
+    menu_target(cx, window, ("repeat", index).into());
+    let mut state = None;
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        if window.try_find(("repeat", index)).is_some() {
+            state = Some(window.try_find(("repeat-mark", index)).is_some());
+        }
+    });
+    state
+}
+
+fn radio_disabled(cx: &mut TestAppContext, window: AnyWindowHandle, index: usize) -> bool {
+    menu_target(cx, window, ("repeat", index).into());
+    let mut disabled = true;
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        let snapshot = window.find(("repeat", index));
+        disabled = snapshot
+            .disabled()
+            .unwrap_or_else(|| snapshot.focused().is_none());
+    });
+    disabled
 }
 
 #[test]
@@ -756,23 +815,52 @@ fn tabs_switch_between_queue_and_history(cx: &mut TestAppContext) {
     assert!(present(cx, window, ("queue-row", 10_u64)));
     assert!(!present(cx, window, ("history-row", 0_usize)));
     assert!(
-        !present(cx, window, "queue-count"),
-        "count lives only in Up next tab"
+        present(cx, window, ("section-count", 0_usize)),
+        "Up next carries its own count"
     );
     act(cx, window, |window, cx| {
-        window.within("sections").click(1_usize, cx);
+        window.click(("section-tab", 1_usize), cx);
     });
     assert!(present(cx, window, ("history-row", 0_usize)));
     assert!(!present(cx, window, ("queue-row", 10_u64)));
-    assert!(present(cx, window, "history-count"));
+    assert!(present(cx, window, ("section-count", 1_usize)));
+    assert!(
+        present(cx, window, "history-actions"),
+        "History exposes its actions beside the tabs"
+    );
     act(cx, window, |window, cx| {
-        window.within("sections").click(0_usize, cx);
+        window.click(("section-tab", 0_usize), cx);
     });
     assert!(present(cx, window, ("queue-row", 11_u64)));
-    // The tab title carries the pending count and follows controller updates.
+    assert!(
+        !present(cx, window, "history-actions"),
+        "the actions button belongs to History alone"
+    );
+    // The count follows controller updates and hides at zero.
     states.send_replace(with_lists(Phase::Ready, 0, 3));
     cx.run_until_parked();
     assert!(present(cx, window, "queue-empty"));
+    assert!(!present(cx, window, ("section-count", 0_usize)));
+}
+
+#[gpui_kit::test]
+fn tab_segments_switch_from_the_keyboard(cx: &mut TestAppContext) {
+    let (window, _view, _received, _states) = open(cx, with_lists(Phase::Ready, 1, 1));
+    act(cx, window, |window, cx| {
+        window.click(("section-tab", 0_usize), cx);
+    });
+    assert!(focused(cx, window, ("section-tab", 0_usize)));
+    act(cx, window, |window, cx| window.press("right", cx));
+    assert!(present(cx, window, ("history-row", 0_usize)));
+    assert!(focused(cx, window, ("section-tab", 1_usize)));
+    act(cx, window, |window, cx| window.press("left", cx));
+    assert!(present(cx, window, ("queue-row", 10_u64)));
+    act(cx, window, |window, cx| window.press("end", cx));
+    assert!(focused(cx, window, ("section-tab", 2_usize)));
+    assert!(present(cx, window, "favorites-empty"));
+    act(cx, window, |window, cx| window.press("home", cx));
+    assert!(focused(cx, window, ("section-tab", 0_usize)));
+    assert!(present(cx, window, ("queue-row", 10_u64)));
 }
 
 #[gpui_kit::test]
@@ -858,21 +946,27 @@ fn history_rows_play_queue_and_forget(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn clearing_history_asks_first(cx: &mut TestAppContext) {
+fn clearing_history_confirms_inside_its_menu(cx: &mut TestAppContext) {
     let (window, view, mut received, _states) = open(cx, with_lists(Phase::Ready, 0, 3));
     show(cx, &view, Section::History);
+    assert!(
+        !present(cx, window, "history-clear"),
+        "the confirmation lives inside the History actions menu"
+    );
+    click(cx, window, "history-actions");
     assert_eq!(button(cx, window, "history-clear").0, "Clear history");
     click(cx, window, "history-clear");
     assert!(received.try_recv().is_err(), "the first click only asks");
-    assert_eq!(button(cx, window, "history-clear").0, "Yes, clear");
+    assert!(present(cx, window, "history-clear-question"));
     click(cx, window, "history-clear-cancel");
-    assert_eq!(button(cx, window, "history-clear").0, "Clear history");
+    assert!(!present(cx, window, "history-clear-question"));
     assert!(received.try_recv().is_err());
-    // Leaving the tab also forgets the question.
+    // Leaving the section closes the menu and forgets the question.
     click(cx, window, "history-clear");
     show(cx, &view, Section::Queue);
     show(cx, &view, Section::History);
-    assert_eq!(button(cx, window, "history-clear").0, "Clear history");
+    assert!(!present(cx, window, "history-clear-question"));
+    click(cx, window, "history-actions");
     click(cx, window, "history-clear");
     click(cx, window, "history-clear");
     assert!(matches!(received.try_recv(), Ok(Command::ClearHistory)));
@@ -880,13 +974,22 @@ fn clearing_history_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn opening_the_playback_options_keeps_a_pending_clear_confirmation(cx: &mut TestAppContext) {
+fn opening_the_playback_menu_closes_the_history_confirmation(cx: &mut TestAppContext) {
     let (window, view, mut received, _states) = open(cx, with_lists(Phase::Ready, 0, 3));
     show(cx, &view, Section::History);
+    click(cx, window, "history-actions");
     click(cx, window, "history-clear");
+    assert!(present(cx, window, "history-clear-question"));
     click(cx, window, "queue-options");
-    assert_eq!(button(cx, window, "history-clear").0, "Yes, clear");
+    assert!(!present(cx, window, "history-clear-question"));
+    assert!(!present(cx, window, "history-actions-menu"));
+    assert!(present(cx, window, "queue-options-menu"));
     assert!(received.try_recv().is_err());
+    click(cx, window, "history-actions");
+    assert!(
+        !present(cx, window, "history-clear-question"),
+        "reopening starts from the action list"
+    );
 }
 
 #[gpui_kit::test]
@@ -894,9 +997,11 @@ fn an_empty_history_explains_itself(cx: &mut TestAppContext) {
     let (window, view, mut received, _states) = open(cx, with_lists(Phase::Ready, 0, 0));
     show(cx, &view, Section::History);
     assert!(present(cx, window, "history-empty"));
+    click(cx, window, "history-actions");
     assert!(button(cx, window, "history-clear").1);
     click(cx, window, "history-clear");
     assert!(received.try_recv().is_err());
+    assert!(!present(cx, window, "history-clear-question"));
 }
 
 #[gpui_kit::test]
@@ -962,7 +1067,12 @@ fn long_titles_and_errors_keep_the_layout(cx: &mut TestAppContext) {
     assert!(title.size.width < window_width, "queue title is truncated");
     assert_eq!(
         bounds(cx, window, ("queue-row", 10_u64)).size.height,
-        bounds(cx, window, ("queue-row", 11_u64)).size.height
+        crate::app::sections::next_row::NEXT_ROW,
+        "the first row is the taller Next row"
+    );
+    assert_eq!(
+        bounds(cx, window, ("queue-row", 11_u64)).size.height,
+        crate::app::sections::lists::ROW_HEIGHT
     );
     let error = bounds(cx, window, "error");
     assert!(
@@ -1272,20 +1382,15 @@ fn compact_windows_keep_input_and_actions_usable(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn continue_on_error_uses_the_controller_preference(cx: &mut TestAppContext) {
     let (window, _view, mut received, states) = open(cx, state(Phase::Ready));
-    assert_eq!(
-        button(cx, window, "continue-on-error").0,
-        "Continue on error: Off"
-    );
+    click(cx, window, "queue-options");
+    assert_eq!(switch(cx, window, "continue-on-error"), Some(false));
     click(cx, window, "continue-on-error");
     assert!(matches!(
         received.try_recv(),
         Ok(Command::ContinueOnError(true))
     ));
-    // The label waits for the controller's snapshot.
-    assert_eq!(
-        button(cx, window, "continue-on-error").0,
-        "Continue on error: Off"
-    );
+    // The switch waits for the controller's snapshot.
+    assert_eq!(switch(cx, window, "continue-on-error"), Some(false));
     states.send_replace(State {
         preferences: crate::preferences::Preferences {
             continue_on_error: true,
@@ -1294,10 +1399,7 @@ fn continue_on_error_uses_the_controller_preference(cx: &mut TestAppContext) {
         ..state(Phase::Ready)
     });
     cx.run_until_parked();
-    assert_eq!(
-        button(cx, window, "continue-on-error").0,
-        "Continue on error: On"
-    );
+    assert_eq!(switch(cx, window, "continue-on-error"), Some(true));
     click(cx, window, "continue-on-error");
     assert!(matches!(
         received.try_recv(),
@@ -1309,25 +1411,33 @@ fn continue_on_error_uses_the_controller_preference(cx: &mut TestAppContext) {
 fn queue_preferences_follow_snapshots_and_work_from_keyboard(cx: &mut TestAppContext) {
     use crate::player::RepeatMode;
     let (window, view, mut received, states) = open(cx, with_lists(Phase::Ready, 2, 0));
-    assert_eq!(button(cx, window, "repeat").0, "Repeat: Off");
-    assert_eq!(
-        button(cx, window, "remember-queue").0,
-        "Remember queue: Off"
-    );
-    for mode in [RepeatMode::Off, RepeatMode::Track, RepeatMode::Queue] {
+    // The trigger names the repeat mode in words, so repeat never needs color.
+    assert_eq!(text(cx, window, "queue-options-mode"), "Repeat off");
+    click(cx, window, "queue-options");
+    for (index, mode) in [RepeatMode::Off, RepeatMode::Track, RepeatMode::Queue]
+        .iter()
+        .enumerate()
+    {
         states.send_replace(State {
             preferences: crate::preferences::Preferences {
-                repeat: mode,
+                repeat: *mode,
                 ..Default::default()
             },
             ..with_lists(Phase::Ready, 2, 0)
         });
         cx.run_until_parked();
-        assert_eq!(button(cx, window, "repeat").0, mode.label());
-        // Native Tab reaches the new control; Enter dispatches the next explicit enum mode.
+        assert_eq!(radio(cx, window, index), Some(true));
+        for other in 0..3 {
+            if other != index {
+                assert_eq!(radio(cx, window, other), Some(false));
+            }
+        }
+        // Native Tab reaches the radio items; Enter activates the item's own mode.
         for _ in 0..20 {
             let focused = cx
-                .update_window(window, |_, window, _| window.find("repeat").focused())
+                .update_window(window, |_, window, _| {
+                    window.find(("repeat", index)).focused()
+                })
                 .ok()
                 .flatten();
             if focused == Some(true) {
@@ -1338,13 +1448,13 @@ fn queue_preferences_follow_snapshots_and_work_from_keyboard(cx: &mut TestAppCon
         act(cx, window, |window, cx| window.press("enter", cx));
         let sent = received.try_recv();
         assert!(
-            matches!(sent, Ok(Command::Repeat(next)) if next == mode.next()),
-            "repeat {mode:?}: command was not the next repeat mode"
+            matches!(sent, Ok(Command::Repeat(next)) if next == *mode),
+            "repeat {mode:?}: command was not the item's own mode"
         );
         assert_eq!(
-            button(cx, window, "repeat").0,
-            mode.label(),
-            "wait for controller response"
+            radio(cx, window, index),
+            Some(true),
+            "the selected radio still follows the snapshot"
         );
     }
     click(cx, window, "remember-queue");
@@ -1360,7 +1470,7 @@ fn queue_preferences_follow_snapshots_and_work_from_keyboard(cx: &mut TestAppCon
         ..with_lists(Phase::Ready, 2, 0)
     });
     cx.run_until_parked();
-    assert_eq!(button(cx, window, "remember-queue").0, "Remember queue: On");
+    assert_eq!(switch(cx, window, "remember-queue"), Some(true));
     click(cx, window, "remember-queue");
     assert!(matches!(
         received.try_recv(),
@@ -1377,8 +1487,15 @@ fn queue_preferences_follow_snapshots_and_work_from_keyboard(cx: &mut TestAppCon
     cx.run_until_parked();
     assert!(!present(cx, window, "next"));
     for id in ["repeat", "remember-queue"] {
-        assert!(button(cx, window, id).1);
-        click(cx, window, id);
+        if id == "repeat" {
+            for index in 0..3 {
+                assert!(radio_disabled(cx, window, index));
+                click(cx, window, ("repeat", index));
+            }
+        } else {
+            assert!(switch_disabled(cx, window, id));
+            click(cx, window, id);
+        }
     }
     assert!(received.try_recv().is_err());
 }
@@ -1406,13 +1523,12 @@ fn restored_lists_are_read_only_after_startup_failure_but_editable_after_gateway
     assert!(button(cx, window, "queue-clear").1);
     click(cx, window, "queue-clear");
     show(cx, &view, Section::History);
-    for id in [
-        ElementId::from(("history-remove", 0_usize)),
-        ElementId::from("history-clear"),
-    ] {
-        assert!(button(cx, window, id.clone()).1);
-        click(cx, window, id);
-    }
+    let id = ElementId::from(("history-remove", 0_usize));
+    assert!(button(cx, window, id.clone()).1);
+    click(cx, window, id);
+    click(cx, window, "history-actions");
+    assert!(button(cx, window, "history-clear").1);
+    click(cx, window, "history-clear");
     assert!(received.try_recv().is_err());
     // An initialized controller stays able to handle local edits when Discord goes down.
     states.send_replace(State {
@@ -1430,13 +1546,28 @@ fn restored_lists_are_read_only_after_startup_failure_but_editable_after_gateway
 }
 
 #[gpui_kit::test]
+fn escape_then_clicking_the_playback_trigger_still_opens_the_menu(cx: &mut TestAppContext) {
+    let (window, _view, _received, _states) = open(cx, with_lists(Phase::Ready, 2, 0));
+    act(cx, window, |window, cx| window.press("escape", cx));
+    act(cx, window, |window, cx| window.press("escape", cx));
+    assert!(!present(cx, window, "queue-options-menu"));
+    act(cx, window, |window, cx| window.press("tab", cx));
+    act(cx, window, |window, cx| window.press("escape", cx));
+    click(cx, window, "queue-options");
+    assert!(present(cx, window, "queue-options-menu"));
+}
+
+#[gpui_kit::test]
 fn keyboard_can_leave_a_preference_disabled_by_gateway_loss(cx: &mut TestAppContext) {
-    for id in ["repeat", "remember-queue"] {
+    for id in [
+        ElementId::from(("repeat", 0_usize)),
+        ElementId::from("remember-queue"),
+    ] {
         let (window, view, _received, states) = open(cx, state(Phase::Ready));
         click(cx, window, "queue-options");
         for _ in 0..20 {
             if cx
-                .update_window(window, |_, window, _| window.find(id).focused())
+                .update_window(window, |_, window, _| window.find(id.clone()).focused())
                 .ok()
                 .flatten()
                 == Some(true)
@@ -1446,7 +1577,7 @@ fn keyboard_can_leave_a_preference_disabled_by_gateway_loss(cx: &mut TestAppCont
             act(cx, window, |window, cx| window.press("tab", cx));
         }
         assert_eq!(
-            cx.update_window(window, |_, window, _| window.find(id).focused())
+            cx.update_window(window, |_, window, _| window.find(id.clone()).focused())
                 .ok()
                 .flatten(),
             Some(true)
@@ -1848,15 +1979,14 @@ fn token_storage_defaults_to_the_keychain(cx: &mut TestAppContext) {
 fn secondary_actions_are_disclosed_and_activate_from_the_keyboard(cx: &mut TestAppContext) {
     let (window, _view, mut received, _) = open(cx, state(Phase::Ready));
     for id in [
-        "repeat",
-        "remember-queue",
-        "continue-on-error",
-        "queue-clear",
-        "queue-count",
+        ElementId::from(("repeat", 0_usize)),
+        ElementId::from("remember-queue"),
+        ElementId::from("continue-on-error"),
+        ElementId::from("queue-clear"),
     ] {
         assert!(
-            !present(cx, window, id),
-            "{id} must not clutter the default surface"
+            !present(cx, window, id.clone()),
+            "{id:?} must not clutter the default surface"
         );
     }
     act(cx, window, |window, cx| {
@@ -1876,21 +2006,22 @@ fn secondary_actions_are_disclosed_and_activate_from_the_keyboard(cx: &mut TestA
     }
     assert!(focused(cx, window, "queue-options"));
     act(cx, window, |window, cx| window.press("enter", cx));
-    assert!(present(cx, window, "repeat"));
+    let repeat_track = ElementId::from(("repeat", 1_usize));
+    assert!(present(cx, window, ("repeat", 0_usize)));
     for _ in 0..8 {
-        if focused(cx, window, "repeat") {
+        if focused(cx, window, repeat_track.clone()) {
             break;
         }
         act(cx, window, |window, cx| window.press("tab", cx));
     }
-    assert!(focused(cx, window, "repeat"));
+    assert!(focused(cx, window, repeat_track.clone()));
     act(cx, window, |window, cx| window.press("space", cx));
     assert!(matches!(
         received.try_recv(),
         Ok(Command::Repeat(crate::player::RepeatMode::Track))
     ));
     act(cx, window, |window, cx| window.press("escape", cx));
-    assert!(!present(cx, window, "repeat"));
+    assert!(!present(cx, window, repeat_track));
     assert!(
         focused(cx, window, "queue-options"),
         "Escape returns to the menu trigger"
