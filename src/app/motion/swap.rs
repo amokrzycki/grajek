@@ -7,14 +7,13 @@ use super::{Frame, Pulse};
 
 /// The title and slider colours travel this far on a confirmed Pause/Resume.
 const SWAP: Duration = Duration::from_millis(200);
-/// The spring's response, in seconds.
-const SWAP_RESPONSE: f32 = 0.25;
+const SWAP_RESPONSE_SECS: f32 = 0.25;
 /// Critically damped, so the icon never overshoots.
 const SWAP_FROM_SCALE: f32 = 0.8;
 const SPRING_EPSILON: f32 = 0.001;
-const SWAP_OMEGA: f32 = std::f32::consts::TAU / SWAP_RESPONSE;
+const SWAP_OMEGA: f32 = std::f32::consts::TAU / SWAP_RESPONSE_SECS;
 
-/// The critically damped scale from 0.8 to 1, the shared spring every icon fill uses.
+/// Critically damped from `SWAP_FROM_SCALE` to 1, so the icon never overshoots.
 pub(super) fn spring_scale(elapsed: Duration) -> f32 {
     let step = SWAP_OMEGA * elapsed.as_secs_f32();
     1. - (1. - SWAP_FROM_SCALE) * (1. + step) * (-step).exp()
@@ -83,9 +82,7 @@ pub(super) fn sample_swap(slot: &mut Option<SwapPulse>, now: Instant) -> Option<
         pulse: Pulse { started },
     } = current;
     let elapsed = now.saturating_duration_since(started);
-    // Critically damped spring: x(t) = 1 - (1 - x0)(1 + ωt)e^(-ωt).
-    let step = SWAP_OMEGA * elapsed.as_secs_f32();
-    let remaining = (1. - SWAP_FROM_SCALE) * (1. + step) * (-step).exp();
+    let remaining = 1. - spring_scale(elapsed);
     if elapsed >= SWAP && remaining < SPRING_EPSILON {
         *slot = None;
         return None;
