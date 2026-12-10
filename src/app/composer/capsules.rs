@@ -41,8 +41,7 @@ impl PlayerApp {
 
     /// Play now, Add to queue, Queue next and Import playlist for the field's link;
     /// a query keeps the single `Search YouTube` capsule.
-    pub(super) fn link_capsules(&self, cx: &Context<Self>) -> AnyElement {
-        let kind = LinkKind::of(&self.input_text(cx));
+    pub(super) fn link_capsules(&self, kind: LinkKind, cx: &Context<Self>) -> AnyElement {
         if kind == LinkKind::Query {
             return div()
                 .id("link-actions")

@@ -25,7 +25,7 @@ pub(super) enum ComposerRow {
     Actions(ActionSet),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum StatusKind {
     /// The controller confirmed an insert or move: a check icon, a lead, then the title.
     Placed { lead: String, title: String },
@@ -35,6 +35,9 @@ pub(super) enum StatusKind {
     Hint(String),
     /// Refused or failed: danger surface, alert icon, the controller's text.
     Alert(String),
+    /// The search failed on missing playback components: the one status that
+    /// carries its recovery action into the row.
+    Components(String),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -55,12 +58,8 @@ pub(in crate::app) enum StatusKey {
     Note,
     Hint,
     Alert,
+    Components,
 }
-
-const ROW: gpui_kit::Pixels = px(32.);
-pub(super) const CAPSULE: gpui_kit::Pixels = px(28.);
-pub(super) const CAPSULE_TEXT: gpui_kit::Pixels = px(13.);
-pub(super) const GAP: gpui_kit::Pixels = px(6.);
 
 impl StatusKind {
     fn text(&self, repeat_track: bool) -> String {
@@ -72,51 +71,122 @@ impl StatusKind {
                     format!("{lead}, {title}")
                 }
             }
-            Self::Note(text) | Self::Hint(text) | Self::Alert(text) => text.clone(),
+            Self::Note(text) | Self::Hint(text) | Self::Alert(text) | Self::Components(text) => {
+                text.clone()
+            }
         }
     }
 
     fn alert(&self) -> bool {
-        matches!(self, Self::Alert(_))
+        matches!(self, Self::Alert(_) | Self::Components(_))
+    }
+}
+
+const ROW: gpui_kit::Pixels = px(32.);
+pub(super) const CAPSULE: gpui_kit::Pixels = px(28.);
+pub(super) const CAPSULE_TEXT: gpui_kit::Pixels = px(13.);
+pub(super) const GAP: gpui_kit::Pixels = px(6.);
+const SEARCHING: &str = "Searching YouTube…";
+const CHOOSE: &str = "Choose a result to play or queue it.";
+
+/// The row's decision inputs, gathered from the controller snapshot and the field.
+/// Kept separate from `PlayerApp` so the resolution stays directly testable.
+#[derive(Debug)]
+pub(super) struct RowInputs<'a> {
+    pub(super) searching: bool,
+    pub(super) search: Option<&'a SearchPhase>,
+    pub(super) selected: bool,
+    pub(super) hint: Option<&'a str>,
+    pub(super) kind: LinkKind,
+    pub(super) import: &'a ImportStatus,
+    pub(super) import_retired: bool,
+    pub(super) placed: Option<StatusKind>,
+}
+
+/// A status outranks the capsules: import feedback, a confirmed insertion and
+/// local guidance must stay readable; otherwise the field's text decides what
+/// the capsules offer.
+pub(super) fn resolve_row(row: &RowInputs) -> ComposerRow {
+    if row.searching {
+        return resolve_search_row(row);
+    }
+    if *row.import == ImportStatus::Importing && !row.import_retired {
+        // Cancel import stays reachable while the link is still in the field.
+        return if row.kind == LinkKind::Empty {
+            ComposerRow::Status(StatusKind::Note(row.import.message()))
+        } else {
+            ComposerRow::Actions(ActionSet::Link(row.kind))
+        };
+    }
+    if *row.import != ImportStatus::Ready && !row.import_retired {
+        return ComposerRow::Status(match row.import {
+            ImportStatus::Failed(_) => StatusKind::Alert(row.import.message()),
+            _ => StatusKind::Note(row.import.message()),
+        });
+    }
+    if let Some(kind) = row.placed.clone() {
+        return ComposerRow::Status(kind);
+    }
+    if let Some(hint) = row.hint {
+        return ComposerRow::Status(StatusKind::Note(hint.into()));
+    }
+    match row.kind {
+        LinkKind::Empty => ComposerRow::Empty,
+        LinkKind::Video
+        | LinkKind::VideoInPlaylist
+        | LinkKind::Playlist
+        | LinkKind::Other
+        | LinkKind::Query => ComposerRow::Actions(ActionSet::Link(row.kind)),
+    }
+}
+
+/// Guidance wins only while no result is selected; with a selection the
+/// capsules stay clickable and the status line beside them carries it.
+pub(super) fn resolve_search_row(row: &RowInputs) -> ComposerRow {
+    if !row.selected
+        && let Some(hint) = row.hint
+    {
+        return ComposerRow::Status(StatusKind::Note(hint.into()));
+    }
+    // The controller has not echoed the session yet: the search is still loading.
+    let Some(phase) = row.search else {
+        return ComposerRow::Status(StatusKind::Note(SEARCHING.into()));
+    };
+    match phase {
+        SearchPhase::Loading => ComposerRow::Status(StatusKind::Note(SEARCHING.into())),
+        SearchPhase::Results(_) => {
+            if row.selected {
+                ComposerRow::Actions(ActionSet::Search)
+            } else {
+                ComposerRow::Status(StatusKind::Hint(CHOOSE.into()))
+            }
+        }
+        SearchPhase::Empty { .. } => {
+            ComposerRow::Status(StatusKind::Note("No results. Try other words.".into()))
+        }
+        SearchPhase::Failed(error) => {
+            let text = error.to_string();
+            ComposerRow::Status(match error {
+                crate::search::Error::MissingComponents => StatusKind::Components(text),
+                _ => StatusKind::Alert(text),
+            })
+        }
+        SearchPhase::Idle => ComposerRow::Empty,
     }
 }
 
 impl PlayerApp {
-    /// Row resolution. A status outranks the capsules: import feedback, a confirmed
-    /// insertion and local guidance must stay readable; otherwise the field's text
-    /// decides what the capsules offer.
     pub(super) fn composer_row(&self, cx: &Context<Self>) -> ComposerRow {
-        if self.searching() {
-            return self.search_row_kind();
-        }
-        let kind = LinkKind::of(&self.input_text(cx));
-        let import = &self.state.import;
-        let retired = self.retired_import.as_ref() == Some(import);
-        if *import == ImportStatus::Importing && !retired {
-            // Cancel import stays reachable while the link is still in the field.
-            return if kind == LinkKind::Empty {
-                ComposerRow::Status(StatusKind::Note(import.message()))
-            } else {
-                ComposerRow::Actions(ActionSet::Link(kind))
-            };
-        }
-        if *import != ImportStatus::Ready && !retired {
-            return ComposerRow::Status(if matches!(import, ImportStatus::Failed(_)) {
-                StatusKind::Alert(import.message())
-            } else {
-                StatusKind::Note(import.message())
-            });
-        }
-        if let Some(kind) = self.placed_status() {
-            return ComposerRow::Status(kind);
-        }
-        if let Some(hint) = &self.local_hint {
-            return ComposerRow::Status(StatusKind::Note(hint.clone()));
-        }
-        match kind {
-            LinkKind::Empty => ComposerRow::Empty,
-            other => ComposerRow::Actions(ActionSet::Link(other)),
-        }
+        resolve_row(&RowInputs {
+            searching: self.searching(),
+            search: self.search_phase(),
+            selected: self.selected_search_item().is_some(),
+            hint: self.local_hint.as_deref(),
+            kind: LinkKind::of(&self.input_text(cx)),
+            import: &self.state.import,
+            import_retired: self.retired_import.as_ref() == Some(&self.state.import),
+            placed: self.placed_status(),
+        })
     }
 
     /// Identifies the status the entrance belongs to. `None` whenever capsules or
@@ -130,6 +200,7 @@ impl PlayerApp {
             ComposerRow::Status(StatusKind::Note(_)) => Some(StatusKey::Note),
             ComposerRow::Status(StatusKind::Hint(_)) => Some(StatusKey::Hint),
             ComposerRow::Status(StatusKind::Alert(_)) => Some(StatusKey::Alert),
+            ComposerRow::Status(StatusKind::Components(_)) => Some(StatusKey::Components),
         }
     }
 
@@ -149,39 +220,6 @@ impl PlayerApp {
             Landing::Next | Landing::Moved => return None,
         };
         Some(StatusKind::Placed { lead, title })
-    }
-
-    fn search_row_kind(&self) -> ComposerRow {
-        // Guidance wins only while no result is selected; with a selection the
-        // capsules stay clickable and the status line beside them carries it.
-        if self.selected_search_item().is_none()
-            && let Some(hint) = &self.local_hint
-        {
-            return ComposerRow::Status(StatusKind::Note(hint.clone()));
-        }
-        // The controller has not echoed the session yet: the search is still loading.
-        let Some(phase) = self.search_phase() else {
-            return ComposerRow::Status(StatusKind::Note("Searching YouTube…".into()));
-        };
-        match phase {
-            SearchPhase::Loading => {
-                ComposerRow::Status(StatusKind::Note("Searching YouTube…".into()))
-            }
-            SearchPhase::Results(_) => {
-                if self.selected_search_item().is_some() {
-                    ComposerRow::Actions(ActionSet::Search)
-                } else {
-                    ComposerRow::Status(StatusKind::Hint(
-                        "Choose a result to play or queue it.".into(),
-                    ))
-                }
-            }
-            SearchPhase::Empty { .. } => {
-                ComposerRow::Status(StatusKind::Note("No results. Try other words.".into()))
-            }
-            SearchPhase::Failed(error) => ComposerRow::Status(StatusKind::Alert(error.to_string())),
-            SearchPhase::Idle => ComposerRow::Empty,
-        }
     }
 
     /// The fixed row itself.
@@ -219,9 +257,10 @@ impl PlayerApp {
                             .text_size(CAPSULE_TEXT)
                             .child(text.clone())
                             .into_any_element(),
-                        StatusKind::Note(_) | StatusKind::Alert(_) | StatusKind::Placed { .. } => {
-                            self.status_capsule(kind, cx)
-                        }
+                        StatusKind::Note(_)
+                        | StatusKind::Alert(_)
+                        | StatusKind::Components(_)
+                        | StatusKind::Placed { .. } => self.status_capsule(kind, cx),
                     })
                     .when(self.searching(), |row| {
                         row.child(self.search_action_status(cx))
@@ -229,7 +268,9 @@ impl PlayerApp {
                     .into_any_element()
             }
             ComposerRow::Actions(set) => match set {
-                ActionSet::Link(_) => row_view.child(self.link_capsules(cx)).into_any_element(),
+                ActionSet::Link(kind) => row_view
+                    .child(self.link_capsules(*kind, cx))
+                    .into_any_element(),
                 ActionSet::Search => row_view
                     .child(self.search_capsules(cx))
                     .child(self.search_action_status(cx))
@@ -245,7 +286,9 @@ impl PlayerApp {
         let failed = kind.alert();
         let icon = match kind {
             StatusKind::Placed { .. } => Some((IconName::Check, theme.primary)),
-            StatusKind::Alert(_) => Some((IconName::CircleAlert, theme.danger)),
+            StatusKind::Alert(_) | StatusKind::Components(_) => {
+                Some((IconName::CircleAlert, theme.danger))
+            }
             StatusKind::Note(_) | StatusKind::Hint(_) => None,
         };
         let text = kind.text(false);
@@ -303,7 +346,10 @@ impl PlayerApp {
                             .child(title.clone()),
                     )
                     .into_any_element(),
-                StatusKind::Note(_) | StatusKind::Alert(_) | StatusKind::Hint(_) => div()
+                StatusKind::Note(_)
+                | StatusKind::Alert(_)
+                | StatusKind::Components(_)
+                | StatusKind::Hint(_) => div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
@@ -313,18 +359,12 @@ impl PlayerApp {
             })
             .help(kind.text(self.repeat_track()), &self.help);
         capsule
-            .when(
-                matches!(
-                    self.search_phase(),
-                    Some(SearchPhase::Failed(crate::search::Error::MissingComponents))
-                ),
-                |capsule| {
-                    capsule.child(
-                        self.capsule("search-components", "Open components")
-                            .on_click(cx.listener(|this, _, _, cx| this.open_components(cx))),
-                    )
-                },
-            )
+            .when(matches!(kind, StatusKind::Components(_)), |capsule| {
+                capsule.child(
+                    self.capsule("search-components", "Open components")
+                        .on_click(cx.listener(|this, _, _, cx| this.open_components(cx))),
+                )
+            })
             .into_any_element()
     }
 }

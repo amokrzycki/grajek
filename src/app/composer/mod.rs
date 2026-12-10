@@ -5,6 +5,8 @@ mod import;
 mod keys;
 mod link;
 mod status;
+#[cfg(test)]
+mod tests;
 
 use gpui_kit::assets::IconName as AudioIcon;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, input::Input};
@@ -383,54 +385,5 @@ impl PlayerApp {
         } else {
             "Add a link or search YouTube"
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{LinkKind, Phase, Trailing};
-
-    #[test]
-    fn the_trailing_button_follows_the_phase_table() {
-        let phases = [
-            Phase::Initializing,
-            Phase::Ready,
-            Phase::Connecting,
-            Phase::Resolving,
-            Phase::Stopping,
-            Phase::Disconnecting,
-            Phase::Error,
-            Phase::Playing,
-            Phase::Paused,
-        ];
-        for phase in phases {
-            assert_eq!(
-                Trailing::pick(LinkKind::Query, phase),
-                Trailing::Search,
-                "{phase:?}: a query always searches"
-            );
-            let quiet = match phase {
-                Phase::Playing | Phase::Paused => Trailing::Enqueue,
-                _ => Trailing::Play,
-            };
-            for kind in [
-                LinkKind::Empty,
-                LinkKind::Video,
-                LinkKind::VideoInPlaylist,
-                LinkKind::Playlist,
-                LinkKind::Other,
-            ] {
-                assert_eq!(Trailing::pick(kind, phase), quiet, "{phase:?}: {kind:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn each_trailing_variant_carries_its_own_labels() {
-        assert_eq!(Trailing::Search.label(), "Search YouTube");
-        assert_eq!(Trailing::Enqueue.label(), "Add to queue");
-        assert_eq!(Trailing::Play.label(), "Play now");
-        assert!(Trailing::Play.accent());
-        assert!(!Trailing::Search.accent() && !Trailing::Enqueue.accent());
     }
 }
