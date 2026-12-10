@@ -59,6 +59,10 @@ README.md, src/app.rs, src/app/{transport,queue,history,progress}/, src/app/test
 - Express personality with one useful detail and precise proportions.
 - Keep compact layouts usable with long titles, failures and keyboard input.
 
+## Composer
+
+The composer is a pill-shaped link field with one trailing button that follows the player phase: Play now while nothing plays, Add to queue while audio is live, Search YouTube for a query. Underneath, a fixed-height row shows the labelled capsules for whatever is in the field, a status capsule after the controller confirms or refuses an action, or the search row while a session is open. Nothing in the row ever moves the list below it.
+
 ## Bounded YouTube search
 
-The shared composer accepts a YouTube link or search query. Explicit text submission returns at most five transient video candidates; typing and paste do nothing. Select a result, then explicitly Play now (replaces playback, keeps the queue), Add to queue (appends within the 100-entry bound) or Queue next (inserts at the front within the same bound). A search session is transient and never saves itself: selection, search, cancellation and errors never join voice, change playback or persist results. Only an explicit Save adds a selected result to Favorites. No recommendations, artwork, folders, named playlists, shuffle or automatic favorites.
+The shared composer accepts a YouTube link or search query. Explicit text submission returns at most five transient video candidates; typing and paste do nothing. Select a result, then explicitly Play now (replaces playback, keeps the queue), Add to queue (appends within the 100-entry bound) or Queue next (inserts at the front within the same bound). A search session is transient and never saves itself: selection, search, cancellation and errors never join voice, change playback or persist results. Only an explicit Save adds a selected result to Favorites, offered as the row's fourth capsule. No recommendations, artwork, folders, named playlists, shuffle or automatic favorites.
