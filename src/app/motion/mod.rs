@@ -328,8 +328,6 @@ fn sample_keyed<K: Copy>(
     progress.map(|progress| (key, progress))
 }
 
-/// The capsule entrance: a critically damped spring with a 0.25 s response slides
-/// 4 px up while fading in, sampled until it settles.
 fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f32> {
     let pulse = (*slot)?;
     let progress = pulse.progress(now, length);
