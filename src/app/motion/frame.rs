@@ -10,7 +10,16 @@ use super::pulse::DotSample;
 use super::stage::RiseSample;
 use super::status::StatusEnter;
 use super::swap::SwapSample;
-use super::{Direction, MARK_PEAK, VIEW_SLIDE};
+use super::{Direction, MARK_PEAK};
+
+/// The incoming surface's entrance this frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::app) enum ViewEnter {
+    /// The slide between Settings and the player, shaped by the spring already.
+    Slide { direction: Direction, progress: f32 },
+    /// Reduced motion: the plain fade.
+    Fade(f32),
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::app) struct Frame {
@@ -19,9 +28,12 @@ pub(in crate::app) struct Frame {
     pub(in crate::app::motion) saved: Option<(String, f32)>,
     pub(in crate::app::motion) error: Option<f32>,
     pub(in crate::app::motion) notice: Option<f32>,
-    pub(in crate::app::motion) view: Option<(Direction, f32)>,
-    /// Reduced motion: the incoming surface's plain fade.
-    pub(in crate::app::motion) view_fade: Option<f32>,
+    pub(in crate::app::motion) view: Option<ViewEnter>,
+    /// Reduced motion: the menu content's plain fade.
+    pub(in crate::app::motion) menu: Option<f32>,
+    /// The dim of the stage and composer while the route menu's cover or
+    /// reveal travels; the rest is the caller's static one.
+    pub(in crate::app::motion) dim: Option<f32>,
     /// The Playing dot while it pulses: opacity and size.
     pub(in crate::app) pulse: Option<DotSample>,
     pub(in crate::app) swap: Option<SwapSample>,
@@ -35,7 +47,7 @@ pub(in crate::app) struct Frame {
 impl Frame {
     pub(in crate::app) fn settle(&self, track_id: u64, from: Hsla, rest: Hsla) -> Hsla {
         match self.arrival {
-            Some((key, progress)) if key == track_id => from.lerp(&rest, ease_out_cubic(progress)),
+            Some((key, progress)) if key == track_id => from.lerp(&rest, progress),
             _ => rest,
         }
     }
@@ -52,7 +64,7 @@ impl Frame {
 
     pub(in crate::app) fn saved(&self, url: &str, from: Hsla, rest: Hsla) -> Hsla {
         match &self.saved {
-            Some((key, progress)) if key == url => from.lerp(&rest, ease_out_cubic(*progress)),
+            Some((key, progress)) if key == url => from.lerp(&rest, *progress),
             _ => rest,
         }
     }
@@ -82,24 +94,19 @@ impl Frame {
     }
 
     #[cfg(test)]
-    pub(in crate::app) fn view(&self) -> Option<(Direction, f32)> {
+    pub(in crate::app) fn view(&self) -> Option<ViewEnter> {
         self.view
     }
 
-    pub(in crate::app) fn view_fade(&self) -> Option<f32> {
-        self.view_fade
+    /// Reduced motion: the menu content's fade, `None` once it settled.
+    pub(in crate::app) fn menu_fade(&self) -> Option<f32> {
+        self.menu
     }
 
-    /// Opacity and horizontal offset (px) for the incoming surface root. The
-    /// progress is the 0.30 s spring's, already shaped: no second easing.
-    pub(in crate::app) fn view_shift(&self) -> Option<(f32, f32)> {
-        self.view.map(|(direction, progress)| {
-            let slide = match direction {
-                Direction::Right => VIEW_SLIDE,
-                Direction::Left => -VIEW_SLIDE,
-            };
-            (progress, slide * (1.0 - progress))
-        })
+    /// The dim of the stage and composer this frame: travelling while the
+    /// route menu covers or reveals, otherwise the caller's static rest.
+    pub(in crate::app) fn dim(&self) -> Option<f32> {
+        self.dim
     }
 }
 

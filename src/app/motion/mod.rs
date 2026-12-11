@@ -17,9 +17,11 @@ mod status;
 mod swap;
 
 use super::PlayerApp;
+use super::Popup;
 use crate::player::{Phase, State};
 
 pub(super) use frame::Frame;
+pub(in crate::app) use frame::ViewEnter;
 use pulse::PlayingPulse;
 pub(super) use pulse::{DotSample, REST_SIZE};
 pub(super) use reveal::{HeightReveals, RevealFrame};
@@ -44,11 +46,11 @@ pub(super) const MENU_SLIDE: gpui_kit::Pixels = px(-4.);
 /// The route menu enters 6 px above its resting place.
 pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
-/// The 0.30 s view spring's settle window.
-pub(super) const VIEW: Duration = Duration::from_millis(600);
+/// The view spring's settle window: by this long the spring is within its epsilon.
+pub(super) const VIEW_SETTLE: Duration = Duration::from_millis(600);
 pub(super) const REVEAL: Duration = Duration::from_millis(180);
-/// The 0.25 s save spring's settle window.
-pub(super) const SAVED: Duration = Duration::from_millis(400);
+/// The save spring's settle window: by this long the spring is within its epsilon.
+pub(super) const SAVED_SETTLE: Duration = Duration::from_millis(400);
 pub(super) const MARK: Duration = Duration::from_millis(240);
 /// The arrival colour settle rides M1's 0.35 s spring.
 const ARRIVAL_RESPONSE: f32 = 0.35;
@@ -62,8 +64,8 @@ pub(super) const SHIFT_WAIT: Duration = Duration::from_secs(2);
 pub(super) const MARK_PEAK: f32 = 0.16;
 pub(super) const VIEW_SLIDE: f32 = 12.0;
 
-/// The critically damped spring both entrances share: 0 to 1 with the given
-/// response, x(t) = 1 - (1 + ωt)e^(-ωt), no overshoot.
+/// A critically damped spring from 0 to 1 with the given response:
+/// x(t) = 1 - (1 + ωt)e^(-ωt), no overshoot.
 pub(super) fn spring_progress(elapsed: Duration, response: f32) -> f32 {
     let omega = std::f32::consts::TAU / response;
     let t = elapsed.as_secs_f32();
@@ -84,6 +86,15 @@ pub(super) fn spring_settled(elapsed: Duration, length: Duration, progress: f32)
 pub(super) enum Direction {
     Right,
     Left,
+}
+
+/// What the route menu does to the stage and composer's dim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DimWay {
+    /// Covering while the menu opens.
+    Covering,
+    /// Revealing while it closes.
+    Revealing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +121,10 @@ pub(super) struct Motion {
     error: Option<Pulse>,
     notice: Option<Pulse>,
     view: Option<(Direction, Pulse)>,
+    /// The menu content's reduced-motion fade, started when a popup opens.
+    menu: Option<Pulse>,
+    /// The route menu's cover or reveal of the stage and composer.
+    dim: Option<(DimWay, Pulse)>,
     swap: Option<SwapPulse>,
     status: Option<Pulse>,
     pulse: PlayingPulse,
@@ -219,6 +234,23 @@ impl Motion {
         self.status = Some(Pulse { started: now });
     }
 
+    /// A popup opened; its content fades under reduced motion.
+    pub(super) fn menu_shown(&mut self, now: Instant) {
+        self.menu = Some(Pulse { started: now });
+    }
+
+    /// The route menu opened or closed: the dim travels to or from its rest.
+    pub(super) fn dim_travel(&mut self, covering: bool, now: Instant) {
+        self.dim = Some((
+            if covering {
+                DimWay::Covering
+            } else {
+                DimWay::Revealing
+            },
+            Pulse { started: now },
+        ));
+    }
+
     /// Samples the clock and asks for the next frame only while a pulse runs.
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
         if cx.reduce_motion() {
@@ -233,9 +265,13 @@ impl Motion {
             let crossfade = self.stage.sample_crossfade(now);
             self.stage.rest_gap();
             let view = sample_keyed(&mut self.view, now, MENU_FADE);
+            let menu = sample(&mut self.menu, now, MENU_FADE);
+            let dim = sample_dim(&mut self.dim, now, 0., MENU_FADE, true);
             *self = Self {
                 status: self.status,
                 view: self.view,
+                menu: self.menu,
+                dim: self.dim,
                 stage: std::mem::take(&mut self.stage),
                 painted: self.painted.clone(),
                 ..Self::default()
@@ -243,7 +279,9 @@ impl Motion {
             let frame = Frame {
                 status: fading.map(status::fade),
                 rise: crossfade,
-                view_fade: view.map(|(_, progress)| ease_out_cubic(progress)),
+                view: view.map(|(_, progress)| ViewEnter::Fade(ease_out_cubic(progress))),
+                menu: menu.map(ease_out_cubic),
+                dim,
                 ..Frame::default()
             };
             if frame != Frame::default() || self.stage.flight_pending() {
@@ -258,8 +296,14 @@ impl Motion {
             saved: sample_saved(&mut self.saved, now),
             error: sample(&mut self.error, now, CALLOUT),
             notice: sample(&mut self.notice, now, CALLOUT),
-            view: sample_spring_keyed(&mut self.view, now, VIEW_RESPONSE, VIEW),
-            view_fade: None,
+            view: sample_spring_keyed(&mut self.view, now, VIEW_RESPONSE, VIEW_SETTLE).map(
+                |(direction, progress)| ViewEnter::Slide {
+                    direction,
+                    progress,
+                },
+            ),
+            menu: None,
+            dim: sample_dim(&mut self.dim, now, VIEW_RESPONSE, VIEW_SETTLE, false),
             pulse: self.pulse.sample(now),
             swap: sample_swap(&mut self.swap, now),
             listeners: listeners::sample(&mut self.listeners, now),
@@ -305,12 +349,14 @@ fn sample_spring_keyed<K: Copy>(
     Some((key, progress))
 }
 
-/// The save heart's settle: the 0.25 s spring drives both the colour and the
-/// icon's scale; `SAVED` is only the settle window's lower bound.
 fn sample_saved(slot: &mut Option<(String, Pulse)>, now: Instant) -> Option<(String, f32)> {
     let settled = slot.as_ref().is_some_and(|(_, pulse)| {
         let elapsed = now.saturating_duration_since(pulse.started);
-        spring_settled(elapsed, SAVED, spring_progress(elapsed, SAVED_RESPONSE))
+        spring_settled(
+            elapsed,
+            SAVED_SETTLE,
+            spring_progress(elapsed, SAVED_RESPONSE),
+        )
     });
     if settled {
         *slot = None;
@@ -318,6 +364,36 @@ fn sample_saved(slot: &mut Option<(String, Pulse)>, now: Instant) -> Option<(Str
     let (url, pulse) = slot.as_ref()?;
     let elapsed = now.saturating_duration_since(pulse.started);
     Some((url.clone(), spring_progress(elapsed, SAVED_RESPONSE)))
+}
+
+/// The dim of the stage and composer while the route menu covers or reveals.
+/// Covering travels from clear to the dim rest, revealing back; each settles
+/// into the caller's static dim, so the slot empties once the travel ends.
+fn sample_dim(
+    slot: &mut Option<(DimWay, Pulse)>,
+    now: Instant,
+    response: f32,
+    settle: Duration,
+    reduced: bool,
+) -> Option<f32> {
+    let (way, pulse) = (*slot)?;
+    let rest = crate::style::DIM;
+    let progress = if reduced {
+        let progress = pulse.progress(now, settle)?;
+        ease_out_cubic(progress)
+    } else {
+        let elapsed = now.saturating_duration_since(pulse.started);
+        let progress = spring_progress(elapsed, response);
+        if spring_settled(elapsed, settle, progress) {
+            *slot = None;
+            return None;
+        }
+        progress
+    };
+    Some(match way {
+        DimWay::Covering => 1.0 - (1.0 - rest) * progress,
+        DimWay::Revealing => rest + (1.0 - rest) * progress,
+    })
 }
 
 fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f32> {
@@ -347,22 +423,49 @@ impl PlayerApp {
                 .view_entered(direction, cx.background_executor().now());
         }
         self.shown_view = Some(self.settings_open);
+        let now = cx.background_executor().now();
         let status = self.composer_status_key(cx);
         if status != self.shown_status {
             if status.is_some() {
-                self.motion.status_shown(cx.background_executor().now());
+                self.motion.status_shown(now);
             }
             self.shown_status = status;
         }
+        let route_open = matches!(self.popup, Some(Popup::Route));
+        let route_was = matches!(self.shown_popup, Some(Popup::Route));
+        if route_open != route_was {
+            self.motion.dim_travel(route_open, now);
+        }
+        if self.popup != self.shown_popup && self.popup.is_some() {
+            self.motion.menu_shown(now);
+        }
+        self.shown_popup = self.popup.clone();
         self.sample_reveals(window, cx);
         self.motion.frame(window, cx)
     }
 
+    /// The dim over the stage and composer: travelling while the route menu
+    /// covers or reveals, the static rest while it stays open.
+    pub(super) fn dimmed(&self) -> Option<f32> {
+        self.frame
+            .dim()
+            .or_else(|| self.route_menu_open().then_some(crate::style::DIM))
+    }
+
     pub(super) fn entering_surface(&self, root: Div) -> Div {
-        match (self.frame.view_shift(), self.frame.view_fade()) {
-            (Some((opacity, shift)), _) => root.opacity(opacity).left(px(shift)),
-            (None, Some(fade)) => root.opacity(fade),
-            (None, None) => root,
+        match self.frame.view {
+            Some(ViewEnter::Slide {
+                direction,
+                progress,
+            }) => {
+                let slide = match direction {
+                    Direction::Right => VIEW_SLIDE,
+                    Direction::Left => -VIEW_SLIDE,
+                };
+                root.opacity(progress).left(px(slide * (1.0 - progress)))
+            }
+            Some(ViewEnter::Fade(fade)) => root.opacity(fade),
+            None => root,
         }
     }
 

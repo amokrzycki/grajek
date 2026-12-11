@@ -14,12 +14,12 @@ use crate::style;
 
 use super::super::PlayerApp;
 use super::super::Popup;
-use super::super::motion::{MENU_FADE, POPOVER_SPRING};
+use super::super::motion::POPOVER_SPRING;
 use super::focus::FocusPresentation;
 
 gpui_kit::actions!(player_menu, [Activate]);
 
-pub(in crate::app) fn init(cx: &mut App) {
+pub(in crate::app) fn init(cx: &mut gpui_kit::App) {
     // Popover's Enter binding otherwise shadows the native button activation.
     cx.bind_keys([
         gpui_kit::KeyBinding::new("enter", Activate, Some("PlayerMenuControl")),
@@ -75,18 +75,17 @@ pub(in crate::app) fn menu_item(
 
 /// Menus mount only while open, so element state replays on every open.
 /// Content enters on the shared `POPOVER_SPRING`, sliding `slide` up into its
-/// resting place while fading in; reduced motion keeps a plain fade.
+/// resting place while fading in. Reduced motion passes the window clock's
+/// `fade` instead: the kit's animation skips under reduced motion, so an
+/// instant transition there would never fade at all.
 pub(in crate::app) fn menu_enter(
     element: impl IntoElement + Styled + 'static,
     id: impl Into<ElementId>,
     slide: Pixels,
-    cx: &App,
+    fade: Option<f32>,
 ) -> AnyElement {
-    if cx.reduce_motion() {
-        return EffectTransition::new(MENU_FADE)
-            .fade(0., 1.)
-            .apply(element, id)
-            .into_any_element();
+    if let Some(fade) = fade {
+        return div().opacity(fade).child(element).into_any_element();
     }
     let (settle, spring) = gpui_kit::sampled_easing(POPOVER_SPRING, 0.001);
     EffectTransition::new(settle)

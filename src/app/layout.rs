@@ -124,9 +124,7 @@ impl Render for PlayerApp {
                     } else {
                         after_header
                     })
-                    .when(self.route_menu_open(), |region| {
-                        region.opacity(crate::style::DIM)
-                    })
+                    .when_some(self.dimmed(), Styled::opacity)
                     .child(self.composer(window, cx)),
             )
             .child(

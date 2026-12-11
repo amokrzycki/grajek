@@ -119,7 +119,7 @@ impl PlayerApp {
                     self.history_actions_content(cx),
                     "history-actions-menu-enter",
                     MENU_SLIDE,
-                    cx,
+                    self.frame.menu_fade(),
                 )),
             cx,
         )

@@ -100,7 +100,7 @@ impl PlayerApp {
                     self.playback_menu_content(cx),
                     "queue-options-menu-enter",
                     MENU_SLIDE,
-                    cx,
+                    self.frame.menu_fade(),
                 )),
             cx,
         )

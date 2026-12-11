@@ -1,6 +1,6 @@
 use super::support::{frame, tab_until, wheel_at};
 use super::*;
-use crate::app::motion::{CALLOUT, MARK, MENU_FADE, RISE, RiseLook, SAVED, STATUS};
+use crate::app::motion::{CALLOUT, MARK, MENU_FADE, RISE, RiseLook, SAVED_SETTLE, STATUS};
 use crate::app::motion::{Frame, REST_SIZE, SHIFT_WAIT, SwapWay};
 use crate::favorites::{FavoriteEntry, FavoriteResult};
 use crate::player::Placement;
@@ -266,7 +266,7 @@ fn reduced_motion_skips_every_movement_pulse(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let mut rotating = track(Phase::Playing, 1, 0);
     rotating.queue = with_lists(Phase::Ready, 2, 0).queue;
-    settle_state(cx, window, rotating.clone(), &states);
+    settle_state(cx, window, rotating, &states);
     let rising = frame(cx, window, &view);
     assert!(
         rising
@@ -281,18 +281,174 @@ fn reduced_motion_skips_every_movement_pulse(cx: &mut TestAppContext) {
     assert!(rising.pulse.is_none(), "the dot rests");
     assert!(rising.swap.is_none(), "the swap rests");
     cx.executor().advance_clock(MENU_FADE);
+    settle_state(cx, window, track(Phase::Paused, 1, 5), &states);
+    assert!(
+        frame(cx, window, &view).swap.is_none(),
+        "a confirmed pause swaps nothing under reduced motion"
+    );
+    settle_state(cx, window, track(Phase::Playing, 1, 5), &states);
+    assert!(
+        frame(cx, window, &view).swap.is_none(),
+        "a confirmed resume swaps nothing under reduced motion"
+    );
+    let mut counted = track(Phase::Playing, 1, 5);
+    counted.queue = with_lists(Phase::Ready, 2, 0).queue;
+    counted.listeners = Some(3);
+    settle_state(cx, window, counted.clone(), &states);
+    assert!(
+        frame(cx, window, &view).listeners().is_none(),
+        "a confirmed count swaps digits without a crossfade"
+    );
+    show(cx, &view, Section::History);
+    let pill = bounds(cx, window, "sections-pill");
+    let tab = bounds(cx, window, ("section-tab", 1_u64));
+    assert_eq!(
+        pill.left(),
+        tab.left(),
+        "the active tab background lands at once under reduced motion"
+    );
     settle_state(
         cx,
         window,
         State {
             volume: 30,
-            ..rotating
+            ..counted
         },
         &states,
     );
     assert!(
         resting(cx, window, &view),
         "an unrelated snapshot under reduced motion leaves nothing running"
+    );
+    settle_state(
+        cx,
+        window,
+        State {
+            error: Some("Connection lost.".into()),
+            ..state(Phase::Error)
+        },
+        &states,
+    );
+    assert_eq!(
+        frame(cx, window, &view).error_fade(),
+        None,
+        "the error callout appears without a fade"
+    );
+}
+
+#[gpui_kit::test]
+fn reduced_motion_renders_confirmations_without_movement(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let initial = with_lists(Phase::Ready, 3, 0);
+    let (window, view, mut received, states) = open(cx, initial.clone());
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.input(CANONICAL, cx);
+        window.press("ctrl-enter", cx);
+    });
+    assert!(received.try_recv().is_ok());
+    let mut acknowledged = initial;
+    acknowledged.queue.push(entry(99, CANONICAL, "Aqua"));
+    settle_state(
+        cx,
+        window,
+        answered(acknowledged.clone(), 1, Some(99)),
+        &states,
+    );
+    let confirmed = frame(cx, window, &view);
+    assert!(
+        confirmed
+            .status_enter()
+            .is_some_and(|enter| enter.offset == 0.),
+        "the status capsule fades in without sliding"
+    );
+    assert!(
+        !has_mark(cx, window, &view, 99),
+        "the added row shows no wash under reduced motion"
+    );
+    tab_until(cx, window, ("queue-more", 10_u64));
+    act(cx, window, |window, cx| window.press("alt-down", cx));
+    assert!(received.try_recv().is_ok());
+    let mut moved = with_lists(Phase::Ready, 3, 0);
+    moved.queue.swap(0, 1);
+    settle_state(cx, window, moved, &states);
+    assert!(
+        !has_mark(cx, window, &view, 10),
+        "the moved row shows no wash under reduced motion"
+    );
+    let mut playing = playing(Phase::Playing, Some("Aqua"), 5);
+    playing.current_url = Some(CANONICAL.into());
+    playing.queue = acknowledged.queue;
+    settle_state(cx, window, playing.clone(), &states);
+    cx.executor().advance_clock(MENU_FADE);
+    click(cx, window, "now-playing-favorite");
+    assert!(matches!(
+        received.try_recv(),
+        Ok(Command::SetFavorite { url, saved: true, .. }) if url == CANONICAL
+    ));
+    let mut saved = playing;
+    saved.favorites = vec![FavoriteEntry {
+        url: CANONICAL.into(),
+        title: Some("Aqua".into()),
+        channel: None,
+        duration_secs: Some(225),
+        live: false,
+    }];
+    saved.favorite_result = Some(FavoriteResult {
+        request_id: 2,
+        url: CANONICAL.into(),
+        saved: true,
+        result: Ok(()),
+    });
+    settle_state(cx, window, saved, &states);
+    let (muted, brass) = cx.update(|cx| {
+        let theme = cx.theme();
+        (theme.muted_foreground, theme.primary)
+    });
+    assert_eq!(
+        frame(cx, window, &view).saved(CANONICAL, muted, brass),
+        brass,
+        "the saved heart settles to its colour at once, with no scale pulse"
+    );
+    assert_eq!(
+        frame(cx, window, &view).saved_scale(CANONICAL),
+        1.,
+        "the heart icon never scales under reduced motion"
+    );
+}
+
+#[gpui_kit::test]
+fn the_tab_pill_starts_only_on_a_tab_change_and_never_replays(cx: &mut TestAppContext) {
+    let (window, view, _received, _states) = open(cx, with_lists(Phase::Ready, 2, 0));
+    let queue_tab = bounds(cx, window, ("section-tab", 0_u64));
+    assert_eq!(
+        bounds(cx, window, "sections-pill").left(),
+        queue_tab.left(),
+        "the pill rests under the active segment"
+    );
+    show(cx, &view, Section::History);
+    let history_tab = bounds(cx, window, ("section-tab", 1_u64));
+    let travelling = bounds(cx, window, "sections-pill");
+    assert!(
+        travelling.left() != history_tab.left(),
+        "only the tab change starts the pill's travel"
+    );
+    cx.executor().advance_clock(Duration::from_secs(1));
+    assert_eq!(
+        bounds(cx, window, "sections-pill").left(),
+        history_tab.left(),
+        "the pill settles under the newly active segment"
+    );
+    cx.update(|cx| {
+        view.update(cx, |_, cx| cx.notify());
+    });
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+    });
+    assert_eq!(
+        bounds(cx, window, "sections-pill").left(),
+        history_tab.left(),
+        "a re-render without a tab change never replays the pill"
     );
 }
 
@@ -832,10 +988,10 @@ fn the_saved_label_settles_only_after_a_confirmed_result(cx: &mut TestAppContext
         muted,
         "the confirmation starts the settle"
     );
-    cx.executor().advance_clock(SAVED / 2);
+    cx.executor().advance_clock(SAVED_SETTLE / 2);
     let middle = frame(cx, window, &view).saved(CANONICAL, muted, brass);
     assert!(middle != muted && middle != brass, "mid-settle is a blend");
-    cx.executor().advance_clock(SAVED);
+    cx.executor().advance_clock(SAVED_SETTLE);
     assert_eq!(
         frame(cx, window, &view).saved(CANONICAL, muted, brass),
         brass

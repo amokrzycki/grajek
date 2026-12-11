@@ -137,7 +137,7 @@ fn the_route_menu_slides_down_on_open(cx: &mut TestAppContext) {
     clippy::expect_used,
     reason = "the menus must mount for the reduced-motion assertions to be meaningful"
 )]
-fn reduced_motion_mounts_menus_without_motion_or_animation_frames(cx: &mut TestAppContext) {
+fn reduced_motion_fades_the_menus_in_and_then_requests_no_frame(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, view, _received, _states) = open(cx, with_lists(Phase::Ready, 2, 0));
 
@@ -148,10 +148,15 @@ fn reduced_motion_mounts_menus_without_motion_or_animation_frames(cx: &mut TestA
         mounting,
         "reduced motion renders the menu at its resting position"
     );
+    assert!(
+        requested(cx, window) > 0,
+        "the menu's fade keeps the frame loop alive"
+    );
+    cx.executor().advance_clock(crate::app::motion::MENU_FADE);
     assert_eq!(
         drained(cx, window),
         0,
-        "an unwrapped menu starts no animation frame loop"
+        "the finished fade requests no further frame"
     );
 
     open_queue_options(cx, &view, false);
@@ -162,9 +167,43 @@ fn reduced_motion_mounts_menus_without_motion_or_animation_frames(cx: &mut TestA
         mounting,
         "reduced motion renders the row menu at its resting position"
     );
+    assert!(
+        requested(cx, window) > 0,
+        "the row menu's fade keeps the frame loop alive"
+    );
+    cx.executor().advance_clock(crate::app::motion::MENU_FADE);
     assert_eq!(
         drained(cx, window),
         0,
-        "an unwrapped row menu starts no animation frame loop"
+        "the finished fade requests no further frame"
+    );
+}
+
+#[gpui_kit::test]
+#[expect(
+    clippy::expect_used,
+    reason = "the route menu must mount for the re-render assertion to be meaningful"
+)]
+fn the_route_menu_enter_does_not_replay_on_a_later_render(cx: &mut TestAppContext) {
+    let (window, view, _received, _states) = open(cx, configured());
+    open_route_menu(cx, &view, true);
+    let mounting = mount_top(cx, window, "route-menu").expect("the route menu mounts");
+    // The kit's enter runs on the wall clock, so a real wait moves it.
+    std::thread::sleep(Duration::from_millis(50));
+    let travelled = bounds(cx, window, "route-menu").top();
+    assert!(
+        travelled > mounting,
+        "the route menu's enter runs while it stays open"
+    );
+    cx.update(|cx| {
+        view.update(cx, |_, cx| cx.notify());
+    });
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+    });
+    let after = bounds(cx, window, "route-menu").top();
+    assert!(
+        after >= travelled,
+        "a render while the menu stays open never replays the enter"
     );
 }

@@ -104,6 +104,8 @@ pub struct PlayerApp {
     /// Only a new confirmed action or status kind restarts the row entrance.
     shown_status: Option<composer::StatusKey>,
     shown_view: Option<bool>,
+    /// The popup the last render showed, so an open or close starts its motion.
+    shown_popup: Option<Popup>,
     /// Prevent duplicate input while keeping the authoritative playback snapshot visible.
     pending: Option<Pending>,
     transport_seq: u64,
@@ -288,6 +290,7 @@ impl PlayerApp {
             shown_notice,
             shown_status: Option::<StatusKey>::None,
             shown_view: None,
+            shown_popup: None,
             pending: None,
             transport_seq,
             queue_scroll: ListNavigation::new(),
