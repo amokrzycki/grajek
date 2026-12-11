@@ -6,6 +6,7 @@ use gpui_kit::base::animation::{Lerp, ease_out_cubic};
 use super::SAVED;
 use super::listeners::Crossfade;
 use super::pulse::DotSample;
+use super::stage::RiseSample;
 use super::status::StatusEnter;
 use super::swap::{SwapSample, spring_scale};
 use super::{Direction, MARK_PEAK, VIEW_SLIDE};
@@ -23,6 +24,9 @@ pub(in crate::app) struct Frame {
     pub(in crate::app) swap: Option<SwapSample>,
     pub(in crate::app) listeners: Option<Crossfade>,
     pub(in crate::app) status: Option<StatusEnter>,
+    pub(in crate::app) rise: Option<RiseSample>,
+    /// The queue list's closing gap, as a downward offset in px.
+    pub(in crate::app) gap: Option<f32>,
 }
 
 impl Frame {

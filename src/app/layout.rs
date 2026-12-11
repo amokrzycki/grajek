@@ -136,6 +136,7 @@ impl Render for PlayerApp {
                     .child(self.sections(window, cx)),
             )
             .child(self.audio_footer(window, cx))
+            .children(self.rise_overlay(window, cx))
             .child(self.help.overlay.clone())
             .into_any_element()
     }

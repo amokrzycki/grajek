@@ -2,6 +2,7 @@
 
 use gpui_kit::Focusable;
 use gpui_kit::component::ActiveTheme;
+use gpui_kit::prelude::FluentBuilder;
 use std::collections::HashMap;
 
 use gpui_kit::component::scroll::ScrollableElement;
@@ -341,6 +342,10 @@ impl PlayerApp {
         let view = cx.entity();
         let scroll = &section.navigation(self).state;
         let id = section.ids().scroll;
+        // Only the queue closes the gap behind a risen row (movement M1).
+        let gap = (section == Section::Queue)
+            .then_some(self.frame.gap)
+            .flatten();
         div()
             .id(id)
             .flex_1()
@@ -356,7 +361,8 @@ impl PlayerApp {
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .mr(px(16.)),
+                .mr(px(16.))
+                .when_some(gap, |list, offset| list.top(px(offset))),
             )
             .vertical_scrollbar(scroll)
             .test_support()

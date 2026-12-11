@@ -11,6 +11,7 @@ mod frame;
 mod listeners;
 mod pulse;
 mod reveal;
+mod stage;
 mod status;
 mod swap;
 
@@ -24,6 +25,11 @@ pub(super) use reveal::{HeightReveals, RevealFrame};
 use swap::SwapPulse;
 pub(super) use swap::SwapWay;
 use swap::sample_swap;
+
+#[cfg(test)]
+pub(in crate::app) use stage::RISE;
+use stage::{Pending, Rise};
+pub(in crate::app) use stage::{RiseLook, RiseSample};
 
 /// The reduced-motion fade every menu enter falls back to.
 pub(super) const MENU_FADE: Duration = Duration::from_millis(150);
@@ -102,6 +108,12 @@ pub(super) struct Motion {
     shift: Option<(u64, usize, Instant)>,
     /// The confirmed listener count, and the digits it is replacing.
     listeners: Option<(Option<u32>, Pulse)>,
+    /// The front row that left the queue, awaiting its confirming snapshot.
+    pending: Option<Pending>,
+    /// The confirmed track whose title rises into the stage title slot.
+    rise: Option<Rise>,
+    /// The queue list closing the gap behind the risen row.
+    gap: Option<Pulse>,
 }
 
 impl Motion {
@@ -153,6 +165,14 @@ impl Motion {
             });
         }
         listeners::observe(&mut self.listeners, previous.listeners, next.listeners, now);
+        stage::observe(
+            &mut self.pending,
+            &mut self.rise,
+            &mut self.gap,
+            previous,
+            next,
+            now,
+        );
     }
 
     pub(super) fn added(&mut self, entry: u64, now: Instant) {
@@ -187,15 +207,20 @@ impl Motion {
     /// Samples the clock and asks for the next frame only while a pulse runs.
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
         if cx.reduce_motion() {
-            // Reduced motion keeps the capsule's plain 150 ms fade; nothing else moves.
+            // Reduced motion keeps the plain fades: the capsule and the title
+            // crossfade; nothing else moves, and the gap closes without a pulse.
             let now = cx.background_executor().now();
             let fading = sample(&mut self.status, now, CALLOUT);
+            let crossfade = stage::sample_crossfade(&mut self.rise, now);
             *self = Self {
                 status: self.status,
+                rise: self.rise.clone(),
+                pending: self.pending.clone(),
                 ..Self::default()
             };
             let frame = Frame {
                 status: fading.map(status::fade),
+                rise: crossfade,
                 ..Frame::default()
             };
             if frame != Frame::default() {
@@ -212,6 +237,7 @@ impl Motion {
         if saved.is_none() {
             self.saved = None;
         }
+        let compact = crate::app::fmt::compact(window);
         let frame = Frame {
             arrival: sample_keyed(&mut self.arrival, now, ARRIVAL),
             mark: sample_keyed(&mut self.mark, now, MARK),
@@ -223,6 +249,8 @@ impl Motion {
             swap: sample_swap(&mut self.swap, now),
             listeners: listeners::sample(&mut self.listeners, now),
             status: status::sample_enter(&mut self.status, now),
+            rise: stage::sample_rise(&mut self.rise, now, compact),
+            gap: stage::sample_gap(&mut self.gap, now, stage::gap_height(compact)),
         };
         if frame != Frame::default() {
             window.request_animation_frame();
