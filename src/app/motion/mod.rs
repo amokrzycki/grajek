@@ -1,8 +1,8 @@
-//! Controller-confirmed colour pulses. The clock lives on the window, not in element
-//! state: GPUI drops element state when a virtualized row scrolls away or Settings
-//! replaces the player, so element-keyed one-shots would replay on return. Frames are
-//! requested only while a pulse runs; reduced motion jumps straight to the resting
-//! values and requests nothing.
+//! Controller-confirmed motion. The clock lives on the window, not in element
+//! state: GPUI drops element state when a virtualized row scrolls away or
+//! Settings replaces the player, so element-keyed one-shots would replay on
+//! return. Frames are requested only while an animation runs; reduced motion
+//! keeps only the plain fades.
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::animation::ease_out_cubic;
@@ -43,7 +43,6 @@ pub(super) const POPOVER_SPRING: gpui_kit::SpringConfig = {
     gpui_kit::SpringConfig::new(omega * omega, 2. * omega, 1.)
 };
 pub(super) const MENU_SLIDE: gpui_kit::Pixels = px(-4.);
-/// The route menu enters 6 px above its resting place.
 pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
 /// The view spring's settle window: by this long the spring is within its epsilon.
@@ -52,11 +51,8 @@ pub(super) const REVEAL: Duration = Duration::from_millis(180);
 /// The save spring's settle window: by this long the spring is within its epsilon.
 pub(super) const SAVED_SETTLE: Duration = Duration::from_millis(400);
 pub(super) const MARK: Duration = Duration::from_millis(240);
-/// The arrival colour settle rides M1's 0.35 s spring.
 const ARRIVAL_RESPONSE: f32 = 0.35;
-/// The save heart's spring response.
 const SAVED_RESPONSE: f32 = 0.25;
-/// The settings/player slide's spring response.
 const VIEW_RESPONSE: f32 = 0.30;
 
 /// A move request the controller has not answered within this long is forgotten.
@@ -405,9 +401,6 @@ fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f3
 }
 
 impl PlayerApp {
-    /// A `settings_open` flip since the last render starts the incoming
-    /// surface's pulse here, so no toggle site needs its own animation call;
-    /// the first render only records.
     pub(super) fn motion_frame(&mut self, window: &Window, cx: &Context<Self>) -> Frame {
         if self
             .shown_view

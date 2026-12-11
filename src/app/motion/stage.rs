@@ -18,7 +18,6 @@ use crate::app::ui::stage::listening;
 use crate::media::TrackInfo;
 use crate::player::State;
 
-/// The rise's critically damped spring response.
 const RESPONSE: f32 = 0.35;
 /// The rise's settle window: the spring is within its epsilon by then.
 pub(in crate::app) const RISE: Duration = Duration::from_millis(700);

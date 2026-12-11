@@ -34,7 +34,6 @@ pub(in crate::app) struct Frame {
     /// The dim of the stage and composer while the route menu's cover or
     /// reveal travels; the rest is the caller's static one.
     pub(in crate::app::motion) dim: Option<f32>,
-    /// The Playing dot while it pulses: opacity and size.
     pub(in crate::app) pulse: Option<DotSample>,
     pub(in crate::app) swap: Option<SwapSample>,
     pub(in crate::app) listeners: Option<Crossfade>,
@@ -80,7 +79,6 @@ impl Frame {
         self.error.map(ease_out_cubic)
     }
 
-    /// The confirmed-status capsule's entrance, `None` at rest.
     pub(in crate::app) fn status_enter(&self) -> Option<StatusEnter> {
         self.status
     }
@@ -161,7 +159,7 @@ mod tests {
             saved: Some(("https://youtu.be/a".into(), 0.0)),
             ..Frame::default()
         };
-        assert_eq!(frame.saved_scale("https://youtu.be/a"), 0.8);
+        assert_eq!(frame.saved_scale("https://youtu.be/a"), scale_from(0.0));
         assert_eq!(frame.saved_scale("https://youtu.be/b"), 1.);
         assert_eq!(Frame::default().saved_scale("https://youtu.be/a"), 1.);
     }

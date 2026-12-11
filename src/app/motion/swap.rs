@@ -8,9 +8,8 @@ use super::{Frame, Pulse, spring_progress, spring_settled};
 /// The title and slider colours travel this far on a confirmed Pause/Resume.
 const SWAP: Duration = Duration::from_millis(200);
 const SWAP_RESPONSE: f32 = 0.25;
-const SWAP_FROM_SCALE: f32 = 0.8;
+pub(super) const SWAP_FROM_SCALE: f32 = 0.8;
 
-/// The accent icon's scale this far into the critically damped spring.
 pub(super) fn scale_from(progress: f32) -> f32 {
     SWAP_FROM_SCALE + (1. - SWAP_FROM_SCALE) * progress
 }
@@ -34,7 +33,6 @@ pub(in crate::app) struct SwapSample {
     pub(in crate::app) color: f32,
 }
 
-/// The running confirmed Pause/Resume of one track.
 #[derive(Clone, Copy)]
 pub(super) struct SwapPulse {
     pub(super) track_id: u64,
@@ -53,13 +51,10 @@ impl SwapSample {
 }
 
 impl Frame {
-    /// The confirmed Pause/Resume travelling for `track_id`, if any.
     pub(in crate::app) fn swap_for(&self, track_id: u64) -> Option<SwapSample> {
         self.swap.filter(|swap| swap.track_id == track_id)
     }
 
-    /// The colour between the Playing and Paused rests while `track_id`'s
-    /// confirmed Pause/Resume travels.
     pub(in crate::app) fn swap_color(
         &self,
         track_id: u64,
@@ -111,7 +106,7 @@ mod tests {
         assert_eq!(
             sample_swap(&mut slot, start).map(|sample| (sample.scale, sample.color)),
             Some((SWAP_FROM_SCALE, 0.0)),
-            "the swap starts at 0.8"
+            "the swap starts at the scaled start"
         );
         let mut previous = SWAP_FROM_SCALE;
         let mut settled = None;
