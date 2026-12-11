@@ -31,6 +31,8 @@ pub mod size {
     pub const MENU: Pixels = px(300.);
     /// The route capsule's height.
     pub const ROUTE_CAPSULE: Pixels = px(18.);
+    /// The route capsule's users icon.
+    pub const ROUTE_CAPSULE_ICON: Pixels = px(13.);
     /// The Save heart button's edge.
     pub const HEART: Pixels = px(24.);
     /// The Save heart icons inside the button.

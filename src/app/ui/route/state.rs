@@ -5,7 +5,7 @@ use gpui_kit::Hsla;
 use crate::discord::setup::Status;
 use crate::player::{Phase, State};
 
-/// The one-line Discord status in the route menu and the pill fallback.
+/// Shared by the route menu Status line and the pill fallback.
 pub(super) fn connection(route: RouteState) -> &'static str {
     match route {
         RouteState::Connected => "Voice connected",
@@ -19,10 +19,8 @@ pub(super) fn connection(route: RouteState) -> &'static str {
     }
 }
 
-/// The route the controller snapshot confirms, as the pill presents it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RouteState {
-    /// Joined to the chosen channel.
     Connected,
     /// Discord is reachable but the bot is not in voice.
     VoiceIdle,
@@ -93,8 +91,35 @@ pub(super) fn pill_text(state: &State, route: RouteState) -> String {
     }
 }
 
-pub(super) fn capsule_text(route: RouteState) -> Option<&'static str> {
-    (route == RouteState::VoiceIdle).then_some("Voice idle")
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Capsule {
+    Label(&'static str),
+    Listeners(u32),
+}
+
+pub(super) fn capsule(state: &State, route: RouteState) -> Option<Capsule> {
+    match route {
+        RouteState::Connected => state.listeners.map(Capsule::Listeners),
+        RouteState::VoiceIdle => Some(Capsule::Label("Voice idle")),
+        RouteState::Joining
+        | RouteState::Leaving
+        | RouteState::Connecting
+        | RouteState::Unavailable
+        | RouteState::NoDestination
+        | RouteState::NoBot => None,
+    }
+}
+
+fn count_suffix(state: &State, route: RouteState) -> String {
+    (route == RouteState::Connected)
+        .then_some(state.listeners)
+        .flatten()
+        .map(|listeners| format!(", {listeners} listening"))
+        .unwrap_or_default()
+}
+
+pub(super) fn status_line(state: &State, route: RouteState) -> String {
+    format!("{}{}", connection(route), count_suffix(state, route))
 }
 
 pub(super) fn route_color(route: RouteState, theme: &gpui_kit::component::Theme) -> Hsla {
@@ -111,16 +136,17 @@ pub(super) fn route_color(route: RouteState, theme: &gpui_kit::component::Theme)
 }
 
 pub(super) fn pill_name(state: &State, route: RouteState) -> String {
-    match (&state.setup.destination, route) {
-        (Some(destination), _) => format!(
-            "Playback destination: {} on {}. Change destination",
+    let suffix = count_suffix(state, route);
+    match &state.setup.destination {
+        Some(destination) => format!(
+            "Playback destination: {} on {}{suffix}. Change destination",
             destination.channel_name, destination.guild_name
         ),
-        (None, RouteState::NoBot) => {
+        None if route == RouteState::NoBot => {
             "Playback destination: Set up your bot. Open Discord settings".into()
         }
-        (None, _) => format!(
-            "Playback destination: {}. Change destination",
+        None => format!(
+            "Playback destination: {}{suffix}. Change destination",
             pill_text(state, route)
         ),
     }
@@ -236,7 +262,7 @@ mod tests {
     fn every_route_state_names_its_pill_and_capsule() {
         let cases = [
             ("Music room", None),
-            ("Music room", Some("Voice idle")),
+            ("Music room", Some(Capsule::Label("Voice idle"))),
             ("Joining Music room…", None),
             ("Leaving voice…", None),
             ("Connecting to Discord…", None),
@@ -244,11 +270,49 @@ mod tests {
             ("Choose a voice channel", None),
             ("Set up your bot", None),
         ];
-        for (state, (text, capsule)) in each_route().into_iter().zip(cases) {
+        for (state, (text, expected)) in each_route().into_iter().zip(cases) {
             let route = route_state(&state);
             assert_eq!(pill_text(&state, route), text, "{route:?}");
-            assert_eq!(capsule_text(route), capsule, "{route:?}");
+            assert_eq!(capsule(&state, route), expected, "{route:?}");
         }
+    }
+
+    #[test]
+    fn the_confirmed_count_owns_the_connected_capsule() {
+        let mut connected = routed(Phase::Playing, true, true);
+        assert_eq!(
+            capsule(&connected, RouteState::Connected),
+            None,
+            "an unknown count hides the capsule"
+        );
+        connected.listeners = Some(4);
+        assert_eq!(
+            capsule(&connected, RouteState::Connected),
+            Some(Capsule::Listeners(4))
+        );
+    }
+
+    #[test]
+    fn the_status_line_and_pill_name_carry_the_confirmed_count() {
+        let mut connected = routed(Phase::Playing, true, true);
+        connected.listeners = Some(4);
+        assert_eq!(
+            status_line(&connected, RouteState::Connected),
+            "Voice connected, 4 listening"
+        );
+        assert_eq!(
+            pill_name(&connected, route_state(&connected)),
+            "Playback destination: Music room on Friends’ listening room, 4 listening. Change destination"
+        );
+        connected.listeners = None;
+        assert_eq!(
+            status_line(&connected, RouteState::Connected),
+            "Voice connected"
+        );
+        assert_eq!(
+            pill_name(&connected, route_state(&connected)),
+            "Playback destination: Music room on Friends’ listening room. Change destination"
+        );
     }
 
     #[test]

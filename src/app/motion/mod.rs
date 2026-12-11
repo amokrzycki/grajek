@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::base::animation::{Lerp, ease_out_cubic};
 use gpui_kit::{App, Context, Div, Hsla, Styled, Window, px};
 
+mod listeners;
 mod pulse;
 mod reveal;
 mod status;
@@ -16,6 +17,7 @@ mod swap;
 use super::PlayerApp;
 use crate::player::{Phase, State};
 
+pub(super) use listeners::Crossfade;
 use pulse::PlayingPulse;
 pub(super) use pulse::{DotSample, REST_SIZE};
 pub(super) use reveal::{HeightReveals, RevealFrame};
@@ -70,7 +72,7 @@ pub(super) enum Direction {
     Left,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Pulse {
     pub(super) started: Instant,
 }
@@ -100,6 +102,7 @@ pub(super) struct Frame {
     /// The Playing dot while it pulses: opacity and size.
     pub(super) pulse: Option<DotSample>,
     pub(super) swap: Option<SwapSample>,
+    pub(super) listeners: Option<Crossfade>,
     pub(super) status: Option<StatusEnter>,
 }
 
@@ -128,7 +131,6 @@ impl Frame {
         }
     }
 
-    /// The Save heart's icon scale while the confirmed save for `url` settles.
     pub(super) fn saved_scale(&self, url: &str) -> f32 {
         match &self.saved {
             Some((key, progress)) if key == url => spring_scale(SAVED.mul_f32(*progress)),
@@ -147,6 +149,10 @@ impl Frame {
 
     pub(super) fn notice_fade(&self) -> Option<f32> {
         self.notice.map(ease_out_cubic)
+    }
+
+    pub(super) fn listeners(&self) -> Option<Crossfade> {
+        self.listeners.map(Crossfade::eased)
     }
 
     #[cfg(test)]
@@ -180,6 +186,8 @@ pub(super) struct Motion {
     pulse: PlayingPulse,
     /// The entry the user asked to move, its position then, and when.
     shift: Option<(u64, usize, Instant)>,
+    /// The confirmed listener count, and the digits it is replacing.
+    listeners: Option<(Option<u32>, Pulse)>,
 }
 
 impl Motion {
@@ -230,6 +238,7 @@ impl Motion {
                 pulse: Pulse { started: now },
             });
         }
+        listeners::observe(&mut self.listeners, previous.listeners, next.listeners, now);
     }
 
     pub(super) fn added(&mut self, entry: u64, now: Instant) {
@@ -298,6 +307,7 @@ impl Motion {
             view: sample_keyed(&mut self.view, now, VIEW),
             pulse: self.pulse.sample(now),
             swap: sample_swap(&mut self.swap, now),
+            listeners: listeners::sample(&mut self.listeners, now),
             status: status::sample_enter(&mut self.status, now),
         };
         if frame != Frame::default() {
@@ -320,8 +330,6 @@ fn sample_keyed<K: Copy>(
     progress.map(|progress| (key, progress))
 }
 
-/// The capsule entrance: a critically damped spring with a 0.25 s response slides
-/// 4 px up while fading in, sampled until it settles.
 fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f32> {
     let pulse = (*slot)?;
     let progress = pulse.progress(now, length);

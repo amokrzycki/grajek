@@ -1,6 +1,21 @@
-use serenity::all::GuildId;
+use std::collections::HashMap;
+
+use serenity::all::{ChannelId, GuildId, Member, UserId, VoiceState};
 
 use crate::discord::setup::{Server, Setup, Status};
+
+#[derive(Clone)]
+pub(super) struct Occupant {
+    pub(super) channel: ChannelId,
+    pub(super) bot: bool,
+}
+
+/// A guild's voice-channel picture: whole only right after a `GUILD_CREATE`.
+#[derive(Clone)]
+pub(super) enum GuildVoice {
+    Unseeded,
+    Seeded(HashMap<UserId, Occupant>),
+}
 
 #[derive(Clone, Default)]
 #[expect(
@@ -21,6 +36,10 @@ pub struct Health {
     pub voice_requested: bool,
     // Session IDs are compared for stale-event protection, never displayed or logged.
     pub voice_session: Option<String>,
+    /// Humans in the destination channel; None until the gateway has reported the whole channel.
+    pub listeners: Option<u32>,
+    // Only the count ever reaches the UI; names and IDs never leave the Discord layer.
+    pub(super) voice_states: HashMap<GuildId, GuildVoice>,
 }
 
 impl Health {
@@ -61,6 +80,14 @@ impl Health {
             self.voice_retry = false;
             self.voice_epoch = self.voice_epoch.wrapping_add(1);
         }
+        if temporary {
+            if let Some(voice) = self.voice_states.get_mut(&guild) {
+                *voice = GuildVoice::Unseeded;
+            }
+        } else {
+            self.voice_states.remove(&guild);
+        }
+        self.recount();
         if self.setup.browsing == Some(guild) {
             self.setup.channels.clear();
         }
@@ -145,6 +172,110 @@ impl Health {
         self.voice_epoch = self.voice_epoch.wrapping_add(1);
         self.voice_error = Some("Bot left or was moved from the configured voice channel. Check permissions, then press Next or Play URL.".into());
         true
+    }
+
+    /// A `GUILD_CREATE` carries every voice state of one guild, so its seed is the
+    /// whole picture. It only fills an Unseeded guild: a late `GUILD_CREATE` cannot
+    /// be newer than the voice events already tracked, so it never overwrites them.
+    pub(super) fn seed_voice_states(
+        &mut self,
+        guild: GuildId,
+        voice_states: &HashMap<UserId, VoiceState>,
+        members: &HashMap<UserId, Member>,
+    ) {
+        if matches!(self.voice_states.get(&guild), Some(GuildVoice::Seeded(_))) {
+            return;
+        }
+        let seeded = voice_states
+            .values()
+            .filter_map(|state| {
+                let channel = state.channel_id?;
+                let bot = state.member.as_ref().is_some_and(|member| member.user.bot)
+                    || members
+                        .get(&state.user_id)
+                        .is_some_and(|member| member.user.bot);
+                Some((state.user_id, Occupant { channel, bot }))
+            })
+            .collect();
+        self.voice_states.insert(guild, GuildVoice::Seeded(seeded));
+        if self.destination_is(guild) {
+            self.recount();
+        }
+    }
+
+    /// One voice-state event, ignored unless a `GUILD_CREATE` has seeded the guild:
+    /// a single event cannot give the whole channel. Returns whether it changed the
+    /// count, so the UI is never woken without a new one to show.
+    pub(super) fn track_voice_state(
+        &mut self,
+        guild: GuildId,
+        user: UserId,
+        channel: Option<ChannelId>,
+        bot: bool,
+    ) -> bool {
+        let Some(GuildVoice::Seeded(members)) = self.voice_states.get_mut(&guild) else {
+            return false;
+        };
+        let before = members.get(&user).map(|occupant| occupant.channel);
+        match channel {
+            Some(channel) => {
+                members.insert(user, Occupant { channel, bot });
+            }
+            None => {
+                members.remove(&user);
+            }
+        }
+        let touched = self.setup.destination.as_ref().is_some_and(|destination| {
+            destination.guild == guild
+                && (before == Some(destination.channel) || channel == Some(destination.channel))
+        });
+        if !touched {
+            return false;
+        }
+        let count = self.count();
+        if self.listeners == count {
+            return false;
+        }
+        self.listeners = count;
+        true
+    }
+
+    /// Voice events may have been missed, so no seed survives this.
+    pub(super) fn invalidate_voice_states(&mut self) -> bool {
+        for voice in self.voice_states.values_mut() {
+            *voice = GuildVoice::Unseeded;
+        }
+        let before = self.listeners;
+        self.recount();
+        before != self.listeners
+    }
+
+    pub(super) fn recount(&mut self) {
+        self.listeners = self.count();
+    }
+
+    fn destination_is(&self, guild: GuildId) -> bool {
+        self.setup
+            .destination
+            .as_ref()
+            .is_some_and(|destination| destination.guild == guild)
+    }
+
+    fn count(&self) -> Option<u32> {
+        if !self.gateway {
+            return None;
+        }
+        let destination = self.setup.destination.as_ref()?;
+        let Some(GuildVoice::Seeded(members)) = self.voice_states.get(&destination.guild) else {
+            return None;
+        };
+        let humans = members
+            .iter()
+            .filter(|&(user, occupant)| {
+                *user != destination.bot && occupant.channel == destination.channel && !occupant.bot
+            })
+            .count();
+        Some(u32::try_from(humans).unwrap_or(u32::MAX))
     }
 
     pub fn error(&self) -> Option<String> {

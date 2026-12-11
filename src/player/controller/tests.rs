@@ -192,12 +192,14 @@ impl Fake {
             tools_missing: AtomicBool::new(false),
             tools_ready: watch::channel(true).0,
             ready: AtomicBool::new(true),
-            health: watch::channel(Health {
-                gateway: true,
-                voice: true,
-                ..Health::default()
-            })
-            .0,
+            health: {
+                let (health, _) = watch::channel(Health::default());
+                health.send_modify(|health| {
+                    health.gateway = true;
+                    health.voice = true;
+                });
+                health
+            },
             requests: Mutex::default(),
             hung: Mutex::default(),
             failing: Mutex::default(),

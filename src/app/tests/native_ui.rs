@@ -160,7 +160,7 @@ fn native_player_redesign_evidence() {
         })).expect("native window");
         let executor = cx.background_executor().clone();
         cx.spawn(async move |cx| {
-            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "composer-empty", "status-error", "query", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "stage-playing", "stage-paused", "stage-live", "route-menu", "route-unavailable", "route-joining", "channel-line", "queue-empty", "next-countdown", "next-after-current", "next-repeat-track", "history-clear-menu", "favorites", "tabs-keyboard", "playback-repeat", "keyboard-row"];
+            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "composer-empty", "status-error", "query", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "stage-playing", "stage-paused", "stage-live", "route-menu", "route-unavailable", "route-joining", "channel-line", "queue-empty", "next-countdown", "next-after-current", "next-repeat-track", "history-clear-menu", "favorites", "tabs-keyboard", "playback-repeat", "keyboard-row", "listeners-unknown", "listeners-count"];
             cases.extend(super::native_search::CASES);
             cases.extend(super::native_favorites::CASES);
             cases.extend(super::queue_next_native::CASES);
@@ -285,6 +285,7 @@ fn native_player_redesign_evidence() {
                             reason: None,
                         }];
                     }
+                    if name == "listeners-count" { snapshot.listeners = Some(4); }
                     if name == "permission" { snapshot.setup.channels[2].name = "Private listening room · 夜の音楽 · A very long unavailable channel name".into(); }
                     if name == "confirmation" { snapshot.confirm_setup = true; snapshot.phase = Phase::Paused; snapshot.track = playing(Phase::Paused, Some("Nils Frahm — Says"), 84).track; snapshot.voice_connected = true; }
                     // ROW_HEIGHT is 44px and the taller 2.0 windows fit roughly three
@@ -652,6 +653,11 @@ fn native_player_redesign_evidence() {
                         }
                         if name == "history" { assert!(window.try_find(("section-count", 1_usize)).is_some()); }
                         if name == "tabs-keyboard" { assert!(window.try_find(("section-tab-focus", 1_usize)).is_some(), "the focused segment paints its inner accent line"); }
+                        if name == "listeners-count" {
+                            assert!(window.try_find("route-capsule").is_some(), "listeners-count: the capsule mounts");
+                            assert!(window.try_find("route-listeners").is_some(), "listeners-count: the count shows");
+                        }
+                        if name == "listeners-unknown" { assert!(window.try_find("route-capsule").is_none(), "listeners-unknown: no capsule without a confirmed count"); }
                     }).expect("verify rendered fixture state");
                     let geometry = cx.update_window(window, |_, window, _| {
                         let mut geometry = serde_json::Map::new();
