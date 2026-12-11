@@ -288,10 +288,9 @@ fn native_player_redesign_evidence() {
                     if name == "listeners-count" { snapshot.listeners = Some(4); }
                     if name == "permission" { snapshot.setup.channels[2].name = "Private listening room · 夜の音楽 · A very long unavailable channel name".into(); }
                     if name == "confirmation" { snapshot.confirm_setup = true; snapshot.phase = Phase::Paused; snapshot.track = playing(Phase::Paused, Some("Nils Frahm — Says"), 84).track; snapshot.voice_connected = true; }
-                    // ROW_HEIGHT is 44px and the taller 2.0 windows fit roughly three
-                    // more rows, so the bottom boundary row is around the sixth at the
-                    // minimum size and the seventh at the default.
-                    if name == "help-bottom" { snapshot.queue[if width < 500. { 5 } else { 6 }].title = Some("A longer title near the window boundary · Żółć · 音楽を楽しむ · Привет".into()); }
+                    // The stage card leaves room for the Next row plus three more;
+                    // the partially visible boundary row is the fourth at both sizes.
+                    if name == "help-bottom" { snapshot.queue[3].title = Some("A longer title near the window boundary · Żółć · 音楽を楽しむ · Привет".into()); }
                     if name == "importing" {
                         snapshot.import = ImportStatus::Importing;
                         snapshot.error = Some("Offline fixture: the previous seek failed. Playback remains paused. Try a different position.".into());
@@ -587,12 +586,21 @@ fn native_player_redesign_evidence() {
                         }).expect("scroll longer settings");
                     }
                     if name == "help-bottom" {
-                        cx.update_window(window, |_, window, cx| window.hover(("queue-title", if width < 500. { 12_u64 } else { 14_u64 }), cx)).expect("hover boundary help");
+                        cx.update_window(window, |_, window, cx| window.hover(("queue-title", 13_u64), cx)).expect("hover boundary help");
                         executor.timer(Duration::from_millis(800)).await;
                     }
                     if matches!(name, "help" | "options-hover") {
                         cx.update_window(window, |_, window, cx| window.hover(if name == "help" { "title" } else { "continue-on-error" }, cx)).expect("hover native help");
                         executor.timer(Duration::from_millis(800)).await;
+                    }
+                    // The 2.0 composer shows the insertion capsules only while the
+                    // field holds a link, so the focus-action matrix types one first.
+                    if name.starts_with("focus-action-") {
+                        cx.update_window(window, |_, window, cx| {
+                            view.update(cx, |app, cx| window.focus(&app.input.read(cx).focus_handle(cx), cx));
+                            window.input("https://youtu.be/aqz-KE-bpKQ", cx);
+                        }).expect("type a link for the row actions");
+                        executor.timer(Duration::from_millis(100)).await;
                     }
                     if matches!(name, "queue-hover" | "history-hover" | "history-keyboard" | "queue-menu" | "history-menu") || name.starts_with("focus-action-") || matches!(name, "play-pointer" | "play-keyboard" | "focused-pointer" | "focused-keyboard") {
                         cx.update_window(window, |_, window, cx| {
@@ -751,6 +759,17 @@ fn native_player_redesign_evidence() {
                         window.press("escape", cx);
                         if (name.starts_with("search-") || name == "fav-search") && view.read(cx).searching() { window.press("escape", cx); }
                     }).expect("dismiss menus and release pointer");
+                    // The pointer and keyboard activations leave an unacknowledged
+                    // enqueue pending; answer it after the capture so the fixture
+                    // never ends the case in a half-open request.
+                    if matches!(name, "focus-action-pointer" | "focus-action-activated") {
+                        let Command::EnqueueRequest { id, .. } = receiver.try_recv().expect("row action enqueue intent") else { panic!("expected enqueue"); };
+                        let mut acknowledged = snapshot.clone();
+                        acknowledged.queue.push(QueueItem { id: 900, url: "https://youtu.be/aqz-KE-bpKQ".into(), title: Some("Says".into()), title_unavailable: false });
+                        acknowledged.enqueue_result = Some(crate::player::EnqueueResult { request_id: id, item_id: Some(900) });
+                        snapshots.send_replace(acknowledged);
+                        executor.timer(Duration::from_millis(150)).await;
+                    }
                     if (name.starts_with("search-") || name == "fav-search") && !matches!(name, "search-selected" | "search-keyboard" | "search-queue-next") {
                         let expected_id = cx.update_window(window, |_, _, cx| view.read(cx).state.search.id).expect("captured search identity");
                         assert!(matches!(receiver.try_recv(), Ok(Command::CancelSearch { id }) if id == expected_id), "native Escape cancels only the current search");
@@ -864,6 +883,10 @@ fn native_player_redesign_evidence() {
                 assert!(view.read(cx).volume_requests.borrow().commit);
             }).expect("native volume pointer and keyboard transition");
             std::fs::write(directory.join("music-interactions.txt"), "Native Replay sends one URL-specific intent and retains the confirmed track while pending.\nNative row menu sends one Shift; only the acknowledged snapshot changes FIFO order.\nPointer volume focus followed by Home/Right submits committed 0/5 percent bot-volume requests.\n").expect("music interaction evidence");
+            // The acknowledged Replay starts the 700 ms rise; let the window's
+            // motion settle before the app drops, or the teardown destroys the
+            // Wayland swapchain with a frame still in flight and crashes.
+            executor.timer(Duration::from_millis(750)).await;
             cx.update(|cx| cx.quit());
         }).detach();
     });
