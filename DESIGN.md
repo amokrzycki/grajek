@@ -86,9 +86,9 @@ spacing:
   window-inset: "16px"
 motion:
   stage-spring: "critically damped, 0.35 s response, damping 1.0; the rise, the closing gap and the arrival colours"
-  swap-spring: "critically damped, 0.25 s response, damping 1.0; the play/pause icon and the Save heart"
-  view-spring: "critically damped, 0.30 s response, damping 1.0; menu enters, the tab pill and the settings/player slide"
-  crossfade: "150 ms; the reduced-motion title crossfade and every listener or view fade"
+  swap-spring: "critically damped, 0.25 s response, damping 1.0; the play/pause icon, the Save heart and the status capsule entrance"
+  view-spring: "critically damped, 0.30 s response, damping 1.0; menu enters, the tab pill, the settings/player slide and the route menu's dim travel"
+  crossfade: "150 ms; the listener crossfade, the reduced-motion title crossfade and the reduced-motion view, menu and dim fades"
   callout-fade: "150 ms; error, notice and status fades"
   reveal: "180 ms; the settings height reveals"
   mark-wash: "240 ms; the queue accent wash"
@@ -130,18 +130,20 @@ components:
     backgroundColor: "{colors.card}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.control}"
-    height: "40px"
+    rounded: "{rounded.full}"
+    height: "36px"
   link-composer-play:
-    backgroundColor: "{colors.brass}"
+    visualCircle: "26px"
+    hitArea: "32px"
+    backgroundColor: "{colors.brass} while the action is Play now, otherwise {colors.raised}"
     textColor: "{colors.brass-ink}"
     typography: "{typography.body}"
-    rounded: "{rounded.control}"
+    rounded: "full"
     height: "32px"
   section-tabs:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.text-secondary}"
-    height: "30px"
+    height: "28px"
   list-row:
     typography: "{typography.body}"
     textColor: "{colors.text}"
@@ -273,7 +275,7 @@ A 24px row: "Grajek" in the title style (17/22, 600, display family) on the left
 
 Muted surface, 14px radius, 16px padding (12 compact), no border or shadow. Every slot is reserved, so a phase change never moves the composer: a 24px route row holding the route pill, its capsule and, at the right end, the Save heart; the display-family title on at most two lines at 22/27 (20/25 compact) with the full title in its tooltip and accessible name; a channel line that keeps a reserved 18px slot and stays empty when the channel is unknown; a 26px seek row holding the kit slider only with a confirmed nonzero duration; a 13/18 tabular times row (elapsed left, state mark and word centered, remaining as −2:21 right; elapsed and remaining count minutes without a leading zero; live and unknown durations show the elapsed time only, with no slider); and the transport row centered with a 20px gap. The playback error callout stays below the card, outside it, and is not slot-reserved.
 
-`StagePhase` maps the controller snapshot; the card never shows anything the snapshot has not confirmed, and an accepted Play or Next does not invent a phase — only the transport's Stop follows the accepted request. The card appears once the controller reports Initializing. Initializing shows "Starting Grajek…" and an ellipsis mark with "Starting…". Connecting shows the known title else "Joining voice…" with "Joining {channel}…"; Resolving shows the known title else "Preparing your track…" with "Preparing…"; both keep only Stop enabled. Playing shows the title in text colour with the pulsing brass dot and "Playing" in accent; Paused dims the title to secondary, greys the slider (fill tertiary, thumb secondary) and offers Resume; Stopping and Disconnecting show the known title in secondary with "Stopping…" and "Leaving voice…" as the state word, the channel line kept while known, and the transport disabled; Error keeps the last confirmed title (or "Playback stopped") with a danger alert mark. A visible track lacking a title uses "Untitled track". Seek gestures occupy the word slot with "Seeking…" while the elapsed label carries the preview time.
+`StagePhase` maps the controller snapshot; the card never shows anything the snapshot has not confirmed, and an accepted Play or Next does not invent a phase — only the transport's Stop follows the accepted request. The card appears once the controller reports Initializing. Initializing shows "Starting Grajek…" and an ellipsis mark with "Starting…". Connecting shows the known title else "Joining voice…" with "Joining {channel}…"; Resolving shows the known title else "Preparing your track…" with "Preparing…"; both keep only Stop enabled. Playing shows the title in text colour with the pulsing brass dot and "Playing" in accent; Paused dims the title to secondary, greys the slider (fill tertiary, thumb secondary) and offers Resume; Stopping and Disconnecting show the known title in secondary ("Stopping playback…" and "Leaving voice…" once the title is gone) with "Stopping…" and "Leaving voice…" as the state word, the channel line kept while known, and the transport disabled; Error keeps the last confirmed title (or "Playback stopped") with a danger alert mark. A visible track lacking a title uses "Untitled track". Seek gestures occupy the word slot with "Seeking…" while the elapsed label carries the preview time.
 
 ### Ready card and first run
 
@@ -297,7 +299,7 @@ The voice channel is where the sound plays, so the destination is a route picker
 
 The menu is a 300px kit Popover anchored under the pill on the raised surface with radius 12, a 1px `edge()` top border and the popover shadow: footnote "Playing in", the channel in headline style, the server in footnote secondary, the factual connection line in a Status role ("Voice connected, {n} listening" while the count is known), the Server and Voice channel Selects shared with Settings, a separator in `edge()`, then Leave voice (logout icon) and Discord settings. A channel change while playback runs routes the existing "Stop playback and switch?" confirmation. While the menu is open the stage card below the route row and the composer dim to 0.55 opacity. Enter or Space opens the menu, a keyboard open focuses the first control, Escape closes it and returns focus to the pill; closing stays instant, because the kit popover cannot stay mounted through its own close (the S3 spike verdict).
 
-The Save heart is a 24px icon button at the route row's right end: an 18px outline heart in text secondary, filled with the accent once the snapshot confirms the track is saved. Accessible names "Save to Favorites" / "Remove from Favorites"; the tooltip names the track.
+The Save heart is a 24px icon button at the route row's right end: an 18px outline heart in text secondary, filled with the accent once the snapshot confirms the track is saved. Accessible names "Save to Favorites" / "Remove from Favorites"; the tooltip names the track. A confirmed save also shows the small "Saved" label beside the heart, in a Status role, never concealing the Remove action.
 
 ### Composer and bounded search
 
@@ -307,7 +309,9 @@ The trailing button follows the phase: "Play now" while nothing plays, "Add to q
 
 Search temporarily replaces the collection navigation with a 28px header ("{n} results" on the left, a Back text button on the right) and up to five 52px two-line result rows in the grouped container. The selected result's actions are capsules in the fixed row: "Play now", "Add to queue", "Queue next" and "Save" or "Remove"; before a selection the row reads "Choose a result to play or queue it." in tertiary. Loading shows a "Searching YouTube…" capsule, no results read "No results. Try other words.", errors show the danger capsule, and missing components add an "Open components" capsule. No result is selected automatically; selection alone has no effect. Play now replaces playback and keeps the queue; Add to queue and Queue next follow controller acknowledgement and current capacity, never interrupt playback, and close the search session with focus returned to the input. A selected result joins Favorites only through an explicit Save.
 
-The status capsule appears only after the snapshot that confirms or refuses an action. Confirmed insertions read "Added as #N" followed by the title in text secondary; Queued next and Moved to next keep their leads, and the Repeat Track note lives in the tooltip and accessible name. Import feedback shares the row as a status capsule; import never starts or interrupts playback, and no fabricated progress percentages exist.
+Search rules: the query hint reads "Search, then select a result to add or queue next.", Ctrl+Enter explains that a result must first be selected, submission normalizes whitespace and rejects control characters and queries over 200 Unicode scalar values without truncating, and typing or paste never submits. Result rows carry the accessible name "{title}, {channel}, {duration}". Failed actions keep the results for a retry. The controller owns monotonically identified transient sessions and one cancellable metadata process; editing the input, Cancel, Back, Escape, Ctrl+1/2/3, Settings and the components surface retire search while the input text remains, and completion never steals focus. Escape respects open popovers and tooltips first. Tab reaches the results and their actions; Up/Down/Home/End reveal entries and Enter or Space only selects. Queue next help reads "Queue next: {title}. Plays after the current track; does not interrupt it." Hide and show keep the same window and session, and quitting joins the cancellation cleanup.
+
+The status capsule appears only after the snapshot that confirms or refuses an action. Confirmed insertions read "Added as #N" followed by the title in text secondary; Queued next and Moved to next keep their leads, and the Repeat Track note — "Repeat Track is on. Press Next to play it." — lives in the tooltip and accessible name. Import feedback shares the row as a status capsule; import never starts or interrupts playback, and no fabricated progress percentages exist.
 
 ### Collections, rows, menus and footer
 
@@ -323,13 +327,19 @@ Row actions: Queue More exposes Move to next, Move up, Move down, Save to Favori
 
 **Empty states.** One calm sentence inside the group: "Nothing up next. Paste a link above.", "Nothing played yet. Videos appear here once they start playing." and "Keep discoveries here. Save a track from playback, Up next, History or search results." Loading title… and Title unavailable stay factual and playable according to controller gates. No decorative icons, no centered hero, no restatement of the composer.
 
-**Menus.** Every popover shares the layer-2 look: the popover background, radius 12, a 1px `edge()` top border, 6px padding and the shadow pair. Menu items are 28px ghost rows with radius 6 and 0.4 opacity when disabled. Content enters by sliding 4px down and fading on the critically damped 0.3s popover spring; menus mount only while open so state replays per open. The Playback menu names its trigger in words ("Repeat off", "Repeat track", "Repeat queue") beside a 14px repeat icon that turns accent while active, so repeat never needs colour alone; inside, the Repeat footnote, three radio items whose selected one carries the check icon, the "Remember queue" and "Continue on error" switches, and "Clear queue". Escape closes a popover and returns focus to its trigger; section changes and opening Settings close menus.
+**Menus.** Every popover shares the layer-2 look: the popover background, radius 12, a 1px `edge()` top border, 6px padding and the shadow pair. Menu items are 28px ghost rows with radius 6 and 0.4 opacity when disabled. The panel surface itself appears at once; only its content enters, sliding 4px down and fading on the critically damped 0.3s popover spring. Kit Selects keep their own enter, a menu's first render records the view without animating it, a panel opened taller adopts its full height, and search results and the components surface do not fade. Menus mount only while open so state replays per open. The Playback menu names its trigger in words ("Repeat off", "Repeat track", "Repeat queue") beside a 14px repeat icon that turns accent while active, so repeat never needs colour alone; inside, the Repeat footnote, three radio items whose selected one carries the check icon, the "Remember queue" and "Continue on error" switches, and "Clear queue" ("Keeps the current track and cancels playlist imports.", disabled until the controller is ready and whenever queue and import are both absent). Repeat preserves the saved controller semantics: only a track that finishes naturally repeats, and Next and Stop never repeat. Queue row menus disable Move to next and Move up on the first row and Move down on the last, where they would be no-ops. Escape closes a popover and returns focus to its trigger; section changes, opening Settings and losing gateway availability close menus.
+
+**Queue options and navigation.** The Playback menu keeps queue preferences reachable from History and Favorites too, with no second queue-preferences toolbar. Remember queue and Continue on error render saved preferences without optimistic state; the repeat row cycles Off, Repeat Track and Repeat Queue. Clear queue removes pending entries and cancels an active import while preserving the current track, and keeps its access from any collection. Section changes close the queue options menu; opening Settings or losing the gateway closes both menus, and gateway loss also recovers input focus. Ctrl+1/Ctrl+2/Ctrl+3 switches Up next, History and Favorites; the pending count appears once in Up next, with Full at capacity.
 
 **Footer.** The audio footer is a 28px row 10px under the list, with no border. It carries the Playback menu trigger and the volume group: a speaker icon (muted at 0%), the kit slider, and the percent in a 36px slot in primary tabular numerals. The group is 200px wide, 160px at the 420px window width; its accessible label stays "Bot volume, N%". It controls the bot stream, not system volume; keyboard arrows, Page keys, Home/End, coalescing, commit and controller rollback are unchanged.
 
 ### Favorites
 
 Favorites is a local, newest-first collection of deliberately saved videos capped at 500 unique entries. Save and Remove change membership only: they never join voice, prepare or start audio, reorder the queue, change repeat or record History; Play now remains the explicit action that replaces playback. Membership renders only after controller confirmation. Canonical video URL identity means different supported URL forms for one video produce one favorite; repeated Save keeps the entry and its position. Capacity refuses with "Favorites full (500 tracks). Remove a favorite and try again."; nothing is evicted. An invalid or oversized list drops only the offending entries, after an exact backup of the original file. Favorites survives queue consumption, History eviction or clearing and restart, and never autoplays on restore.
+
+**Membership and focus.** Save and Remove need only a running controller, not Discord availability, queue capacity or playback components. Favorite Play now, Add to queue and Queue next reuse the existing controller paths and capability checks: Add to queue stays requestable at a full queue and receives the refusal, while Queue next is disabled when full; Save and Remove stay available in either case. Membership and focus follow the canonical URL, so positions are only neighbour fallbacks: inserting or removing another favorite keeps focus on the same URL, removing the focused favorite closes its menu and focuses the surviving neighbour's More, and removing the last returns focus to the composer. Changes render only after the snapshot confirms them and never steal focus; visible actions always read Save or Remove, so a "Saved" indicator never conceals a removal.
+
+**Metadata fill.** A later explicit Save may fill missing facts from metadata the controller already knows, in the order selected search result, then matching current playback facts, then History and queue — without overwriting known facts, reordering or starting a lookup. A favorite with no title never reads as loading, because saving performs no lookup.
 
 ### Playback and seek errors
 
@@ -339,8 +349,8 @@ The danger callout sits immediately below the stage card, before the composer. I
 
 The surface carries its own header: a 28px ArrowLeft icon button ("Back to player") beside "Discord settings" in the title style. Content sits 24px above each section heading (headline style) with 8px below, and each section's content sits in a group container (`style::group()` background, radius 12, padding 12):
 
-1. **Bot**: a status dot (green when connected, danger on failure, muted otherwise), the factual status text, and "Change credentials" as a visible 28px secondary button. The token flow keeps a persistent "Bot token" label, the masked field, the radio choice "Save in the system keychain" or "Use for this session only", one primary "Connect a bot" button, the "How to create a bot" disclosure and the validation alert "Paste a bot token before connecting."
-2. **Playback destination**: footnote labels "Server" and "Voice channel" above 32px kit Selects on the card background with radius 8, each with a 32px round Refresh icon button beside it. The tertiary helper "Unavailable channels show the reason in the list." is always present; option rows keep 48px minimum height with the disabled reason on its own line, and the controller-owned selected-destination Status remains while browsing another server.
+1. **Bot**: a status dot (green when connected, danger on failure, muted otherwise), the factual status text, and "Change credentials" as a visible 28px secondary button. Token-flow failures, storage notices and environment-credential notes stay inside the Bot group. The token flow keeps a persistent "Bot token" label, the masked field, the radio choice "Save in the system keychain" or "Use for this session only", one primary "Connect a bot" button, the "How to create a bot" disclosure and the validation alert "Paste a bot token before connecting."
+2. **Playback destination**: footnote labels "Server" and "Voice channel" above 32px kit Selects on the card background with radius 8, each with a 32px round Refresh icon button beside it ("Refresh servers" and "Refresh channels"). Select lists scroll at 224px. The tertiary helper "Unavailable channels show the reason in the list." is always present; option rows keep 48px minimum height with the disabled reason on its own line, and the controller-owned selected-destination Status remains while browsing another server.
 3. **Preferences**: the disclosure keeps the 180ms height reveal; the group holds the kit Switch row "Keep playing when the window closes".
 4. **Playback components**: 40px rows with the tool name on the left and the state on the right ("Missing", "Not checked", "Checking…", "Ready" in green, "Needs repair" in danger, other states muted); the repair reason stays under its row. "Download" or "Repair" is the only accent button on the screen (a secondary progress action while a download runs, and no action at all when both components are ready) and opens the components surface; "Check components" stays a ghost action.
 
@@ -350,7 +360,7 @@ The surface carries its own header: a 28px ArrowLeft icon button ("Back to playe
 
 ### Playback components surface
 
-Settings and startup share a native **Playback components** surface on Windows and Linux. Separate flat yt-dlp and Deno rows show factual Missing, Not checked, Checking, Ready or Needs repair states; a successful bounded version check, not file presence, earns Ready. The fixed heading and action region frame a scrollable diagnosis/Details area. Download/Repair is the sole filled brass action; real byte progress, cancellation, background continuation, retry and return remain available at minimum size. Details discloses versions, paths, sources, checksums, licences and full failure diagnostics. No download starts without consent; completion never starts playback. The panel restores player/settings focus on dismissal.
+Settings and startup share a native **Playback components** surface on Windows and Linux. Separate flat yt-dlp and Deno rows show factual Missing, Not checked, Checking, Ready or Needs repair states; a successful bounded version check, not file presence, earns Ready. The fixed heading and action region frame a scrollable diagnosis/Details area. Download/Repair is the sole filled brass action; real byte progress, cancellation, background continuation, retry and return remain available at minimum size. Details discloses versions, paths, sources, checksums, licences and full failure diagnostics. No download starts without consent; completion never starts playback. The panel restores player/settings focus on dismissal. Repairs publish under LOCALAPPDATA/Grajek/tools on Windows without touching PATH or the installer copy, and failed or cancelled downloads preserve the previous tools.
 
 ### Help
 
@@ -358,19 +368,19 @@ Help is application-owned using Base TooltipOverlay/TooltipRequest and its ancho
 
 ## Motion
 
-Springs are critically damped (`Spring` response with damping 1.0): no bounce anywhere, because Grajek has no momentum gestures. The clock lives on the window (`src/app/motion/`), never in element state, so a row scrolling back into view or a Settings round-trip never replays a finished animation. Frames are requested only while something moves. The menu enter is the one element-keyed exception, safe because its panel unmounts when it closes. GPUI cannot scale ordinary elements; only SVG icons scale.
+Springs are critically damped (`Spring` response with damping 1.0): no bounce anywhere, because Grajek has no momentum gestures. The clock lives on the window (`src/app/motion/`), never in element state, so a row scrolling back into view or a Settings round-trip never replays a finished animation. Frames are requested only while something moves. The menu enter and the collection pill are the two element-keyed exceptions, safe because a menu panel unmounts when it closes and the pill starts only on a tab change. GPUI cannot scale ordinary elements; only SVG icons scale.
 
 | # | Movement | Trigger | Implementation | Reduced motion |
 | --- | --- | --- | --- | --- |
-| M1 | The next row's title rises into the stage card's title slot; the old title fades in the slot; the list closes the gap | snapshot: new `track_id` in Playing | 0.35s spring; the risen row's title (correlated by canonical URL) flies a window-level overlay into the slot while the slot fades the old title, and the queue list springs the removed Next row's height closed. No risen row (Play now from the field): the new title slides up 12px | 150ms crossfade in the slot; the gap closes without a pulse |
+| M1 | The next row's title rises into the stage card's title slot; the old title fades in the slot; the list closes the gap | snapshot: new `track_id` in Playing | 0.35s spring. The rotation snapshot (front row removed while Connecting) holds the removed Next row's space reserved and fades whatever the slot actually showed; the confirming Playing snapshot flies the new title from the recorded Next row bounds (or a 12px slide when the row was never on screen) into the slot while the slot fades the old text, and springs the held gap closed together with the rise. Plain removals and Clear queue never hold or close a gap | 150ms crossfade in the slot; the held gap closes without a pulse |
 | M2 | Play/pause icon scale and the title and slider colours | snapshot: Playing and Paused | icon 0.8 to 1 on the 0.25s spring; colours 200ms | instant |
 | M3, M4 | Playing dot pulse and stall | position advancing or not advancing | one-second cycle, window clock | static dot |
-| M5 | Route menu from the pill; stage and composer dim | open, close | 0.30s spring, 6px above its resting place; dim to 0.55; closing instant (the kit popover cannot stay mounted through its close) | 150ms fade |
-| M6 | Row and Playback menu content | open | 0.30s spring, 4px down while fading | fade |
+| M5 | Route menu from the pill; stage and composer dim | open, close | 0.30s spring, 6px above its resting place; the dim to 0.55 travels with the menu on the same spring. The panel unmounts at once on close, but the dim reveals back along the spring (the kit popover cannot stay mounted through its close) | 150ms fade of the menu content and the dim, on the window clock |
+| M6 | Row and Playback menu content | open | 0.30s spring, 4px down while fading | 150ms fade on the window clock |
 | M7 | Status capsule | snapshot confirms an action | 0.25s spring, 4px up while fading | 150ms fade |
 | M8 | Accent wash on a queue row | snapshot confirms add or move | 240ms, fading from 0.16 opacity | none |
 | M9 | Save heart fill and icon scale | favorites snapshot | 0.25s spring, colour and scale | colour only |
-| M10 | Active collection background slides | tab change | 0.30s kit spring on the pill | instant |
+| M10 | Active collection background slides | tab change | 0.30s kit spring on the element-keyed pill, so the state survives re-renders and only a tab change starts it | instant |
 | M11 | Player and Settings slide | `settings_open` | 0.30s spring, 12px | fade |
 | M12 | Settings panel height reveal | expand | 180ms measured reveal | mount without animation |
 | M13 | Error callout and notice | new text | 150ms fade | none |
@@ -386,7 +396,7 @@ Reduced motion — the platform preference (the XDG portal on Linux, SPI on Wind
 - **Contrast.** Every text pair at least 4.5:1 with the tertiary rule (only on window, group, card and danger surfaces); non-text boundaries at least 3:1. Proven by computed WCAG 2.2 ratios in `src/style.rs`.
 - **State without color.** Repeat mode reads in words, playing state has its word and mark, errors carry text and an icon, and the saved heart has accessible names and state.
 - **Targets.** The smallest control is 24px (row More); the field's trailing button keeps a 32px hit area around its 26px visual.
-- **Tab order.** Settings, route pill, heart, seek, Stop, play/pause, Next, field with its action, collections, Playback, volume — then the rows. GPUI registers the virtualized rows' tab stops in the list's deferred draws, so they follow the footer; every control stays reachable by Tab, and within the list Up/Down, Home/End and Tab move between rows.
+- **Tab order.** Settings, route pill, heart, seek, Stop, play/pause, Next, the field with its action, the row-action capsules, the collections, the rows, Playback, volume. Explicit tab indices place the virtualized rows before the footer, so the cycle test names every stop and fails on an unknown one; every control stays reachable by Tab, and within the list Up/Down, Home/End and Tab move between rows.
 - **Names and tooltips.** Every icon-only control has an accessible name and a tooltip sentence. Focus is visible only for keyboard modality (`FocusPresentation` in `src/app/ui/focus.rs`).
 - **Reduced motion.** Every movement in the table has its variant.
 

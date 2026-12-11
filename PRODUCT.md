@@ -45,7 +45,7 @@ Paste a YouTube video URL, import a public playlist into the pending queue, play
 - Native sessions observe controller snapshots and submit bounded intents; they never own queue/playback state. Linux uses session D-Bus MPRIS; Windows uses HWND-based SMTC. Previous is unsupported, metadata is factual, and failed OS registration cannot disable playback.
 - External Play resumes Paused or starts a pending queue from Ready/Error. Loading/empty Play is a no-op; Stop retains pending items. Seeks validate the current track identity and capabilities at controller consumption. Confirmed seek serials support discontinuity signals without polling.
 - Linux keeps existing XDG storage/dotenv behavior. Windows uses LOCALAPPDATA/Grajek for compatible JSON state and first-choice .env, then .env beside the executable. Explicit environment variables win; no token enters state or distribution artifacts.
-- Signal Ledger stays shared across platforms; Windows selects installed Segoe UI, Linux retains its font preference. Native titlebar, 520×660 default and 420×620 minimum, controls, focus and shortcuts remain.
+- The Grajek 2.0 design reference stays shared across platforms; Windows selects installed Segoe UI, Linux retains its font preference. Native titlebar, 520×660 default and 420×620 minimum, controls, focus and shortcuts remain.
 - Only target-specific native dependencies are added. No remote visual assets, web rendering, installer, updater, commit, push or release publishing. Windows native runtime acceptance remains pending; cross-compilation and Wine tests do not establish it.
 
 ## Brand Commitments
