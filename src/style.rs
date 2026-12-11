@@ -252,6 +252,125 @@ pub fn accent_wash() -> Hsla {
 }
 
 #[cfg(test)]
+mod contrast {
+    use super::*;
+
+    fn linear(byte: f32) -> f32 {
+        if byte <= 0.04045 {
+            byte / 12.92
+        } else {
+            ((byte + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    /// WCAG 2.2 relative luminance, from the 8-bit channels a palette token carries.
+    fn luminance(color: u32) -> f32 {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "A palette channel is 8 bits wide"
+        )]
+        let channel = |shift: u32| linear((color >> shift & 0xFF) as f32 / 255.);
+        0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+
+    fn ratio(text: u32, surface: u32) -> f32 {
+        let (text, surface) = (luminance(text), luminance(surface));
+        let (light, dark) = (text.max(surface), text.min(surface));
+        (light + 0.05) / (dark + 0.05)
+    }
+
+    const CANVAS: u32 = 0x141_612;
+    const CARD: u32 = 0x1E2_11B;
+    const GROUP: u32 = 0x1A1_C17;
+    const RAISED: u32 = 0x282_C24;
+    const HOVER: u32 = 0x313_62C;
+    const PRESSED: u32 = 0x3C4_235;
+    const DANGER_SURFACE: u32 = 0x3A2_420;
+    const DANGER_FILL: u32 = 0x592_F2A;
+    const TEXT: u32 = 0xF2F_0E8;
+    const SECONDARY: u32 = 0xB6B_7AB;
+    const TERTIARY: u32 = 0x8F9_184;
+    const DANGER: u32 = 0xF0A_A9A;
+    const BORDER: u32 = 0x7A8_070;
+    const ACCENT: u32 = 0xE4C_78D;
+    const ACCENT_INK: u32 = 0x1E2_31A;
+
+    #[test]
+    fn text_pairs_reach_45_to_1() {
+        let surfaces = [
+            ("canvas", CANVAS),
+            ("card", CARD),
+            ("group", GROUP),
+            ("raised", RAISED),
+            ("hover", HOVER),
+            ("pressed", PRESSED),
+            ("danger surface", DANGER_SURFACE),
+        ];
+        for (name, surface) in surfaces {
+            assert!(
+                ratio(TEXT, surface) >= 4.5,
+                "text on {name} must reach 4.5 to 1"
+            );
+            assert!(
+                ratio(SECONDARY, surface) >= 4.5,
+                "secondary text on {name} must reach 4.5 to 1"
+            );
+            assert!(
+                ratio(DANGER, surface) >= 4.5,
+                "danger text on {name} must reach 4.5 to 1"
+            );
+        }
+        assert!(ratio(DANGER, DANGER_FILL) >= 4.5, "danger button text");
+        assert!(ratio(ACCENT_INK, ACCENT) >= 4.5, "brass button text");
+    }
+
+    #[test]
+    fn tertiary_keeps_to_its_45_to_1_surfaces() {
+        for (name, surface) in [
+            ("canvas", CANVAS),
+            ("card", CARD),
+            ("group", GROUP),
+            ("danger surface", DANGER_SURFACE),
+        ] {
+            assert!(
+                ratio(TERTIARY, surface) >= 4.5,
+                "tertiary on {name} must reach 4.5 to 1"
+            );
+        }
+        assert!(
+            ratio(TERTIARY, RAISED) < 4.5,
+            "tertiary is documented below 4.5 on raised surfaces and must not appear there"
+        );
+    }
+
+    /// The tested tokens are the palette helpers themselves, so a palette edit
+    /// that moves a helper out from under its contrast ratio fails here.
+    #[test]
+    fn the_palette_helpers_match_the_tested_tokens() {
+        assert_eq!(group(), rgb(0x001a_1c17).into());
+        assert_eq!(danger_surface(), rgb(0x003a_2420).into());
+        assert_eq!(tertiary(), rgb(0x008f_9184).into());
+        assert_eq!(edge(), rgb(0x003a_3f34).into());
+    }
+
+    #[test]
+    fn boundaries_and_state_marks_reach_3_to_1() {
+        for (name, surface) in [("card", CARD), ("raised", RAISED), ("hover", HOVER)] {
+            assert!(
+                ratio(BORDER, surface) >= 3.,
+                "the control boundary on {name} must reach 3 to 1"
+            );
+        }
+        for (name, surface) in [("canvas", CANVAS), ("card", CARD), ("raised", RAISED)] {
+            assert!(
+                ratio(ACCENT, surface) >= 3.,
+                "accent focus lines and the Playing dot on {name} must reach 3 to 1"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::env_reduces_motion;
 

@@ -378,3 +378,87 @@ fn keyboard_focus_paints_the_transport_inner_line_only_while_visible(cx: &mut Te
         "pointer modality hides the keyboard line"
     );
 }
+
+/// The window's full tab cycle, as GPUI registers the stops. The virtualized
+/// rows register their stops in the list's deferred draws, so they follow the
+/// footer; every control stays reachable by Tab.
+#[gpui_kit::test]
+fn tab_order_walks_every_control_in_a_fixed_cycle(cx: &mut TestAppContext) {
+    let mut initial = playing(Phase::Playing, Some("Song"), 5);
+    initial.queue = with_lists(Phase::Ready, 2, 0).queue;
+    initial.current_url = Some("https://www.youtube.com/watch?v=00000000010".into());
+    let (window, view, _received, _states) = open(cx, initial);
+    let mut seen: Vec<&'static str> = Vec::new();
+    for _ in 0..16 {
+        let mut stop: Option<&'static str> = None;
+        act(cx, window, |window, cx| {
+            window.simulate_next_frame(cx);
+            window.render_frame(cx);
+            let (seek_focused, volume_focused) = {
+                let app = view.read(cx);
+                (
+                    app.progress_focus.contains_focused(window, cx),
+                    app.volume_focus.contains_focused(window, cx),
+                )
+            };
+            if seek_focused {
+                stop = Some("seek");
+            } else if volume_focused {
+                stop = Some("volume");
+            }
+            for (id, name) in [
+                (ElementId::from("settings"), "settings"),
+                (ElementId::from("route-pill"), "route pill"),
+                (ElementId::from("now-playing-favorite"), "heart"),
+                (ElementId::from("stop"), "Stop"),
+                (ElementId::from("pause-resume"), "play or pause"),
+                (ElementId::from("next"), "Next"),
+                (ElementId::from("url-editor"), "field"),
+                (ElementId::from("play"), "field action"),
+                (ElementId::from(("section-tab", 0_u64)), "collections"),
+                (ElementId::from("queue-options"), "Playback"),
+                (ElementId::from(("queue-more", 10_u64)), "queue row 10"),
+                (ElementId::from(("queue-more", 11_u64)), "queue row 11"),
+            ] {
+                if stop.is_none()
+                    && window
+                        .try_find(id)
+                        .is_some_and(|element| element.focused() == Some(true))
+                {
+                    stop = Some(name);
+                }
+            }
+        });
+        if seen
+            .first()
+            .is_some_and(|first| *first == stop.unwrap_or(""))
+            && seen.len() > 1
+        {
+            break;
+        }
+        if let Some(stop) = stop {
+            seen.push(stop);
+        }
+        act(cx, window, |window, cx| window.press("tab", cx));
+    }
+    assert_eq!(
+        seen,
+        vec![
+            "field",
+            "field action",
+            "collections",
+            "Playback",
+            "volume",
+            "queue row 10",
+            "queue row 11",
+            "settings",
+            "route pill",
+            "heart",
+            "seek",
+            "Stop",
+            "play or pause",
+            "Next",
+        ],
+        "the tab cycle covers every control"
+    );
+}
