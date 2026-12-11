@@ -1,7 +1,6 @@
 use super::support::{focused, wheel_at};
 use super::*;
 use crate::app::ui::row_probe::ROW_COST;
-use gpui_kit::IntoElement;
 use std::{hint::black_box, time::Instant};
 
 fn long_lists(phase: Phase, queue: u64, history: usize) -> State {
@@ -194,17 +193,7 @@ fn scrolling_cpu_benchmark(cx: &mut TestAppContext) {
                         let start = Instant::now();
                         cx.update(|cx| {
                             view.update(cx, |app, cx| {
-                                match section {
-                                    Section::Queue => {
-                                        black_box(app.queue_list(cx).into_any_element())
-                                    }
-                                    Section::History => {
-                                        black_box(app.history_list(cx).into_any_element())
-                                    }
-                                    Section::Favorites => {
-                                        black_box(app.favorite_list(cx).into_any_element())
-                                    }
-                                };
+                                black_box(section.list(app, cx));
                             });
                         });
                         let construct_us = start.elapsed().as_secs_f64() * 1e6;
@@ -315,7 +304,7 @@ fn independent_scroll_positions_survive_playback_and_other_snapshots(cx: &mut Te
     let initial = long_lists(Phase::Playing, 99, 49);
     let (window, view, _received, states) = open(cx, initial.clone());
     let first = bounds(cx, window, ("queue-row", 10_u64));
-    wheel(cx, window, first.center(), -720.);
+    wheel(cx, window, first.center(), -760.);
     let queue_before = bounds(cx, window, ("queue-row", 30_u64));
     show(cx, &view, Section::History);
     let first = bounds(cx, window, ("history-row", 0_usize));
@@ -706,8 +695,8 @@ fn scrollbar_lane_clicks_and_thumb_drags_do_not_remove_rows(cx: &mut TestAppCont
         });
         act(cx, window, |window, cx| {
             window.render_frame(cx);
-            let start = point(viewport.right() - px(8.), viewport.top() + px(5.));
-            let end = point(start.x, viewport.bottom() - px(5.));
+            let start = point(viewport.right() - px(8.), viewport.top() + px(20.));
+            let end = point(start.x, viewport.bottom() - px(20.));
             window.simulate_mouse_move(start, cx);
             window.dispatch_event(
                 MouseDownEvent {

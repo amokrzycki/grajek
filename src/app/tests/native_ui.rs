@@ -160,13 +160,13 @@ fn native_player_redesign_evidence() {
         })).expect("native window");
         let executor = cx.background_executor().clone();
         cx.spawn(async move |cx| {
-            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "composer-empty", "status-error", "query", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "stage-playing", "stage-paused", "stage-live", "route-menu", "route-unavailable", "route-joining", "channel-line"];
+            let mut cases = vec!["idle", "playing", "playing-empty", "focused", "unfocused", "paused", "connecting", "resolving", "importing", "error", "disconnected", "full", "history", "options", "setup", "settings", "destination", "credentials", "help", "options-hover", "server-selector", "channel-selector", "selector-keyboard", "permission", "setup-help", "auth-error", "idle-queued", "idle-queued-card", "long-title", "link-video", "link-playlist", "added", "composer-empty", "status-error", "query", "reordered", "removed", "removed-keyboard", "settings-long", "onboarding-player", "destination-player", "settings-scroll", "confirmation", "help-bottom", "idle-history", "playing-history", "queue-hover", "history-hover", "history-keyboard", "queue-menu", "history-menu", "focus-action-unfocused", "focus-action-hover", "focus-action-pressed", "focus-action-pointer", "focus-action-tab", "focus-action-activated", "focus-action-restored", "play-pointer", "play-keyboard", "focused-pointer", "focused-keyboard", "history-unicode", "stage-joining", "stage-preparing", "stage-error", "stage-playing", "stage-paused", "stage-live", "route-menu", "route-unavailable", "route-joining", "channel-line", "queue-empty", "next-countdown", "next-after-current", "next-repeat-track", "history-clear-menu", "favorites", "tabs-keyboard", "playback-repeat", "keyboard-row"];
             cases.extend(super::native_search::CASES);
             cases.extend(super::native_favorites::CASES);
             cases.extend(super::queue_next_native::CASES);
             cases.extend(["components-notice", "components-notice-long", "components-checking", "components-downloading", "components-broken", "components-success"]);
             if std::env::var_os("GRAJEK_CAPTURE_INTERACTIONS").is_some() {
-                cases.extend(["hover-input", "hover-button", "pressed-button", "keyboard-button", "keyboard-row"]);
+                cases.extend(["hover-input", "hover-button", "pressed-button", "keyboard-button"]);
             }
             if let Ok(filter) = std::env::var("GRAJEK_CAPTURE_CASES") {
                 cases.retain(|name| filter.split(',').any(|selected| selected == *name));
@@ -304,15 +304,25 @@ fn native_player_redesign_evidence() {
                         snapshot.voice_connected = false;
                         snapshot.track = None;
                     }
-                    if name == "playing-empty" { snapshot.queue.clear(); }
+                    if matches!(name, "playing-empty" | "queue-empty") { snapshot.queue.clear(); }
                     if name == "long-title" { snapshot.track = playing(Phase::Playing, Some("Nils Frahm & Ólafur Arnalds — Collaborative Improvisation Sessions, Full Concert Recording (Live at the Funkhaus Berlin, 2019 — Remastered)"), 84).track; }
+                    if name == "next-after-current" { snapshot.phase = Phase::Paused; }
+                    if name == "favorites" {
+                        snapshot.favorites = snapshot.history.iter().take(3).map(|entry| crate::favorites::FavoriteEntry {
+                            url: entry.url.clone(),
+                            title: entry.title.clone(),
+                            duration_secs: entry.duration_secs,
+                            channel: None,
+                            live: false,
+                        }).collect();
+                    }
                     if name == "channel-line" && let Some(track) = &mut snapshot.track {
                         track.channel = Some("Nils Frahm, recorded live at the Funkhaus Berlin, a long channel name that must stay on one line".into());
                     }
                     if name == "history-unicode" { snapshot.history[0].title = Some("Żółć · 音楽を楽しむ · Привет · A long Unicode track title ".repeat(12)); }
                     if matches!(name, "full" | "qn-full") { snapshot.queue = with_lists(Phase::Playing, 100, 0).queue; }
                     if name == "qn-move-deep" { snapshot.queue = with_lists(Phase::Playing, 60, 0).queue; }
-                    if name == "qn-repeat-track" { snapshot.preferences.repeat = RepeatMode::Track; }
+                    if matches!(name, "qn-repeat-track" | "next-repeat-track") { snapshot.preferences.repeat = RepeatMode::Track; }
                     if name == "options" { snapshot.preferences.repeat = RepeatMode::Queue; }
                     if snapshot.track.is_some() || matches!(snapshot.phase, Phase::Connecting | Phase::Resolving) {
                         snapshot.current_url = Some("https://www.youtube.com/watch?v=aqz-KE-bpKQ".into());
@@ -359,10 +369,10 @@ fn native_player_redesign_evidence() {
                         app.settings_scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
                         app.setup_help = matches!(name, "setup-help" | "settings-long" | "settings-scroll");
                         app.help.dismiss(cx);
-                        app.select_section(if matches!(name, "history" | "idle-history" | "playing-history" | "history-hover" | "history-keyboard" | "history-menu" | "history-unicode" | "qn-history" | "qn-keyboard-history") { Section::History } else { Section::Queue }, cx);
+                        app.select_section(if matches!(name, "history" | "idle-history" | "playing-history" | "history-hover" | "history-keyboard" | "history-menu" | "history-unicode" | "qn-history" | "qn-keyboard-history" | "history-clear-menu") { Section::History } else if name == "favorites" { Section::Favorites } else { Section::Queue }, cx);
                         if matches!(name, "setup" | "setup-help" | "auth-error" | "credentials") {
                             window.focus(&app.token.read(cx).focus_handle(cx), cx);
-                        } else if name == "focused" {
+                        } else if matches!(name, "focused" | "tabs-keyboard") {
                             window.focus(&app.input.read(cx).focus_handle(cx), cx);
                         } else {
                             window.blur(cx);
@@ -486,9 +496,21 @@ fn native_player_redesign_evidence() {
                         snapshots.send_replace(acknowledged);
                         executor.timer(Duration::from_millis(300)).await;
                     }
-                    if matches!(name, "options" | "options-hover") {
+                    if matches!(name, "options" | "options-hover" | "playback-repeat") {
                         cx.update_window(window, |_, window, cx| window.click("queue-options", cx)).expect("open native options");
                         executor.timer(Duration::from_millis(500)).await;
+                    }
+                    if name == "history-clear-menu" {
+                        cx.update_window(window, |_, window, cx| {
+                            window.click("history-actions", cx);
+                            for _ in 0..4 {
+                                window.render_frame(cx);
+                                if window.try_find("history-clear").is_some() { break; }
+                            }
+                            assert!(window.try_find("history-clear").is_some(), "history-clear-menu: the menu mounted");
+                            window.click("history-clear", cx);
+                        }).expect("open the History actions confirmation");
+                        executor.timer(Duration::from_millis(300)).await;
                     }
                     if name == "route-menu" {
                         cx.update_window(window, |_, window, cx| {
@@ -505,6 +527,27 @@ fn native_player_redesign_evidence() {
                     }
                     cx.update_window(window, |_, window, cx| {
                         window.simulate_mouse_move(gpui_kit::point(px(2.), px(2.)), cx);
+                        if name == "tabs-keyboard" {
+                            // The capture must show the inner keyboard focus line, so
+                            // focus arrives through real Tab and arrow keys after the
+                            // pointer move, keeping the keyboard modality.
+                            view.update(cx, |app, cx| {
+                                window.focus(&app.input.read(cx).focus_handle(cx), cx);
+                            });
+                            for _ in 0..32 {
+                                window.render_frame(cx);
+                                if window.find(("section-tab", 0_usize)).focused() == Some(true) {
+                                    break;
+                                }
+                                window.press("tab", cx);
+                            }
+                            assert_eq!(
+                                window.find(("section-tab", 0_usize)).focused(),
+                                Some(true),
+                                "tabs-keyboard: Tab reaches the active segment"
+                            );
+                            window.press("right", cx);
+                        }
                         if name == "hover-input" { window.hover("url", cx); }
                         if matches!(name, "hover-button" | "pressed-button") {
                             window.hover("pause-resume", cx);
@@ -607,14 +650,15 @@ fn native_player_redesign_evidence() {
                         if view.read(cx).settings_open { assert!(window.try_find("bot-token").is_some() || window.try_find("server-selector").is_some() || window.try_find("confirm-setup").is_some()); } else if matches!(view.read(cx).listening(), Listening::Stage(phase) if phase != crate::app::ui::stage::StagePhase::Ready) {
                             assert_eq!(window.find("pause-resume").label(), Some(if expected_phase == Phase::Paused { "Resume" } else { "Pause" }), "{name}: rendered transport matches snapshot");
                         }
-                        if name == "history" { assert!(window.try_find("history-count").is_some()); }
+                        if name == "history" { assert!(window.try_find(("section-count", 1_usize)).is_some()); }
+                        if name == "tabs-keyboard" { assert!(window.try_find(("section-tab-focus", 1_usize)).is_some(), "the focused segment paints its inner accent line"); }
                     }).expect("verify rendered fixture state");
                     let geometry = cx.update_window(window, |_, window, _| {
                         let mut geometry = serde_json::Map::new();
                         let b = window.bounds();
                         geometry.insert("scale-factor".into(), serde_json::json!(window.scale_factor()));
                         geometry.insert("window-on-display".into(), serde_json::json!({ "x": b.origin.x.as_f32(), "y": b.origin.y.as_f32(), "width": b.size.width.as_f32(), "height": b.size.height.as_f32() }));
-                        for id in ["favorites-list", "collection-selector", "sections", "now-playing-favorite", "now-playing-saved", "search-favorite", "search-saved", "history-clear", "history-clear-cancel", "search-region", "search-list", "search-row-0", "search-row-4", "search-actions", "search-cancel", "search-play", "search-enqueue", "search-enqueue-next", "enqueue", "enqueue-next", "import-playlist", "link-status", "components-content", "components-download", "components-later", "player-header", "stage-card", "stage-route", "route-pill", "route-menu", "route-capsule", "title", "stage-channel", "stage-elapsed", "seek-status", "stage-remaining", "active-player", "idle-player", "link-entry", "url", "play", "pause-resume", "next", "queue-region", "queue-options-menu", "help-popup", "discord-settings", "server-selector", "channel-selector", "active-destination", "audio-footer", "volume", "volume-percent", "queue-list", "history-list", "track-options-menu"] {
+                        for id in ["favorites-list", "history-actions", "sections-pill", "sections", "now-playing-favorite", "now-playing-saved", "search-favorite", "search-saved", "history-clear", "history-clear-cancel", "search-region", "search-list", "search-row-0", "search-row-4", "search-actions", "search-cancel", "search-play", "search-enqueue", "search-enqueue-next", "enqueue", "enqueue-next", "import-playlist", "link-status", "components-content", "components-download", "components-later", "player-header", "stage-card", "stage-route", "route-pill", "route-menu", "route-capsule", "title", "stage-channel", "stage-elapsed", "seek-status", "stage-remaining", "active-player", "idle-player", "link-entry", "url", "play", "pause-resume", "next", "queue-region", "queue-options-menu", "help-popup", "discord-settings", "server-selector", "channel-selector", "active-destination", "audio-footer", "volume", "volume-percent", "queue-list", "history-list", "track-options-menu"] {
                             if let Some(element) = window.try_find(id) {
                                 let b = element.bounds();
                                 geometry.insert(id.into(), serde_json::json!({ "x": b.origin.x.as_f32(), "y": b.origin.y.as_f32(), "width": b.size.width.as_f32(), "height": b.size.height.as_f32() }));

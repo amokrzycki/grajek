@@ -418,14 +418,16 @@ impl PlayerApp {
             .items_center()
             .justify_between()
             .gap(space::GROUP)
-            .mt(space::GROUP)
-            .pt(space::TIGHT)
-            .border_t_1()
-            .border_color(crate::style::separator())
-            .child(self.queue_options(cx))
+            .mt(px(10.))
+            .h(crate::style::size::CAPSULE)
+            .child(self.playback_menu(cx))
             .child(
                 div()
-                    .w(px(220.))
+                    .w(crate::app::volume::WIDTH)
+                    .when(
+                        window.viewport_size().width <= super::fmt::WINDOW_MIN_WIDTH,
+                        |group| group.w(crate::app::volume::WIDTH_MIN),
+                    )
                     .flex_none()
                     .child(self.volume_row(window, cx)),
             )

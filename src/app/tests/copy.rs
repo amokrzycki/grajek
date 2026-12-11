@@ -9,10 +9,6 @@ use std::path::{Path, PathBuf};
 const DOT: char = '\u{b7}';
 
 const BASELINE: &[(&str, usize)] = &[
-    ("src/app/favorites/mod.rs", 1),
-    ("src/app/history/mod.rs", 1),
-    ("src/app/sections/menu.rs", 3),
-    ("src/app/sections/mod.rs", 5),
     ("src/app/tests/cohesion.rs", 2),
     ("src/app/tests/components_live.rs", 1),
     ("src/app/tests/experience.rs", 6),

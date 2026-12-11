@@ -97,7 +97,7 @@ impl Render for PlayerApp {
                     }
                 }
             })
-            // The kit's tabs cannot take focus, so Ctrl+1/2/3 switch sections.
+            // Ctrl+1/2/3 switch sections from anywhere, including outside the lists.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.search_escape(event, window, cx);
                 if event.keystroke.modifiers.control {

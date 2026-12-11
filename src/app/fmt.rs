@@ -11,8 +11,6 @@ use gpui_kit::{
 
 /// Below this window height the player drops to its compact type scale and spacing.
 pub(super) const COMPACT_HEIGHT: Pixels = px(620.);
-/// At or below this width the collection tabs become a chooser.
-pub(super) const COLLECTION_BREAKPOINT: Pixels = px(500.);
 pub(crate) const WINDOW_MIN_WIDTH: Pixels = px(420.);
 pub(crate) const WINDOW_MIN_HEIGHT: Pixels = COMPACT_HEIGHT;
 pub(crate) const DEFAULT_WINDOW: Size<Pixels> = size(px(520.), px(660.));

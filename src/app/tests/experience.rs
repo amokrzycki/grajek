@@ -172,8 +172,12 @@ fn help_wraps_inside_both_windows_and_cancels_when_a_menu_opens(cx: &mut TestApp
             !present(cx, window, "help-popup"),
             "opening a menu cancels delayed help too"
         );
-        for id in ["continue-on-error", "remember-queue", "repeat"] {
-            act(cx, window, |window, cx| window.hover(id, cx));
+        for id in [
+            ElementId::from("continue-on-error"),
+            ElementId::from("remember-queue"),
+            ElementId::from(("repeat", 0_usize)),
+        ] {
+            act(cx, window, |window, cx| window.hover(id.clone(), cx));
             cx.executor().advance_clock(Duration::from_secs(1));
             cx.run_until_parked();
             assert!(

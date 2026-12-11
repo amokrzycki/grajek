@@ -3,7 +3,7 @@
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, slider::Slider};
 use gpui_kit::{
     Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, Window, div,
+    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 
 use crate::player::{VolumeRequest, percent_from};
@@ -11,9 +11,14 @@ use crate::preferences::VOLUME_MAX;
 use crate::style::space;
 
 use super::PlayerApp;
+use super::ui::help::HelpExt;
 
 /// Volume change per arrow key; Page Up/Down move twice as far.
 const VOLUME_STEP: f32 = 5.0;
+
+/// The footer's bounded volume group: 200 px, 160 at the 420 px minimum width.
+pub(super) const WIDTH: gpui_kit::Pixels = px(200.);
+pub(super) const WIDTH_MIN: gpui_kit::Pixels = px(160.);
 
 impl PlayerApp {
     /// Hands the newest slider value to the controller. The `watch` channel keeps only the
@@ -87,26 +92,31 @@ impl PlayerApp {
         } else {
             gpui_kit::assets::IconName::Volume2
         };
+        let name = format!("Bot volume, {percent}%");
         // A tracked handle decides its own tab order: reachable by Tab only while usable.
         let focus = self.volume_focus.clone().tab_stop(available);
         div()
+            .id("volume-row")
             .flex()
             .flex_none()
+            .w_full()
             .items_center()
             .gap(space::TIGHT)
-            .child(Icon::new(speaker).small().text_color(theme.muted_foreground))
-            .child(div().text_xs().text_color(theme.muted_foreground).child("Bot volume"))
+            .child(
+                Icon::new(speaker)
+                    .small()
+                    .flex_none()
+                    .text_color(theme.muted_foreground),
+            )
             .child(
                 div()
                     .id("volume")
                     .role(gpui_kit::Role::Group)
-                    .aria_label(format!(
-                        "Bot volume. Arrow keys: {VOLUME_STEP} percent; Page Up/Down: {} percent; Home: mute; End: full volume.",
-                        VOLUME_STEP * 2.0
-                    ))
+                    .aria_label(name.clone())
+                    .help(name, &self.help)
                     .flex_1()
                     .min_w_0()
-                    .px_1()
+                    .px_2()
                     .rounded(theme.radius)
                     .border_1()
                     .border_color(if focused {
@@ -125,17 +135,13 @@ impl PlayerApp {
             .child(
                 div()
                     .id("volume-percent")
-                    .w(gpui_kit::px(40.))
+                    .w(gpui_kit::px(36.))
                     .flex_none()
                     .text_right()
                     .text_sm()
                     .whitespace_nowrap()
                     .font_features(crate::style::tnum())
-                    .text_color(if available {
-                        theme.foreground
-                    } else {
-                        theme.muted_foreground
-                    })
+                    .text_color(theme.foreground)
                     .child(format!("{percent}%"))
                     .test_support(),
             )
