@@ -280,6 +280,7 @@ impl Trailing {
 
 impl PlayerApp {
     /// The 32 px hit area carries the 26 px visual so the small circle stays easy to hit.
+    /// The kit button's padding would clip the circle to a sliver, hence `p_0`.
     fn trailing_button(&self, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let trailing = Trailing::pick(LinkKind::of(&self.input_text(cx)), self.state.phase);
@@ -313,6 +314,7 @@ impl PlayerApp {
             .help(tip, &self.help)
             .disabled(disabled)
             .size(crate::style::size::ROW)
+            .p_0()
             .rounded(gpui_kit::component::button::ButtonRounded::Size(
                 crate::style::size::ROW / 2.,
             ))
