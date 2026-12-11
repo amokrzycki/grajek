@@ -5,9 +5,9 @@
 //! values and requests nothing.
 use std::time::{Duration, Instant};
 
-use gpui_kit::base::animation::{Lerp, ease_out_cubic};
-use gpui_kit::{App, Context, Div, Hsla, Styled, Window, px};
+use gpui_kit::{App, Context, Div, Styled, Window, px};
 
+mod frame;
 mod listeners;
 mod pulse;
 mod reveal;
@@ -17,14 +17,13 @@ mod swap;
 use super::PlayerApp;
 use crate::player::{Phase, State};
 
-pub(super) use listeners::Crossfade;
+pub(super) use frame::Frame;
 use pulse::PlayingPulse;
 pub(super) use pulse::{DotSample, REST_SIZE};
 pub(super) use reveal::{HeightReveals, RevealFrame};
 use swap::SwapPulse;
+pub(super) use swap::SwapWay;
 use swap::sample_swap;
-use swap::spring_scale;
-pub(super) use swap::{SwapSample, SwapWay};
 
 /// The reduced-motion fade every menu enter falls back to.
 pub(super) const MENU_FADE: Duration = Duration::from_millis(150);
@@ -45,8 +44,8 @@ pub(super) const MARK: Duration = Duration::from_millis(240);
 
 /// A move request the controller has not answered within this long is forgotten.
 pub(super) const SHIFT_WAIT: Duration = Duration::from_secs(2);
-const MARK_PEAK: f32 = 0.16;
-const VIEW_SLIDE: f32 = 12.0;
+pub(super) const MARK_PEAK: f32 = 0.16;
+pub(super) const VIEW_SLIDE: f32 = 12.0;
 
 /// The critically damped spring both entrances share: 0 to 1 with the given
 /// response, x(t) = 1 - (1 + ωt)e^(-ωt), no overshoot.
@@ -87,91 +86,6 @@ impl Pulse {
 
 #[cfg(test)]
 pub(super) use status::STATUS;
-/// The composer's status capsule entrance: opacity and vertical offset.
-pub(super) use status::StatusEnter;
-
-/// What this frame should look like. `Default` is the resting presentation.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Frame {
-    arrival: Option<(u64, f32)>,
-    mark: Option<(u64, f32)>,
-    saved: Option<(String, f32)>,
-    error: Option<f32>,
-    notice: Option<f32>,
-    view: Option<(Direction, f32)>,
-    /// The Playing dot while it pulses: opacity and size.
-    pub(super) pulse: Option<DotSample>,
-    pub(super) swap: Option<SwapSample>,
-    pub(super) listeners: Option<Crossfade>,
-    pub(super) status: Option<StatusEnter>,
-}
-
-impl Frame {
-    pub(super) fn settle(&self, track_id: u64, from: Hsla, rest: Hsla) -> Hsla {
-        match self.arrival {
-            Some((key, progress)) if key == track_id => from.lerp(&rest, ease_out_cubic(progress)),
-            _ => rest,
-        }
-    }
-
-    /// The wash for a queue entry: brass fading to nothing, `None` at rest.
-    pub(super) fn wash(&self, entry: u64, brass: Hsla) -> Option<Hsla> {
-        match self.mark {
-            Some((key, progress)) if key == entry => {
-                Some(brass.opacity(MARK_PEAK * (1.0 - ease_out_cubic(progress))))
-            }
-            _ => None,
-        }
-    }
-
-    pub(super) fn saved(&self, url: &str, from: Hsla, rest: Hsla) -> Hsla {
-        match &self.saved {
-            Some((key, progress)) if key == url => from.lerp(&rest, ease_out_cubic(*progress)),
-            _ => rest,
-        }
-    }
-
-    pub(super) fn saved_scale(&self, url: &str) -> f32 {
-        match &self.saved {
-            Some((key, progress)) if key == url => spring_scale(SAVED.mul_f32(*progress)),
-            _ => 1.,
-        }
-    }
-
-    pub(super) fn error_fade(&self) -> Option<f32> {
-        self.error.map(ease_out_cubic)
-    }
-
-    /// The confirmed-status capsule's entrance, `None` at rest.
-    pub(super) fn status_enter(&self) -> Option<StatusEnter> {
-        self.status
-    }
-
-    pub(super) fn notice_fade(&self) -> Option<f32> {
-        self.notice.map(ease_out_cubic)
-    }
-
-    pub(super) fn listeners(&self) -> Option<Crossfade> {
-        self.listeners.map(Crossfade::eased)
-    }
-
-    #[cfg(test)]
-    pub(super) fn view(&self) -> Option<(Direction, f32)> {
-        self.view
-    }
-
-    /// Opacity and horizontal offset (px) for the incoming surface root.
-    pub(super) fn view_shift(&self) -> Option<(f32, f32)> {
-        self.view.map(|(direction, progress)| {
-            let eased = ease_out_cubic(progress);
-            let slide = match direction {
-                Direction::Right => VIEW_SLIDE,
-                Direction::Left => -VIEW_SLIDE,
-            };
-            (eased, slide * (1.0 - eased))
-        })
-    }
-}
 
 #[derive(Default)]
 pub(super) struct Motion {
@@ -406,6 +320,7 @@ pub(super) fn displayed_error(state: &State) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui_kit::base::animation::ease_out_cubic;
 
     fn at(start: Instant, millis: u64) -> Instant {
         start + Duration::from_millis(millis)
@@ -434,57 +349,5 @@ mod tests {
                 .all(|pair| ease_out_cubic(pair[0]) < ease_out_cubic(pair[1])),
             "monotonic: no overshoot or bounce"
         );
-    }
-
-    #[test]
-    fn settle_applies_only_to_the_arriving_track() {
-        let from = gpui_kit::hsla(0.0, 0.0, 0.2, 1.0);
-        let rest = gpui_kit::hsla(0.0, 0.0, 0.9, 1.0);
-        let frame = Frame {
-            arrival: Some((7, 0.0)),
-            ..Frame::default()
-        };
-        assert_eq!(frame.settle(7, from, rest), from);
-        assert_eq!(frame.settle(8, from, rest), rest, "another track rests");
-        assert_eq!(Frame::default().settle(7, from, rest), rest);
-    }
-
-    #[test]
-    fn wash_fades_to_nothing_for_one_entry_only() {
-        let brass = gpui_kit::hsla(0.1, 0.5, 0.7, 1.0);
-        let frame = Frame {
-            mark: Some((3, 0.0)),
-            ..Frame::default()
-        };
-        assert!(frame.wash(3, brass).is_some_and(|wash| wash.a > 0.1));
-        assert!(frame.wash(4, brass).is_none());
-        let late = Frame {
-            mark: Some((3, 0.999)),
-            ..Frame::default()
-        };
-        assert!(late.wash(3, brass).is_some_and(|wash| wash.a < 0.01));
-    }
-
-    #[test]
-    fn saved_settles_only_for_the_confirmed_url() {
-        let from = gpui_kit::hsla(0.0, 0.0, 0.2, 1.0);
-        let rest = gpui_kit::hsla(0.0, 0.0, 0.9, 1.0);
-        let frame = Frame {
-            saved: Some(("https://youtu.be/a".into(), 0.0)),
-            ..Frame::default()
-        };
-        assert_eq!(frame.saved("https://youtu.be/a", from, rest), from);
-        assert_eq!(frame.saved("https://youtu.be/b", from, rest), rest);
-    }
-
-    #[test]
-    fn the_saved_scale_springs_only_for_the_confirmed_url() {
-        let frame = Frame {
-            saved: Some(("https://youtu.be/a".into(), 0.0)),
-            ..Frame::default()
-        };
-        assert_eq!(frame.saved_scale("https://youtu.be/a"), 0.8);
-        assert_eq!(frame.saved_scale("https://youtu.be/b"), 1.);
-        assert_eq!(Frame::default().saved_scale("https://youtu.be/a"), 1.);
     }
 }
