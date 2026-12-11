@@ -12,7 +12,7 @@ use crate::app::motion::{DotSample, REST_SIZE};
 
 impl StagePhase {
     /// The title shown while the snapshot confirms no track for this phase.
-    pub(super) fn fallback_title(self) -> &'static str {
+    pub(in crate::app) fn fallback_title(self) -> &'static str {
         match self {
             Self::Ready => "Ready to play",
             Self::Initializing => "Starting Grajek…",

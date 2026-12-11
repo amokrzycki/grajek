@@ -29,8 +29,9 @@ use swap::sample_swap;
 
 #[cfg(test)]
 pub(in crate::app) use stage::RISE;
-use stage::{Pending, Rise};
-pub(in crate::app) use stage::{RiseLook, RiseSample};
+pub(in crate::app) use stage::RiseLook;
+pub(in crate::app) use stage::bounds_probe;
+use stage::{Painted, Stage};
 
 /// The reduced-motion fade every menu enter falls back to.
 pub(super) const MENU_FADE: Duration = Duration::from_millis(150);
@@ -116,21 +117,33 @@ pub(super) struct Motion {
     shift: Option<(u64, usize, Instant)>,
     /// The confirmed listener count, and the digits it is replacing.
     listeners: Option<(Option<u32>, Pulse)>,
-    /// The front row that left the queue, awaiting its confirming snapshot.
-    pending: Option<Pending>,
-    /// The confirmed track whose title rises into the stage title slot.
-    rise: Option<Rise>,
-    /// The queue list closing the gap behind the risen row.
-    gap: Option<Pulse>,
+    /// The rise of a confirmed track into the stage title slot, the gap the
+    /// queue list closes behind it, and the row awaiting its confirmation.
+    stage: Stage,
+    /// The bounds the prepaints record for the flight.
+    pub(super) painted: Painted,
 }
 
 impl Motion {
+    /// The gap the queue list still holds open while a start has not confirmed.
+    pub(super) fn queue_gap(&self) -> Option<f32> {
+        self.stage.held_offset()
+    }
+
     /// Called with every controller snapshot, before it replaces the previous one.
-    pub(super) fn observe(&mut self, previous: &State, next: &State, now: Instant) {
-        let playing = |state: &State| state.visible_track().is_some();
-        if playing(next) && !(playing(previous) && previous.track_id == next.track_id) {
+    pub(super) fn observe(
+        &mut self,
+        previous: &State,
+        next: &State,
+        now: Instant,
+        compact: bool,
+        remembered: Option<&crate::media::TrackInfo>,
+    ) {
+        if stage::confirmed(previous, next) {
             self.arrival = Some((next.track_id, Pulse { started: now }));
-        } else if !playing(next) || self.arrival.is_some_and(|(key, _)| key != next.track_id) {
+        } else if next.visible_track().is_none()
+            || self.arrival.is_some_and(|(key, _)| key != next.track_id)
+        {
             self.arrival = None;
         }
         if let Some((id, position, asked)) = self.shift {
@@ -173,14 +186,8 @@ impl Motion {
             });
         }
         listeners::observe(&mut self.listeners, previous.listeners, next.listeners, now);
-        stage::observe(
-            &mut self.pending,
-            &mut self.rise,
-            &mut self.gap,
-            previous,
-            next,
-            now,
-        );
+        self.stage
+            .observe(previous, next, now, &self.painted, compact, remembered);
     }
 
     pub(super) fn added(&mut self, entry: u64, now: Instant) {
@@ -216,16 +223,21 @@ impl Motion {
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
         if cx.reduce_motion() {
             // Reduced motion keeps the plain fades: the capsule and the title
-            // crossfade; nothing else moves, and the gap closes without a pulse.
+            // crossfade run on the clock, the stage and composer dim with the
+            // route menu, and the menu content fades in. The list never
+            // animates, so the queue's reserved gap closes at once; pending and
+            // rise survive because the confirming snapshot still decides
+            // whether anything fades at all.
             let now = cx.background_executor().now();
             let fading = sample(&mut self.status, now, CALLOUT);
-            let crossfade = stage::sample_crossfade(&mut self.rise, now);
+            let crossfade = self.stage.sample_crossfade(now);
+            self.stage.rest_gap();
             let view = sample_keyed(&mut self.view, now, MENU_FADE);
             *self = Self {
                 status: self.status,
                 view: self.view,
-                rise: self.rise.clone(),
-                pending: self.pending.clone(),
+                stage: std::mem::take(&mut self.stage),
+                painted: self.painted.clone(),
                 ..Self::default()
             };
             let frame = Frame {
@@ -234,13 +246,12 @@ impl Motion {
                 view_fade: view.map(|(_, progress)| ease_out_cubic(progress)),
                 ..Frame::default()
             };
-            if frame != Frame::default() {
+            if frame != Frame::default() || self.stage.flight_pending() {
                 window.request_animation_frame();
             }
             return frame;
         }
         let now = cx.background_executor().now();
-        let compact = crate::app::fmt::compact(window);
         let frame = Frame {
             arrival: sample_spring_keyed(&mut self.arrival, now, ARRIVAL_RESPONSE, stage::RISE),
             mark: sample_keyed(&mut self.mark, now, MARK),
@@ -253,10 +264,10 @@ impl Motion {
             swap: sample_swap(&mut self.swap, now),
             listeners: listeners::sample(&mut self.listeners, now),
             status: status::sample_enter(&mut self.status, now),
-            rise: stage::sample_rise(&mut self.rise, now, compact),
-            gap: stage::sample_gap(&mut self.gap, now, stage::gap_height(compact)),
+            rise: self.stage.sample_rise(&self.painted, now),
+            gap: self.stage.sample_closing(now),
         };
-        if frame != Frame::default() {
+        if frame != Frame::default() || self.stage.flight_pending() {
             window.request_animation_frame();
         }
         frame

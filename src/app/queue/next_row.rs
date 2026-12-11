@@ -125,12 +125,17 @@ impl PlayerApp {
                         .min_w_0()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(cx.theme().foreground)
-                        .child(label_with_tooltip(
-                            ("queue-title", id),
-                            item.label().to_owned(),
-                            item.tooltip(),
-                            &self.help,
-                        )),
+                        .child(
+                            label_with_tooltip(
+                                ("queue-title", id),
+                                item.label().to_owned(),
+                                item.tooltip(),
+                                &self.help,
+                            )
+                            .child(crate::app::motion::bounds_probe(
+                                self.motion.painted.next_title.clone(),
+                            )),
+                        ),
                 )
                 .child(
                     div()

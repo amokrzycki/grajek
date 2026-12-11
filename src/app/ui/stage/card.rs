@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use crate::app::PlayerApp;
 use crate::app::fmt::{compact, format_remaining, heading_scale, stage_clock};
-use crate::app::motion::{RiseLook, RiseSample};
+use crate::app::motion::RiseLook;
 use crate::app::ui::help::HelpExt;
 use crate::style::{self, display_font_family, tnum};
 
@@ -226,6 +226,9 @@ impl PlayerApp {
             .text_color(title_color)
             .aria_label(title.clone())
             .help(title.clone(), &self.help)
+            .child(crate::app::motion::bounds_probe(
+                self.motion.painted.slot.clone(),
+            ))
             .test_support();
         let slot = match self
             .frame
@@ -233,7 +236,7 @@ impl PlayerApp {
             .as_ref()
             .map(|rise| (&rise.look, rise.old.as_deref()))
         {
-            None => slot.child(title),
+            None | Some((RiseLook::Fade { .. }, _)) => slot.child(title),
             Some((RiseLook::Flight { old_opacity, .. }, old)) => slot
                 .opacity(*old_opacity)
                 .children(old.map(|old| div().child(old.to_string()))),
@@ -267,23 +270,28 @@ impl PlayerApp {
         cx: &Context<Self>,
     ) -> Option<gpui_kit::AnyElement> {
         let rise = self.frame.rise.clone()?;
-        let compact = compact(window);
-        let top = rise.overlay_top(compact)?;
+        let bounds = rise.overlay_bounds()?;
         let (title_size, title_line) = heading_scale(window);
-        let inset = RiseSample::overlay_inset(compact);
+        let theme = cx.theme();
+        // The flight settles on the same colour the slot will show at rest.
+        let color = self.frame.settle(
+            self.state.track_id,
+            theme.muted_foreground,
+            theme.foreground,
+        );
         Some(
             div()
                 .id("rise-overlay")
                 .absolute()
-                .top(px(top))
-                .left(px(inset))
-                .right(px(inset))
+                .top(bounds.top())
+                .left(bounds.left())
+                .w(bounds.size.width)
                 .line_clamp(2)
                 .text_size(title_size)
                 .line_height(title_line)
                 .font_weight(FontWeight::SEMIBOLD)
                 .when_some(display_font_family(), Styled::font_family)
-                .text_color(cx.theme().foreground)
+                .text_color(color)
                 .child(rise.title)
                 .test_support()
                 .into_any_element(),

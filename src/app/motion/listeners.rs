@@ -56,9 +56,9 @@ mod tests {
             listeners: Some(4),
             ..State::default()
         };
-        motion.observe(&quiet, &counted, start);
+        motion.observe(&quiet, &counted, start, false, None);
         assert_eq!(motion.listeners, Some((None, Pulse { started: start })));
-        motion.observe(&counted, &counted, at(start, 50));
+        motion.observe(&counted, &counted, at(start, 50), false, None);
         assert_eq!(
             motion.listeners,
             Some((None, Pulse { started: start })),
@@ -66,7 +66,7 @@ mod tests {
         );
         let mut changed = counted.clone();
         changed.listeners = Some(3);
-        motion.observe(&counted, &changed, at(start, 80));
+        motion.observe(&counted, &changed, at(start, 80), false, None);
         assert_eq!(
             motion.listeners,
             Some((
@@ -76,7 +76,7 @@ mod tests {
                 }
             ))
         );
-        motion.observe(&changed, &quiet, at(start, 90));
+        motion.observe(&changed, &quiet, at(start, 90), false, None);
         assert_eq!(motion.listeners, None, "a hidden count has nothing to fade");
         let frame = Frame {
             listeners: Some(Crossfade {

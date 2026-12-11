@@ -48,9 +48,7 @@ impl ListNavigation {
         }
     }
 
-    fn sync(&mut self, ids: impl Iterator<Item = ElementId>, cx: &Context<PlayerApp>) {
-        let ids: Vec<_> = ids.collect();
-        // ponytail: Vec allocation unavoidable (Iterator consumed by comparison); sync fires only on state changes, not per-frame
+    fn sync(&mut self, ids: Vec<ElementId>, cx: &Context<PlayerApp>) {
         if self.rows.len() == ids.len() && self.rows.iter().map(|(id, _)| id).eq(ids.iter()) {
             return;
         }
@@ -330,7 +328,7 @@ impl PlayerApp {
     pub(in crate::app) fn sync_lists(&mut self, cx: &Context<Self>) {
         for section in Section::ALL {
             let ids = section.row_ids(self);
-            section.navigation_mut(self).sync(ids.into_iter(), cx);
+            section.navigation_mut(self).sync(ids, cx);
         }
     }
 
@@ -342,10 +340,7 @@ impl PlayerApp {
         let view = cx.entity();
         let scroll = &section.navigation(self).state;
         let id = section.ids().scroll;
-        // Only the queue closes the gap behind a risen row (movement M1).
-        let gap = (section == Section::Queue)
-            .then_some(self.frame.gap)
-            .flatten();
+        let gap = section.risen_gap(self);
         div()
             .id(id)
             .flex_1()

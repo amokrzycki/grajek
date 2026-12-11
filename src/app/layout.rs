@@ -53,6 +53,9 @@ impl PlayerApp {
 
 impl Render for PlayerApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The queue's first row records its title's bounds while this frame
+        // paints; a row that was not painted never becomes a flight origin.
+        self.motion.painted.next_title.set(None);
         self.focus = ui::FocusPresentation::from_window(window);
         self.frame = self.motion_frame(window, cx);
         if self.components.check_pending {

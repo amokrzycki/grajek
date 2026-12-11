@@ -356,9 +356,16 @@ impl PlayerApp {
             self.retired_import = None;
         }
         let now = cx.background_executor().now();
-        self.motion.observe(&self.state, &state, now);
+        let remembered = remembered_track(self.last_track.as_ref(), &self.state, &state);
+        self.motion.observe(
+            &self.state,
+            &state,
+            now,
+            fmt::compact(window),
+            remembered.as_ref(),
+        );
         self.observe_callouts(&state, now);
-        self.last_track = remembered_track(self.last_track.as_ref(), &self.state, &state);
+        self.last_track = remembered;
         self.state = state;
         if let Some(resolution) = &resolution {
             self.finish_enqueue(resolution, window, cx);
