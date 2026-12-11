@@ -780,9 +780,9 @@ fn the_next_entry_is_marked_and_the_empty_queue_is_calm(cx: &mut TestAppContext)
             .unwrap_or_default()
             .to_owned();
     });
-    assert!(
-        !empty.to_lowercase().contains("paste"),
-        "the empty queue does not repeat the composer: {empty}"
+    assert_eq!(
+        empty, "Nothing up next. Paste a link above.",
+        "the empty queue names the composer once"
     );
 }
 

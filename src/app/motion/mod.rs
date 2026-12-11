@@ -26,13 +26,15 @@ use swap::sample_swap;
 use swap::spring_scale;
 pub(super) use swap::{SwapSample, SwapWay};
 
-pub(super) const MENU_ENTER: Duration = Duration::from_millis(120);
-/// Reduced-motion stand-in for `ROUTE_SPRING`.
-pub(super) const ROUTE_FADE: Duration = Duration::from_millis(150);
-pub(super) const ROUTE_SPRING: gpui_kit::SpringConfig = {
+/// The reduced-motion fade every menu enter falls back to.
+pub(super) const MENU_FADE: Duration = Duration::from_millis(150);
+/// The critically damped 0.3 s spring every popover content enter shares.
+pub(super) const POPOVER_SPRING: gpui_kit::SpringConfig = {
     let omega = std::f32::consts::TAU / 0.30;
     gpui_kit::SpringConfig::new(omega * omega, 2. * omega, 1.)
 };
+pub(super) const MENU_SLIDE: gpui_kit::Pixels = px(-4.);
+/// The route menu enters 6 px above its resting place.
 pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
 pub(super) const VIEW: Duration = Duration::from_millis(160);

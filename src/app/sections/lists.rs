@@ -1,12 +1,14 @@
 //! Shared row/list navigation and per-section list rendering.
 
 use gpui_kit::Focusable;
+use gpui_kit::component::ActiveTheme;
 use std::collections::HashMap;
 
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{
     Context, ElementId, FocusHandle, InteractiveElement, IntoElement, ListAlignment,
-    ListSizingBehavior, ListState, ParentElement, Styled, TestSupportExt, Window, div, list, px,
+    ListSizingBehavior, ListState, ParentElement, StatefulInteractiveElement, Styled,
+    TestSupportExt, Window, div, list, px,
 };
 
 use super::super::PlayerApp;
@@ -71,6 +73,11 @@ impl ListNavigation {
 }
 
 impl Section {
+    /// The row's focus handle, which focus follows across snapshot changes.
+    pub(super) fn row_focus(self, app: &PlayerApp, row: usize) -> FocusHandle {
+        self.navigation(app).rows[row].1.clone()
+    }
+
     fn navigation(self, app: &PlayerApp) -> &ListNavigation {
         match self {
             Self::Queue => &app.queue_scroll,
@@ -87,11 +94,60 @@ impl Section {
         }
     }
 
-    pub(super) fn list(self, app: &PlayerApp, cx: &Context<PlayerApp>) -> gpui_kit::AnyElement {
+    /// The grouped container every collection scrolls inside, with its empty
+    /// state when the snapshot holds no rows.
+    pub(in crate::app) fn list(
+        self,
+        app: &PlayerApp,
+        cx: &Context<PlayerApp>,
+    ) -> gpui_kit::AnyElement {
+        let empty = match self {
+            Self::Queue => "Nothing up next. Paste a link above.",
+            Self::History => "Nothing played yet. Videos appear here once they start playing.",
+            Self::Favorites => {
+                "Keep discoveries here. Save a track from playback, Up next, History or search results."
+            }
+        };
+        let count = self.len(&app.state);
+        let group = div()
+            .id(self.ids().list)
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .bg(crate::style::group())
+            .rounded(cx.theme().radius_lg)
+            .py(px(2.));
+        if count == 0 {
+            group
+                .test_support()
+                .child(
+                    div()
+                        .id(self.empty_id())
+                        .flex_1()
+                        .px(px(10.))
+                        .pt(px(8.))
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .aria_label(empty)
+                        .child(empty)
+                        .test_support(),
+                )
+                .into_any_element()
+        } else {
+            group
+                .test_support()
+                .child(app.scroll_list(self, cx))
+                .into_any_element()
+        }
+    }
+
+    fn empty_id(self) -> &'static str {
         match self {
-            Self::Queue => app.queue_list(cx).into_any_element(),
-            Self::History => app.history_list(cx).into_any_element(),
-            Self::Favorites => app.favorite_list(cx).into_any_element(),
+            Self::Queue => "queue-empty",
+            Self::History => "history-empty",
+            Self::Favorites => "favorites-empty",
         }
     }
 }
@@ -146,11 +202,6 @@ impl PlayerApp {
                         .iter()
                         .position(|item| item.url == *url)
                         .map(|index| (index, url.clone())),
-                    _ if next.history.is_empty()
-                        && self.history_header_focus.contains_focused(window, cx) =>
-                    {
-                        Some((0, String::new()))
-                    }
                     _ => None,
                 })
         };
@@ -289,7 +340,7 @@ impl PlayerApp {
     ) -> impl IntoElement {
         let view = cx.entity();
         let scroll = &section.navigation(self).state;
-        let id = section.ids().list;
+        let id = section.ids().scroll;
         div()
             .id(id)
             .flex_1()

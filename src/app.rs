@@ -26,20 +26,23 @@ use crate::player::{Command, State, VolumeRequest};
 
 use components::Panel;
 use composer::{Landing, PendingEnqueue, Resolution, StatusKey};
+use history::ClearStep;
 use motion::{Frame, Motion};
+use sections::Section;
 use sections::TrackTarget;
 use sections::lists::ListNavigation;
-use sections::{CollectionSelect, Section};
 use settings::DestinationSelect;
 use transport::Pending;
 use ui::stage::remembered_track;
 use ui::{FocusPresentation, Help};
 
 /// The one transient popup that may own the window at a time.
+#[derive(Clone, PartialEq)]
 enum Popup {
     Row(TrackTarget),
     Route,
     QueueOptions,
+    HistoryActions(ClearStep),
 }
 
 #[expect(
@@ -110,7 +113,6 @@ pub struct PlayerApp {
     import_pending: bool,
     favorite_pending: Option<u64>,
     favorite_seq: u64,
-    collection_select: CollectionSelect,
     now_playing_favorite_focus: FocusHandle,
     /// The slider is being dragged; controller snapshots must not fight the pointer.
     dragging: bool,
@@ -118,9 +120,10 @@ pub struct PlayerApp {
     /// The newest volume request the controller has not yet answered.
     volume_pending: Option<u64>,
     section: Section,
-    /// "Clear history" was pressed once and awaits confirmation.
-    confirm_clear: bool,
-    history_header_focus: FocusHandle,
+    /// One focus handle per tab segment, so Left/Right/Home/End can move focus.
+    section_focus: [FocusHandle; 3],
+    /// The History actions menu content, so Cancel can focus its item explicitly.
+    history_menu_focus: FocusHandle,
     subscriptions: Vec<Subscription>,
     _updates: Task<()>,
     #[cfg(target_os = "windows")]
@@ -219,7 +222,6 @@ impl PlayerApp {
             }),
         ];
         let (server_select, channel_select) = settings::selectors(window, cx);
-        let collection_select = sections::selector(window, cx);
         let state = states.borrow_and_update().clone();
         let updates = cx.spawn_in(window, async move |entity, cx| {
             while states.changed().await.is_ok() {
@@ -294,22 +296,19 @@ impl PlayerApp {
             import_pending: false,
             favorite_pending: None,
             favorite_seq,
-            collection_select,
             now_playing_favorite_focus: cx.focus_handle(),
             dragging: false,
             volume_seq: 0,
             volume_pending: None,
             section: Section::Queue,
-            confirm_clear: false,
-            history_header_focus: cx.focus_handle(),
+            section_focus: std::array::from_fn(|_| cx.focus_handle()),
+            history_menu_focus: cx.focus_handle(),
             subscriptions,
             _updates: updates,
             #[cfg(target_os = "windows")]
             media: None,
         };
         app.subscribe_selectors(window, cx);
-        app.subscribe_collection_selector(window, cx);
-        app.sync_collection_selector(window, cx);
         app.sync_lists(cx);
         app.sync_progress(window, cx);
         app
@@ -384,7 +383,7 @@ impl PlayerApp {
             self.pending = None;
         }
         self.sync_lists(cx);
-        self.sync_collection_selector(window, cx);
+        self.forget_history_menu(window, cx);
         if lost_gateway || lost_voice_control || import_finished || lost_progress {
             window.focus(&self.input.read(cx).focus_handle(cx), cx);
         } else if moved_focus {

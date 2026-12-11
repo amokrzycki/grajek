@@ -1,4 +1,6 @@
 use super::*;
+use crate::app::fmt::compact;
+use crate::app::queue::next_row::{NEXT_ROW, NEXT_ROW_COMPACT};
 
 fn ids(state: &State) -> Vec<ElementId> {
     let mut ids: Vec<ElementId> = [
@@ -6,7 +8,7 @@ fn ids(state: &State) -> Vec<ElementId> {
         "active-player",
         "queue-region",
         "sections",
-        "collection-selector",
+        "history-actions",
         "now-playing-favorite",
         "now-playing-saved",
         "search-favorite",
@@ -137,12 +139,6 @@ pub(super) fn assert_bounds(name: &str, window: &gpui_kit::Window, state: &State
                 "{name}: tab clipped: {:?} {b:?}",
                 element.path()
             );
-            if let Some(clear) = window.try_find("history-clear") {
-                assert!(
-                    b.right() <= clear.bounds().left(),
-                    "{name}: collection tabs overlap Clear history: {b:?}"
-                );
-            }
         }
     }
     let footer = window.find("audio-footer").bounds();
@@ -154,42 +150,78 @@ pub(super) fn assert_bounds(name: &str, window: &gpui_kit::Window, state: &State
                 "{name}: list overlaps footer"
             );
             if two_rows {
-                assert!(
-                    list.size.height >= px(88.),
-                    "{name}: two full 44px rows required: {list:?}"
-                );
-                let rows: Vec<ElementId> = match list_id {
-                    "queue-list" => state
-                        .queue
-                        .iter()
-                        .take(2)
-                        .map(|item| ("queue-row", item.id).into())
-                        .collect(),
-                    "history-list" => (0_usize..2)
-                        .map(|index| ("history-row", index).into())
-                        .collect(),
-                    _ => state
-                        .favorites
-                        .iter()
-                        .take(2)
-                        .map(|item| format!("favorite-row:{}", item.url).into())
-                        .collect(),
-                };
-                for id in rows {
-                    let row = window.find(id.clone()).bounds();
-                    assert_eq!(row.size.height, px(44.), "{name}: {id:?} shared row height");
-                    assert!(
-                        row.top() >= list.top()
-                            && row.bottom() <= list.bottom()
-                            && row.left() >= list.left()
-                            && row.right() <= list.right(),
-                        "{name}: two complete visible rows: {row:?} outside {list:?}"
-                    );
-                }
+                assert_rows_fit(name, window, state, list, list_id);
             }
         }
     }
+    if let (Some(tab), Some(actions)) = (
+        window.try_find(("section-tab", 2_usize)),
+        window.try_find("history-actions"),
+    ) {
+        assert!(
+            tab.bounds().right() <= actions.bounds().left(),
+            "{name}: the Favorites tab overlaps the History actions button"
+        );
+    }
     assert_menu_bounds(name, window, state);
+}
+
+fn assert_rows_fit(
+    name: &str,
+    window: &gpui_kit::Window,
+    state: &State,
+    list: Bounds<gpui_kit::Pixels>,
+    list_id: &str,
+) {
+    let next_height = if compact(window) {
+        NEXT_ROW_COMPACT
+    } else {
+        NEXT_ROW
+    };
+    assert!(
+        list.size.height >= next_height + px(88.),
+        "{name}: the Next row plus two full 44px rows required: {list:?}"
+    );
+    let rows: Vec<(ElementId, gpui_kit::Pixels)> = match list_id {
+        "queue-list" => {
+            let mut rows = Vec::new();
+            if let Some(first) = state.queue.first() {
+                rows.push((("queue-row", first.id).into(), next_height));
+            }
+            rows.extend(
+                state
+                    .queue
+                    .iter()
+                    .take(3)
+                    .skip(1)
+                    .map(|item| (("queue-row", item.id).into(), px(44.))),
+            );
+            rows
+        }
+        "history-list" => (0_usize..2)
+            .map(|index| (("history-row", index).into(), px(44.)))
+            .collect(),
+        _ => state
+            .favorites
+            .iter()
+            .take(2)
+            .map(|item| (format!("favorite-row:{}", item.url).into(), px(44.)))
+            .collect(),
+    };
+    for (id, height) in rows {
+        let row = window.find(id.clone()).bounds();
+        assert_eq!(
+            row.size.height, height,
+            "{name}: {id:?} expected row height"
+        );
+        assert!(
+            row.top() >= list.top()
+                && row.bottom() <= list.bottom()
+                && row.left() >= list.left()
+                && row.right() <= list.right(),
+            "{name}: complete visible rows: {row:?} outside {list:?}"
+        );
+    }
 }
 
 fn assert_menu_bounds(name: &str, window: &gpui_kit::Window, state: &State) {

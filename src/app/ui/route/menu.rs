@@ -14,9 +14,10 @@ use crate::discord::setup::Request;
 use crate::player::Command;
 use crate::style;
 
+use crate::app::motion::ROUTE_SLIDE;
 use crate::app::settings::destination_label;
 use crate::app::ui::help::HelpExt;
-use crate::app::ui::menu::{Activate, route_menu_enter};
+use crate::app::ui::menu::{Activate, menu_enter};
 
 use super::super::PlayerApp;
 use super::state::{
@@ -173,9 +174,10 @@ impl PlayerApp {
             .border_t_1()
             .border_color(style::edge())
             .trigger(button)
-            .child(route_menu_enter(
+            .child(menu_enter(
                 self.route_menu_content(window, cx),
                 "route-menu-enter",
+                ROUTE_SLIDE,
                 cx,
             ))
             .into_any_element()

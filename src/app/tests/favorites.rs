@@ -166,26 +166,31 @@ fn save_remains_available_without_discord_but_not_without_a_controller(cx: &mut 
 
 #[gpui_kit::test]
 fn queue_and_history_menus_save_and_remove_by_canonical_url(cx: &mut TestAppContext) {
-    let (window, view, mut received, states) = open(cx, with_lists(Phase::Ready, 1, 1));
-    let queue_url = queue_item(10).url;
-    click(cx, window, ("queue-favorite", 10_u64));
+    let (window, view, mut received, states) = open(cx, with_lists(Phase::Ready, 2, 1));
+    let next_row = 10_u64;
+    let saved_row = 11_u64;
+    assert!(present(cx, window, ("queue-row", next_row)));
+    assert!(!present(cx, window, ("queue-saved", next_row)));
+    let queue_url = queue_item(saved_row).url;
+    assert!(!present(cx, window, ("queue-saved", saved_row)));
+    click(cx, window, ("queue-favorite", saved_row));
     assert!(matches!(
         received.try_recv(),
         Ok(Command::SetFavorite { id: 1, url, saved: true }) if url == queue_url
     ));
-    let mut confirmed = with_lists(Phase::Ready, 1, 1);
+    let mut confirmed = with_lists(Phase::Ready, 2, 1);
     confirmed.favorites = vec![FavoriteEntry {
         url: queue_url.clone(),
-        title: Some("Queued 10".into()),
+        title: Some("Queued 11".into()),
         ..favorite("bbbbbbbbbbb", None)
     }];
     states.send_replace(ack(confirmed, 1, &queue_url, true));
     cx.run_until_parked();
     assert_eq!(
-        button(cx, window, ("queue-favorite", 10_u64)).0,
+        button(cx, window, ("queue-favorite", saved_row)).0,
         "Remove from Favorites"
     );
-    assert!(present(cx, window, ("queue-saved", 10_u64)));
+    assert!(present(cx, window, ("queue-saved", saved_row)));
     show(cx, &view, Section::History);
     let history_url = history_entry(0).url;
     click(cx, window, ("history-favorite", 0_usize));
@@ -627,15 +632,17 @@ fn ctrl_digits_and_tabs_select_all_three_collections(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn narrow_window_uses_the_chooser_and_wide_uses_tabs(cx: &mut TestAppContext) {
+fn tabs_select_collections_at_both_sizes(cx: &mut TestAppContext) {
     let narrow = with_lists(Phase::Ready, 1, 1);
     let ((window, _, _, _), _) = open_min(cx, narrow.clone());
-    assert!(present(cx, window, "collection-selector"));
+    for index in 0..3_usize {
+        assert!(present(cx, window, ("section-tab", index)));
+    }
+    click(cx, window, ("section-tab", 2_usize));
+    assert!(present(cx, window, "favorites-empty"));
     let (window, _, _, _) = open(cx, narrow);
-    assert!(!present(cx, window, "collection-selector"));
-    act(cx, window, |window, cx| {
-        window.within("sections").click(2_usize, cx);
-    });
+    assert!(present(cx, window, ("section-tab", 0_usize)));
+    click(cx, window, ("section-tab", 2_usize));
     assert!(present(cx, window, "favorites-empty"));
 }
 
@@ -683,7 +690,9 @@ fn empty_favorites_explains_itself(cx: &mut TestAppContext) {
         .ok();
     assert_eq!(
         text.as_deref(),
-        Some("Keep discoveries here. Save a track from playback, Up next, History or Find Music.")
+        Some(
+            "Keep discoveries here. Save a track from playback, Up next, History or search results."
+        )
     );
 }
 
@@ -691,14 +700,63 @@ fn empty_favorites_explains_itself(cx: &mut TestAppContext) {
 fn history_clear_confirmation_is_preserved_at_both_sizes(cx: &mut TestAppContext) {
     for (width, height) in window_sizes() {
         let ((window, view, mut received, _), _) =
-            open_at(cx, with_lists(Phase::Ready, 0, 2), width, height);
+            open_at(cx, with_lists(Phase::Ready, 0, 12), width, height);
         show(cx, &view, Section::History);
+        assert!(
+            !present(cx, window, "history-clear"),
+            "the confirmation lives inside the History actions menu"
+        );
+        click(cx, window, "history-actions");
         assert_eq!(button(cx, window, "history-clear").0, "Clear history");
         click(cx, window, "history-clear");
         assert!(received.try_recv().is_err(), "first click asks");
-        assert_eq!(button(cx, window, "history-clear").0, "Yes, clear");
+        assert_eq!(
+            text(cx, window, "history-clear-question"),
+            "Clear all 12 videos from History?"
+        );
         assert!(present(cx, window, "history-clear-cancel"));
+        let menu = bounds(cx, window, "history-actions-menu");
+        assert!(
+            menu.left() >= px(0.)
+                && menu.right() <= px(width)
+                && menu.top() >= px(0.)
+                && menu.bottom() <= px(height)
+        );
         click(cx, window, "history-clear-cancel");
         assert_eq!(button(cx, window, "history-clear").0, "Clear history");
     }
+}
+
+#[gpui_kit::test]
+fn cancel_returns_focus_to_the_clear_history_item(cx: &mut TestAppContext) {
+    let (window, view, _, _) = open(cx, with_lists(Phase::Ready, 0, 2));
+    show(cx, &view, Section::History);
+    click(cx, window, "history-actions");
+    click(cx, window, "history-clear");
+    assert!(present(cx, window, "history-clear-question"));
+    click(cx, window, "history-clear-cancel");
+    act(cx, window, |window, cx| {
+        window.render_frame(cx);
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+    });
+    assert!(focused(cx, window, "history-clear"));
+}
+
+#[gpui_kit::test]
+fn closing_the_history_menu_forgets_the_clear_confirmation(cx: &mut TestAppContext) {
+    let (window, view, mut received, _) = open(cx, with_lists(Phase::Ready, 0, 2));
+    show(cx, &view, Section::History);
+    click(cx, window, "history-actions");
+    click(cx, window, "history-clear");
+    assert!(received.try_recv().is_err(), "the first click only asks");
+    assert!(present(cx, window, "history-clear-question"));
+    act(cx, window, |window, cx| window.press("ctrl-1", cx));
+    show(cx, &view, Section::History);
+    click(cx, window, "history-actions");
+    assert!(
+        !present(cx, window, "history-clear-question"),
+        "reopening starts at the action list"
+    );
+    assert_eq!(button(cx, window, "history-clear").0, "Clear history");
 }

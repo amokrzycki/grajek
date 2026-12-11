@@ -87,7 +87,6 @@ impl PlayerApp {
             _focus: focus,
         });
         self.close_popups();
-        self.confirm_clear = false;
         self.local_hint = None;
         self.added = None;
         window.focus(&self.input.read(cx).focus_handle(cx), cx);

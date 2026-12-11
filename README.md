@@ -341,9 +341,9 @@ rows offer Play now, Add to queue and Queue next under the same rules as other
 collections: Add to queue is still requested at a full queue and refused by the
 controller, while Queue next is disabled. There is no clear-all action.
 
-Wider windows show Up next, History and Favorites as three tabs; narrower
-windows use a collection chooser with the same entries. Ctrl+1, Ctrl+2 and
-Ctrl+3 select them. Clear history stays in History with its confirmation.
+The window shows Up next, History and Favorites as three tabs. Ctrl+1,
+Ctrl+2 and Ctrl+3 select them. Clear history stays in History with its
+confirmation.
 
 ### Import a public playlist
 
