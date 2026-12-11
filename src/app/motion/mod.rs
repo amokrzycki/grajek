@@ -61,7 +61,6 @@ const VIEW_RESPONSE: f32 = 0.30;
 
 /// A move request the controller has not answered within this long is forgotten.
 pub(super) const SHIFT_WAIT: Duration = Duration::from_secs(2);
-pub(super) const MARK_PEAK: f32 = 0.16;
 pub(super) const VIEW_SLIDE: f32 = 12.0;
 
 /// A critically damped spring from 0 to 1 with the given response:

@@ -11,11 +11,6 @@ pub mod space {
     pub const TIGHT: Pixels = px(4.);
     pub const GROUP: Pixels = px(8.);
     pub const DETAIL: Pixels = px(12.);
-    #[expect(
-        dead_code,
-        reason = "Spacing for the Grajek 2.0 composer and collection screens"
-    )]
-    pub const SECTION: Pixels = px(16.);
     pub const INSET: Pixels = px(16.);
     pub const LOOSE: Pixels = px(20.);
     pub const WIDE: Pixels = px(24.);
@@ -77,6 +72,35 @@ pub mod radius {
 /// Opacity of the surfaces a popup dims while it owns the window.
 pub const DIM: f32 = 0.55;
 
+/// The palette `init` installs and the contrast test ratio-tests, in the
+/// `0x00RRGGBB` form `rgb` takes: the test's luminance masks the same top byte.
+mod palette {
+    pub(super) const CANVAS: u32 = 0x0014_1612;
+    pub(super) const CARD: u32 = 0x001e_211b;
+    pub(super) const GROUP: u32 = 0x001a_1c17;
+    pub(super) const RAISED: u32 = 0x0028_2c24;
+    pub(super) const HOVER: u32 = 0x0031_362c;
+    pub(super) const PRESSED: u32 = 0x003c_4235;
+    pub(super) const EDGE: u32 = 0x003a_3f34;
+    pub(super) const SEPARATOR: u32 = 0x0026_2a22;
+    pub(super) const DANGER_SURFACE: u32 = 0x003a_2420;
+    pub(super) const DANGER_FILL: u32 = 0x0059_2f2a;
+    pub(super) const DANGER_HOVER: u32 = 0x0074_3c32;
+    pub(super) const DANGER_ACTIVE: u32 = 0x0048_2721;
+    pub(super) const TEXT: u32 = 0x00f2_f0e8;
+    pub(super) const SECONDARY: u32 = 0x00b6_b7ab;
+    pub(super) const TERTIARY: u32 = 0x008f_9184;
+    pub(super) const DETAIL: u32 = 0x00b0_b2a5;
+    pub(super) const BORDER: u32 = 0x007a_8070;
+    pub(super) const ACCENT: u32 = 0x00e4_c78d;
+    pub(super) const ACCENT_HOVER: u32 = 0x00ef_d6a6;
+    pub(super) const ACCENT_ACTIVE: u32 = 0x00c9_ab70;
+    pub(super) const ACCENT_INK: u32 = 0x001e_231a;
+    pub(super) const DANGER: u32 = 0x00f0_aa9a;
+    pub(super) const GREEN: u32 = 0x00a9_c79a;
+    pub(super) const SCROLLBAR_THUMB: u32 = 0x004a_5042;
+}
+
 static DISPLAY_FAMILY: OnceLock<Option<SharedString>> = OnceLock::new();
 
 fn env_reduces_motion(value: Option<&str>) -> bool {
@@ -126,17 +150,17 @@ pub fn init(cx: &mut App) {
         // Kit keeps a single tinted boundary (or inset line on filled buttons).
         theme.focus_ring = false;
 
-        let canvas = rgb(0x0014_1612).into();
-        let card = rgb(0x001e_211b).into();
-        let raised = rgb(0x0028_2c24).into();
-        let hover = rgb(0x0031_362c).into();
-        let pressed = rgb(0x003c_4235).into();
-        let text = rgb(0x00f2_f0e8).into();
-        let text_secondary = rgb(0x00b6_b7ab).into();
-        let border = rgb(0x007a_8070).into();
-        let accent = rgb(0x00e4_c78d).into();
-        let on_accent = rgb(0x001e_231a).into();
-        let danger = rgb(0x00f0_aa9a).into();
+        let canvas = rgb(palette::CANVAS).into();
+        let card = rgb(palette::CARD).into();
+        let raised = rgb(palette::RAISED).into();
+        let hover = rgb(palette::HOVER).into();
+        let pressed = rgb(palette::PRESSED).into();
+        let text = rgb(palette::TEXT).into();
+        let text_secondary = rgb(palette::SECONDARY).into();
+        let border = rgb(palette::BORDER).into();
+        let accent = rgb(palette::ACCENT).into();
+        let on_accent = rgb(palette::ACCENT_INK).into();
+        let danger = rgb(palette::DANGER).into();
         let colors = &mut theme.colors;
         colors.background = canvas;
         colors.foreground = text;
@@ -147,8 +171,8 @@ pub fn init(cx: &mut App) {
         colors.accent_foreground = text;
         colors.primary = accent;
         colors.primary_foreground = on_accent;
-        colors.primary_hover = rgb(0x00ef_d6a6).into();
-        colors.primary_active = rgb(0x00c9_ab70).into();
+        colors.primary_hover = rgb(palette::ACCENT_HOVER).into();
+        colors.primary_active = rgb(palette::ACCENT_ACTIVE).into();
         colors.secondary = raised;
         colors.secondary_foreground = text;
         colors.secondary_hover = hover;
@@ -167,11 +191,11 @@ pub fn init(cx: &mut App) {
         colors.button_secondary_active = pressed;
         colors.danger = danger;
         colors.danger_foreground = text;
-        colors.button_danger = rgb(0x0059_2f2a).into();
+        colors.button_danger = rgb(palette::DANGER_FILL).into();
         colors.button_danger_foreground = danger;
-        colors.button_danger_hover = rgb(0x0074_3c32).into();
-        colors.button_danger_active = rgb(0x0048_2721).into();
-        colors.green = rgb(0x00a9_c79a).into();
+        colors.button_danger_hover = rgb(palette::DANGER_HOVER).into();
+        colors.button_danger_active = rgb(palette::DANGER_ACTIVE).into();
+        colors.green = rgb(palette::GREEN).into();
         // Kept for kit compatibility only; app code reads style helpers or text slots.
         colors.yellow = accent;
         colors.ring = accent;
@@ -190,7 +214,7 @@ pub fn init(cx: &mut App) {
         colors.slider_bar = pressed;
         colors.slider_thumb = accent;
         colors.scrollbar = canvas;
-        colors.scrollbar_thumb = rgb(0x004a_5042).into();
+        colors.scrollbar_thumb = rgb(palette::SCROLLBAR_THUMB).into();
         colors.scrollbar_thumb_hover = text_secondary;
         colors.popover = raised;
         colors.popover_foreground = text;
@@ -209,12 +233,12 @@ pub fn tnum() -> gpui_kit::FontFeatures {
 
 /// Grouped list container.
 pub fn group() -> Hsla {
-    rgb(0x001a_1c17).into()
+    rgb(palette::GROUP).into()
 }
 
 /// 1px top edge of layer-2 surfaces.
 pub fn edge() -> Hsla {
-    rgb(0x003a_3f34).into()
+    rgb(palette::EDGE).into()
 }
 
 /// The wide drop shadow behind a layer-2 popover.
@@ -231,23 +255,28 @@ pub fn shadow_edge() -> Hsla {
 
 /// Error callout and error capsule backing.
 pub fn danger_surface() -> Hsla {
-    rgb(0x003a_2420).into()
+    rgb(palette::DANGER_SURFACE).into()
 }
 
 /// Placeholder, counts, ordinals and the Paused state dot. Only on window, group, card and danger surfaces; below 4.5:1 on raised, hover and pressed.
 pub fn tertiary() -> Hsla {
-    rgb(0x008f_9184).into()
+    rgb(palette::TERTIARY).into()
+}
+
+/// Quiet metadata that lives on hover and raised surfaces, where `tertiary`
+/// falls below the text ratio: row durations and menu detail lines.
+pub fn detail() -> Hsla {
+    rgb(palette::DETAIL).into()
 }
 
 /// Separators convey grouping; unlike control boundaries they can stay quiet.
 pub fn separator() -> Hsla {
-    rgb(0x0026_2a22).into()
+    rgb(palette::SEPARATOR).into()
 }
 
 /// Peak opacity of the brass queue wash; the motion fade starts from it.
-#[expect(dead_code, reason = "Foundation token for the Grajek 2.0 surfaces")]
 pub fn accent_wash() -> Hsla {
-    let accent: Hsla = rgb(0x00e4_c78d).into();
+    let accent: Hsla = rgb(palette::ACCENT).into();
     accent.opacity(0.16)
 }
 
@@ -279,94 +308,111 @@ mod contrast {
         (light + 0.05) / (dark + 0.05)
     }
 
-    const CANVAS: u32 = 0x141_612;
-    const CARD: u32 = 0x1E2_11B;
-    const GROUP: u32 = 0x1A1_C17;
-    const RAISED: u32 = 0x282_C24;
-    const HOVER: u32 = 0x313_62C;
-    const PRESSED: u32 = 0x3C4_235;
-    const DANGER_SURFACE: u32 = 0x3A2_420;
-    const DANGER_FILL: u32 = 0x592_F2A;
-    const TEXT: u32 = 0xF2F_0E8;
-    const SECONDARY: u32 = 0xB6B_7AB;
-    const TERTIARY: u32 = 0x8F9_184;
-    const DANGER: u32 = 0xF0A_A9A;
-    const BORDER: u32 = 0x7A8_070;
-    const ACCENT: u32 = 0xE4C_78D;
-    const ACCENT_INK: u32 = 0x1E2_31A;
-
     #[test]
     fn text_pairs_reach_45_to_1() {
         let surfaces = [
-            ("canvas", CANVAS),
-            ("card", CARD),
-            ("group", GROUP),
-            ("raised", RAISED),
-            ("hover", HOVER),
-            ("pressed", PRESSED),
-            ("danger surface", DANGER_SURFACE),
+            ("canvas", palette::CANVAS),
+            ("card", palette::CARD),
+            ("group", palette::GROUP),
+            ("raised", palette::RAISED),
+            ("hover", palette::HOVER),
+            ("pressed", palette::PRESSED),
+            ("danger surface", palette::DANGER_SURFACE),
         ];
         for (name, surface) in surfaces {
             assert!(
-                ratio(TEXT, surface) >= 4.5,
+                ratio(palette::TEXT, surface) >= 4.5,
                 "text on {name} must reach 4.5 to 1"
             );
             assert!(
-                ratio(SECONDARY, surface) >= 4.5,
+                ratio(palette::SECONDARY, surface) >= 4.5,
                 "secondary text on {name} must reach 4.5 to 1"
             );
             assert!(
-                ratio(DANGER, surface) >= 4.5,
+                ratio(palette::DETAIL, surface) >= 4.5,
+                "detail text on {name} must reach 4.5 to 1"
+            );
+            assert!(
+                ratio(palette::DANGER, surface) >= 4.5,
                 "danger text on {name} must reach 4.5 to 1"
             );
         }
-        assert!(ratio(DANGER, DANGER_FILL) >= 4.5, "danger button text");
-        assert!(ratio(ACCENT_INK, ACCENT) >= 4.5, "brass button text");
+        assert!(
+            ratio(palette::DANGER, palette::DANGER_FILL) >= 4.5,
+            "danger button text"
+        );
+        assert!(
+            ratio(palette::ACCENT_INK, palette::ACCENT) >= 4.5,
+            "brass button text"
+        );
     }
 
     #[test]
     fn tertiary_keeps_to_its_45_to_1_surfaces() {
         for (name, surface) in [
-            ("canvas", CANVAS),
-            ("card", CARD),
-            ("group", GROUP),
-            ("danger surface", DANGER_SURFACE),
+            ("canvas", palette::CANVAS),
+            ("card", palette::CARD),
+            ("group", palette::GROUP),
+            ("danger surface", palette::DANGER_SURFACE),
         ] {
             assert!(
-                ratio(TERTIARY, surface) >= 4.5,
+                ratio(palette::TERTIARY, surface) >= 4.5,
                 "tertiary on {name} must reach 4.5 to 1"
             );
         }
-        assert!(
-            ratio(TERTIARY, RAISED) < 4.5,
-            "tertiary is documented below 4.5 on raised surfaces and must not appear there"
-        );
+        for (name, surface) in [
+            ("raised", palette::RAISED),
+            ("hover", palette::HOVER),
+            ("pressed", palette::PRESSED),
+        ] {
+            assert!(
+                ratio(palette::TERTIARY, surface) < 4.5,
+                "tertiary is documented below 4.5 on {name} and must not appear there"
+            );
+        }
     }
 
-    /// The tested tokens are the palette helpers themselves, so a palette edit
-    /// that moves a helper out from under its contrast ratio fails here.
+    /// The tested tokens are the palette constants the theme install reads, so
+    /// a palette edit that moves a helper out from under its contrast ratio
+    /// fails here.
     #[test]
-    fn the_palette_helpers_match_the_tested_tokens() {
-        assert_eq!(group(), rgb(0x001a_1c17).into());
-        assert_eq!(danger_surface(), rgb(0x003a_2420).into());
-        assert_eq!(tertiary(), rgb(0x008f_9184).into());
-        assert_eq!(edge(), rgb(0x003a_3f34).into());
+    fn the_palette_helpers_match_the_installed_tokens() {
+        assert_eq!(group(), rgb(palette::GROUP).into());
+        assert_eq!(danger_surface(), rgb(palette::DANGER_SURFACE).into());
+        assert_eq!(tertiary(), rgb(palette::TERTIARY).into());
+        assert_eq!(detail(), rgb(palette::DETAIL).into());
+        assert_eq!(edge(), rgb(palette::EDGE).into());
+        assert_eq!(separator(), rgb(palette::SEPARATOR).into());
     }
 
     #[test]
     fn boundaries_and_state_marks_reach_3_to_1() {
-        for (name, surface) in [("card", CARD), ("raised", RAISED), ("hover", HOVER)] {
+        for (name, surface) in [
+            ("card", palette::CARD),
+            ("raised", palette::RAISED),
+            ("hover", palette::HOVER),
+        ] {
             assert!(
-                ratio(BORDER, surface) >= 3.,
+                ratio(palette::BORDER, surface) >= 3.,
                 "the control boundary on {name} must reach 3 to 1"
             );
         }
-        for (name, surface) in [("canvas", CANVAS), ("card", CARD), ("raised", RAISED)] {
+        for (name, surface) in [
+            ("canvas", palette::CANVAS),
+            ("card", palette::CARD),
+            ("raised", palette::RAISED),
+        ] {
             assert!(
-                ratio(ACCENT, surface) >= 3.,
+                ratio(palette::ACCENT, surface) >= 3.,
                 "accent focus lines and the Playing dot on {name} must reach 3 to 1"
             );
         }
+        // The popover's top line is a decorative highlight, not its boundary:
+        // the boundary is the border, and the popover carries a drop shadow.
+        assert!(
+            ratio(palette::EDGE, palette::RAISED) < 3.,
+            "the decorative highlight stays quiet below the boundary ratio"
+        );
     }
 }
 

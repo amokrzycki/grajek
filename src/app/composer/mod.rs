@@ -16,6 +16,7 @@ use gpui_kit::{
 
 use super::PlayerApp;
 use super::fmt::WINDOW_MIN_WIDTH;
+use super::ui::focus::order;
 use super::ui::help::HelpExt;
 use crate::player::Phase;
 use crate::style::tertiary;
@@ -310,6 +311,7 @@ impl PlayerApp {
         };
         self.focus
             .button("play")
+            .tab_index(order::FIELD_ACTION)
             .accessibility_label(trailing.label())
             .help(tip, &self.help)
             .disabled(disabled)

@@ -5,12 +5,12 @@ use gpui_kit::base::animation::{Lerp, ease_out_cubic};
 
 use super::swap::scale_from;
 
+use super::Direction;
 use super::listeners::Crossfade;
 use super::pulse::DotSample;
 use super::stage::RiseSample;
 use super::status::StatusEnter;
 use super::swap::SwapSample;
-use super::{Direction, MARK_PEAK};
 
 /// The incoming surface's entrance this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,9 +55,9 @@ impl Frame {
     /// The wash for a queue entry: brass fading to nothing, `None` at rest.
     pub(in crate::app) fn wash(&self, entry: u64, brass: Hsla) -> Option<Hsla> {
         match self.mark {
-            Some((key, progress)) if key == entry => {
-                Some(brass.opacity(MARK_PEAK * (1.0 - ease_out_cubic(progress))))
-            }
+            Some((key, progress)) if key == entry => Some(
+                brass.opacity(crate::style::accent_wash().a * (1.0 - ease_out_cubic(progress))),
+            ),
             _ => None,
         }
     }

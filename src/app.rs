@@ -163,6 +163,12 @@ impl PlayerApp {
         });
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder(Self::link_placeholder(window)));
+        // The kit's Input stores a tab index without applying it; the editor's
+        // own handle carries the field's place in the cycle.
+        input
+            .read(cx)
+            .focus_handle(cx)
+            .tab_index(ui::focus::order::FIELD);
         window.focus(&token.read(cx).focus_handle(cx), cx);
         let volume = cx.new(|_| {
             SliderState::new()
@@ -270,7 +276,7 @@ impl PlayerApp {
             local_hint: None,
             retired_import: None,
             volume,
-            volume_focus: cx.focus_handle(),
+            volume_focus: cx.focus_handle().tab_index(ui::focus::order::VOLUME),
             progress,
             progress_focus: cx.focus_handle(),
             progress_gesture: None,

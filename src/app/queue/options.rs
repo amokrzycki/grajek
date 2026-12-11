@@ -16,6 +16,7 @@ use crate::style;
 use super::super::PlayerApp;
 use super::super::Popup;
 use super::super::motion::MENU_SLIDE;
+use super::super::ui::focus::order;
 use super::super::ui::help::HelpExt;
 use super::super::ui::menu::{layer2, menu_enter, menu_item};
 
@@ -57,6 +58,7 @@ impl PlayerApp {
                 .trigger(
                     self.focus
                         .button("queue-options")
+                        .tab_index(order::PLAYBACK)
                         .ghost()
                         .small()
                         .h(px(28.))
@@ -132,6 +134,7 @@ impl PlayerApp {
         content
             .children(self.repeat_items(cx))
             .child(menu_detail(
+                theme.muted_foreground,
                 "After a track finishes. Next and Stop never repeat.",
             ))
             .child(div().flex_none().h(px(1.)).bg(style::edge()))
@@ -167,6 +170,7 @@ impl PlayerApp {
                 |this, _, _| this.send_clear_queue(),
             ))
             .child(menu_detail(
+                theme.muted_foreground,
                 "Keeps the current track and cancels playlist imports.",
             ))
             .test_support()
@@ -246,7 +250,7 @@ impl PlayerApp {
                             })),
                     ),
             )
-            .child(menu_detail(detail))
+            .child(menu_detail(theme.muted_foreground, detail))
             .test_support()
     }
 
@@ -259,10 +263,10 @@ impl PlayerApp {
     }
 }
 
-fn menu_detail(text: impl IntoElement) -> impl IntoElement {
+fn menu_detail(color: gpui_kit::Hsla, text: impl IntoElement) -> impl IntoElement {
     div()
         .text_xs()
         .line_height(px(16.))
-        .text_color(crate::style::tertiary())
+        .text_color(color)
         .child(text)
 }

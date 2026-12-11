@@ -9,6 +9,7 @@ use gpui_kit::{
 };
 
 use super::super::motion::MENU_SLIDE;
+use super::super::ui::focus::order;
 use super::super::ui::help::HelpExt;
 use super::super::ui::menu::{layer2, menu_enter, menu_item};
 use super::super::{PlayerApp, Popup};
@@ -105,6 +106,7 @@ impl PlayerApp {
                 .trigger(
                     self.focus
                         .button("history-actions")
+                        .tab_index(order::COLLECTIONS)
                         .icon(gpui_kit::assets::IconName::Ellipsis)
                         .ghost()
                         .with_size(ACTIONS)

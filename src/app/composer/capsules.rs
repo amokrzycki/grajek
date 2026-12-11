@@ -13,6 +13,7 @@ use gpui_kit::{
 use super::super::PlayerApp;
 use super::super::fmt::label;
 use super::super::search::session::Choice;
+use super::super::ui::focus::order;
 use super::super::ui::help::HelpExt;
 use super::LinkKind;
 use crate::player::Placement;
@@ -47,6 +48,7 @@ impl PlayerApp {
     ) -> Button {
         self.focus
             .button(id)
+            .tab_index(order::ROW_ACTIONS)
             .secondary()
             .h(crate::style::size::CAPSULE)
             .px(crate::style::space::DETAIL)

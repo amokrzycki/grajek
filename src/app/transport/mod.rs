@@ -20,6 +20,7 @@ use super::PlayerApp;
 use super::composer::LinkKind;
 use super::fmt::compact;
 use super::ui::FocusPresentation;
+use super::ui::focus::order;
 use super::ui::help::HelpExt;
 
 /// The transport row's compact and rest heights; the accent button fills the row.
@@ -339,12 +340,14 @@ impl PlayerApp {
         let [stop_focus, toggle_focus, next_focus] = &self.transport_focus;
         let theme = cx.theme();
         let stop = round_button("stop", AudioIcon::Square, edge, RAISED_ICON)
+            .tab_index(order::STOP)
             .secondary()
             .accessibility_label("Stop playback and keep the queue")
             .help(copy.stop_tip, &self.help)
             .disabled(!stop_enabled)
             .on_click(cx.listener(|this, _, window, cx| this.stop(window, cx)));
         let toggle = round_button("pause-resume", toggle_icon, accent_edge, accent_icon)
+            .tab_index(order::TOGGLE)
             .when(toggle_enabled, ButtonVariants::primary)
             .accessibility_label(if resume { "Resume" } else { "Pause" })
             .help(copy.toggle_tip, &self.help)
@@ -360,6 +363,7 @@ impl PlayerApp {
             edge,
             RAISED_ICON,
         )
+        .tab_index(order::NEXT)
         .secondary()
         .accessibility_label(copy.next_name)
         .help(copy.next_tip, &self.help)
@@ -402,6 +406,7 @@ impl PlayerApp {
     pub(super) fn play_queue_button(&self, cx: &Context<Self>) -> impl IntoElement {
         self.focus
             .button("next")
+            .tab_index(order::NEXT)
             .primary()
             .label("Play queue")
             .icon(AudioIcon::Play)
