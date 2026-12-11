@@ -1,4 +1,4 @@
-//! Which key of the link field plays now and which adds to the queue (decision D7).
+//! Which key of the link field plays now and which adds to the queue.
 use std::fmt;
 
 use crate::player::Phase;

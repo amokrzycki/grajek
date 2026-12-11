@@ -378,3 +378,114 @@ fn keyboard_focus_paints_the_transport_inner_line_only_while_visible(cx: &mut Te
         "pointer modality hides the keyboard line"
     );
 }
+
+/// The window's full tab cycle, as GPUI registers the stops: the spec order
+/// settings, route pill, heart, seek, Stop, play or pause, Next, the field and
+/// its trailing action, the collections, the rows, Playback, volume. Any stop
+/// the walk cannot name fails the test.
+#[gpui_kit::test]
+fn tab_order_walks_the_specified_cycle(cx: &mut TestAppContext) {
+    let mut initial = playing(Phase::Playing, Some("Song"), 5);
+    initial.queue = with_lists(Phase::Ready, 2, 0).queue;
+    initial.current_url = Some("https://www.youtube.com/watch?v=00000000010".into());
+    let (window, view, _received, _states) = open(cx, initial);
+    let expected: [&'static str; 14] = [
+        "settings",
+        "route pill",
+        "heart",
+        "seek",
+        "Stop",
+        "play or pause",
+        "Next",
+        "field",
+        "field action",
+        "collections",
+        "queue row 10",
+        "queue row 11",
+        "Playback",
+        "volume",
+    ];
+    let mut seen: Vec<&'static str> = Vec::new();
+    for _ in 0..(expected.len() + 4) {
+        let mut stop: Option<&'static str> = None;
+        act(cx, window, |window, cx| {
+            window.simulate_next_frame(cx);
+            window.render_frame(cx);
+            let (seek_focused, volume_focused) = {
+                let app = view.read(cx);
+                (
+                    app.progress_focus.contains_focused(window, cx),
+                    app.volume_focus.contains_focused(window, cx),
+                )
+            };
+            if seek_focused {
+                stop = Some("seek");
+            } else if volume_focused {
+                stop = Some("volume");
+            }
+            for (id, name) in [
+                (ElementId::from("settings"), "settings"),
+                (ElementId::from("route-pill"), "route pill"),
+                (ElementId::from("now-playing-favorite"), "heart"),
+                (ElementId::from("stop"), "Stop"),
+                (ElementId::from("pause-resume"), "play or pause"),
+                (ElementId::from("next"), "Next"),
+                (ElementId::from("url-editor"), "field"),
+                (ElementId::from("play"), "field action"),
+                (ElementId::from(("section-tab", 0_u64)), "collections"),
+                (ElementId::from("queue-options"), "Playback"),
+                (ElementId::from(("queue-more", 10_u64)), "queue row 10"),
+                (ElementId::from(("queue-more", 11_u64)), "queue row 11"),
+            ] {
+                if stop.is_none()
+                    && window
+                        .try_find(id)
+                        .is_some_and(|element| element.focused() == Some(true))
+                {
+                    stop = Some(name);
+                }
+            }
+        });
+        let stop = stop.unwrap_or_else(|| unreachable!("the tab cycle reached an unknown stop"));
+        if seen.first().is_some_and(|first| *first == stop) && seen.len() > 1 {
+            break;
+        }
+        seen.push(stop);
+        act(cx, window, |window, cx| window.press("tab", cx));
+    }
+    let first = expected
+        .iter()
+        .position(|name| *name == seen[0])
+        .unwrap_or_else(|| unreachable!("the cycle started on an unexpected stop"));
+    let rotated: Vec<&'static str> = expected
+        .iter()
+        .cycle()
+        .skip(first)
+        .take(seen.len())
+        .copied()
+        .collect();
+    assert_eq!(seen, rotated, "the tab cycle follows the specified order");
+    assert_eq!(
+        seen.len(),
+        expected.len(),
+        "the cycle covers every stop exactly once"
+    );
+}
+
+#[gpui_kit::test]
+fn the_smallest_targets_keep_their_promised_sizes(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, _), _) = open_at(cx, with_lists(Phase::Ready, 2, 0), width, height);
+        let more = bounds(cx, window, ("queue-more", 10_u64));
+        assert!(
+            more.size.height >= px(24.),
+            "{width}: the row's More action keeps its 24 px target"
+        );
+        let trailing = bounds(cx, window, "play");
+        assert_eq!(
+            trailing.size.height,
+            crate::style::size::ROW,
+            "{width}: the field's trailing hit area stays the fixed row size"
+        );
+    }
+}

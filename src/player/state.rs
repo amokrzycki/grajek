@@ -91,6 +91,9 @@ pub struct State {
     /// down.
     pub controller_ready: bool,
     pub voice_connected: bool,
+    /// Humans in the destination voice channel as the gateway confirmed them.
+    /// None hides the count: no complete picture, a new destination or a resume.
+    pub listeners: Option<u32>,
     pub preferences: Preferences,
     /// Metadata of the current track while it is playing or paused.
     pub track: Option<TrackInfo>,
@@ -134,6 +137,7 @@ impl Default for State {
             available: false,
             controller_ready: false,
             voice_connected: false,
+            listeners: None,
             preferences: Preferences::default(),
             track: None,
             position: Duration::ZERO,

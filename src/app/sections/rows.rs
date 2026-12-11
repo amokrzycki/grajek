@@ -14,6 +14,7 @@ use std::time::Duration;
 use super::super::PlayerApp;
 use super::super::Popup;
 use super::super::fmt::stage_clock;
+use super::super::ui::focus::order;
 use super::super::ui::help::HelpExt;
 use super::Section;
 use super::lists::{Tab, TabPrev};
@@ -115,6 +116,7 @@ impl PlayerApp {
         div()
             .id(id)
             .w_full()
+            .tab_index(order::ROWS)
             .tab_group()
             .track_focus(&focus)
             .tab_stop(false)
@@ -209,7 +211,7 @@ impl PlayerApp {
             .font_features(crate::style::tnum())
             .text_xs()
             .line_height(px(16.))
-            .text_color(crate::style::tertiary())
+            .text_color(crate::style::detail())
             .when_some(duration, |cell, duration| cell.child(stage_clock(duration)))
     }
 }

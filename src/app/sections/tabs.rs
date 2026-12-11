@@ -13,6 +13,7 @@ use gpui_kit::{
 use crate::style;
 
 use super::super::PlayerApp;
+use super::super::ui::focus::order;
 use super::Section;
 
 /// One segment's height and the row's height.
@@ -210,7 +211,7 @@ impl PlayerApp {
                     .test_support()
             }))
             .test_support()
-            .track_focus(&focus.tab_stop(active))
+            .track_focus(&focus.tab_index(order::COLLECTIONS).tab_stop(active))
     }
 }
 

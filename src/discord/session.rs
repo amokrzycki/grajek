@@ -68,6 +68,7 @@ impl Discord {
                         return;
                     }
                     health.gateway = false;
+                    health.recount();
                     health.gateway_error = Some(
                         "Discord gateway failed. Check the token/network, retry in Settings."
                             .into(),
@@ -191,6 +192,7 @@ impl Discord {
         self.health_tx.send_modify(|health| {
             health.setup.destination = Some(destination);
             health.setup.status = Status::Ready;
+            health.recount();
         });
         Ok(())
     }

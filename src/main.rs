@@ -35,6 +35,7 @@ gpui_kit::assets::icon_assets!(
     [
         Speaker,
         LogOut,
+        Users,
         Volume2,
         VolumeX,
         Pause,
@@ -277,7 +278,7 @@ mod tests {
 
     #[test]
     fn the_route_icons_are_bundled() {
-        for icon in [IconName::Speaker, IconName::LogOut] {
+        for icon in [IconName::Speaker, IconName::LogOut, IconName::Users] {
             let loaded = crate::AppAssets.load(icon.path().as_ref());
             assert!(
                 matches!(loaded, Ok(Some(_))),

@@ -60,7 +60,7 @@ pub(super) fn label_with_tooltip(
     text: String,
     tip: String,
     help: &Help,
-) -> impl IntoElement {
+) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
     div()
         .id(id)
         .flex_1()

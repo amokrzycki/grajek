@@ -9,6 +9,7 @@ use gpui_kit::{
 };
 
 use super::super::{PlayerApp, motion};
+use super::focus::order;
 use super::help::HelpExt;
 use super::stage::Listening;
 
@@ -53,8 +54,8 @@ impl PlayerApp {
                 div().flex().flex_none().items_center().gap_1().child(
                     self.focus
                         .button("settings")
-                        // The header order is visual; tab order starts here, before the pill.
-                        .tab_index(-1)
+                        // The header order is visual; the tab cycle starts here.
+                        .tab_index(order::SETTINGS)
                         .icon(AudioIcon::Settings)
                         .accessibility_label("Discord settings")
                         .help("Discord settings", &self.help)

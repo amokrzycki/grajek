@@ -183,7 +183,12 @@ impl PlayerApp {
                             this.list_tab(section, row, 1, true, window, cx);
                         })),
                 )
-                .child(menu_enter(content.test_support(), enter_id, MENU_SLIDE, cx)),
+                .child(menu_enter(
+                    content.test_support(),
+                    enter_id,
+                    MENU_SLIDE,
+                    self.frame.menu_fade(),
+                )),
             cx,
         )
     }

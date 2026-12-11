@@ -21,7 +21,7 @@ use crate::app::ui::menu::{Activate, menu_enter};
 
 use super::super::PlayerApp;
 use super::state::{
-    RouteState, capsule_text, connection, pill_name, pill_text, route_color, route_state,
+    Capsule, RouteState, capsule, pill_name, pill_text, route_color, route_state, status_line,
 };
 use crate::app::Popup;
 
@@ -64,27 +64,55 @@ impl PlayerApp {
     }
 
     pub(in crate::app) fn route_capsule(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
-        let text = capsule_text(route_state(&self.state))?;
         let theme = cx.theme();
-        Some(
-            div()
-                .id("route-capsule")
-                .flex()
-                .flex_none()
-                .items_center()
-                .h(crate::style::size::ROUTE_CAPSULE)
-                .px(px(8.))
-                .rounded_full()
-                .bg(theme.secondary)
-                .text_xs()
-                .line_height(px(16.))
-                .text_color(theme.muted_foreground)
-                .child(text)
+        let capsule = capsule(&self.state, route_state(&self.state))?;
+        let base = div()
+            .id("route-capsule")
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(crate::style::size::ROUTE_CAPSULE)
+            .px(px(8.))
+            .rounded_full()
+            .bg(theme.secondary)
+            .text_xs()
+            .line_height(px(16.))
+            .text_color(theme.muted_foreground);
+        Some(match capsule {
+            Capsule::Label(text) => base.child(text).test_support(),
+            Capsule::Listeners(count) => base
+                .relative()
+                .gap(style::space::TIGHT)
+                .font_features(crate::style::tnum())
+                .aria_label(format!("{count} listening"))
+                .child(
+                    Icon::new(AudioIcon::Users)
+                        .size(crate::style::size::ROUTE_CAPSULE_ICON)
+                        .flex_none()
+                        .text_color(theme.muted_foreground),
+                )
+                .child(self.listener_digits(count))
                 .test_support(),
-        )
+        })
     }
 
-    /// The pill button, wrapped in its route menu when the menu can be offered.
+    fn listener_digits(&self, count: u32) -> impl IntoElement {
+        let digits = || div().id("route-listeners").relative().flex().test_support();
+        match self.frame.listeners() {
+            Some(crossfade) => digits()
+                .child(div().opacity(crossfade.progress).child(count.to_string()))
+                .children(crossfade.from.map(|from| {
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .opacity(1.0 - crossfade.progress)
+                        .child(from.to_string())
+                })),
+            None => digits().child(count.to_string()),
+        }
+    }
+
     pub(in crate::app) fn route_pill(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let route = route_state(&self.state);
         let theme = cx.theme();
@@ -150,7 +178,7 @@ impl PlayerApp {
                 self.route_menu_content(window, cx),
                 "route-menu-enter",
                 ROUTE_SLIDE,
-                cx,
+                self.frame.menu_fade(),
             ))
             .into_any_element()
     }
@@ -166,7 +194,7 @@ impl PlayerApp {
             || "Choose a voice channel".into(),
             |destination| destination.channel_name.clone(),
         );
-        let status = connection(route_state(&self.state)).to_owned();
+        let status = status_line(&self.state, route_state(&self.state));
         div()
             .id("route-menu")
             .role(gpui_kit::Role::Group)
