@@ -10,9 +10,9 @@ const SWAP: Duration = Duration::from_millis(200);
 const SWAP_RESPONSE: f32 = 0.25;
 const SWAP_FROM_SCALE: f32 = 0.8;
 
-/// Critically damped from `SWAP_FROM_SCALE` to 1, so the icon never overshoots.
-pub(super) fn spring_scale(elapsed: Duration) -> f32 {
-    SWAP_FROM_SCALE + (1. - SWAP_FROM_SCALE) * spring_progress(elapsed, SWAP_RESPONSE)
+/// The accent icon's scale this far into the critically damped spring.
+pub(super) fn scale_from(progress: f32) -> f32 {
+    SWAP_FROM_SCALE + (1. - SWAP_FROM_SCALE) * progress
 }
 
 /// The direction of a confirmed Pause/Resume of the same track.
@@ -87,7 +87,7 @@ pub(super) fn sample_swap(slot: &mut Option<SwapPulse>, now: Instant) -> Option<
     Some(SwapSample {
         track_id,
         way,
-        scale: SWAP_FROM_SCALE + (1. - SWAP_FROM_SCALE) * progress,
+        scale: scale_from(progress),
         color: ease_out_cubic((elapsed.as_secs_f32() / SWAP.as_secs_f32()).min(1.)),
     })
 }
@@ -161,16 +161,22 @@ mod tests {
 
     #[test]
     fn the_shared_spring_starts_at_08_and_never_overshoots() {
-        assert_eq!(spring_scale(Duration::ZERO), SWAP_FROM_SCALE);
+        let spring_scale = |millis: u64| {
+            scale_from(spring_progress(
+                Duration::from_millis(millis),
+                SWAP_RESPONSE,
+            ))
+        };
+        assert_eq!(spring_scale(0), SWAP_FROM_SCALE);
         let mut previous = SWAP_FROM_SCALE;
         for millis in [50, 100, 200, 300, 400] {
-            let scale = spring_scale(Duration::from_millis(millis));
+            let scale = spring_scale(millis);
             assert!(
                 scale > previous && scale <= 1.0,
                 "monotonic toward 1, never overshooting, at {millis} ms"
             );
             previous = scale;
         }
-        assert!((1.0 - spring_scale(Duration::from_millis(400))) < 0.001);
+        assert!((1.0 - spring_scale(400)) < 0.001);
     }
 }

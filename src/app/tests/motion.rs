@@ -1,6 +1,6 @@
 use super::support::{frame, tab_until, wheel_at};
 use super::*;
-use crate::app::motion::{ARRIVAL, CALLOUT, MARK, MENU_FADE, RISE, RiseLook, SAVED, STATUS};
+use crate::app::motion::{CALLOUT, MARK, MENU_FADE, RISE, RiseLook, SAVED, STATUS};
 use crate::app::motion::{Frame, REST_SIZE, SHIFT_WAIT, SwapWay};
 use crate::favorites::{FavoriteEntry, FavoriteResult};
 use crate::player::Placement;
@@ -91,7 +91,7 @@ fn arrival_follows_the_confirmed_track_and_ends(cx: &mut TestAppContext) {
         rest,
         "another track is never tinted"
     );
-    cx.executor().advance_clock(ARRIVAL / 2);
+    cx.executor().advance_clock(Duration::from_millis(100));
     let middle = frame(cx, window, &view).settle(1, muted, rest);
     assert!(middle != muted && middle != rest, "mid-pulse is a blend");
     cx.executor().advance_clock(RISE);

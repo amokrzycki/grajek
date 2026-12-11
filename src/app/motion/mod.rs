@@ -5,6 +5,7 @@
 //! values and requests nothing.
 use std::time::{Duration, Instant};
 
+use gpui_kit::base::animation::ease_out_cubic;
 use gpui_kit::{App, Context, Div, Styled, Window, px};
 
 mod frame;
@@ -42,11 +43,18 @@ pub(super) const MENU_SLIDE: gpui_kit::Pixels = px(-4.);
 /// The route menu enters 6 px above its resting place.
 pub(super) const ROUTE_SLIDE: gpui_kit::Pixels = px(-6.);
 pub(super) const CALLOUT: Duration = Duration::from_millis(150);
-pub(super) const VIEW: Duration = Duration::from_millis(160);
+/// The 0.30 s view spring's settle window.
+pub(super) const VIEW: Duration = Duration::from_millis(600);
 pub(super) const REVEAL: Duration = Duration::from_millis(180);
-pub(super) const ARRIVAL: Duration = Duration::from_millis(200);
-pub(super) const SAVED: Duration = Duration::from_millis(200);
+/// The 0.25 s save spring's settle window.
+pub(super) const SAVED: Duration = Duration::from_millis(400);
 pub(super) const MARK: Duration = Duration::from_millis(240);
+/// The arrival colour settle rides M1's 0.35 s spring.
+const ARRIVAL_RESPONSE: f32 = 0.35;
+/// The save heart's spring response.
+const SAVED_RESPONSE: f32 = 0.25;
+/// The settings/player slide's spring response.
+const VIEW_RESPONSE: f32 = 0.30;
 
 /// A move request the controller has not answered within this long is forgotten.
 pub(super) const SHIFT_WAIT: Duration = Duration::from_secs(2);
@@ -212,8 +220,10 @@ impl Motion {
             let now = cx.background_executor().now();
             let fading = sample(&mut self.status, now, CALLOUT);
             let crossfade = stage::sample_crossfade(&mut self.rise, now);
+            let view = sample_keyed(&mut self.view, now, MENU_FADE);
             *self = Self {
                 status: self.status,
+                view: self.view,
                 rise: self.rise.clone(),
                 pending: self.pending.clone(),
                 ..Self::default()
@@ -221,6 +231,7 @@ impl Motion {
             let frame = Frame {
                 status: fading.map(status::fade),
                 rise: crossfade,
+                view_fade: view.map(|(_, progress)| ease_out_cubic(progress)),
                 ..Frame::default()
             };
             if frame != Frame::default() {
@@ -229,22 +240,15 @@ impl Motion {
             return frame;
         }
         let now = cx.background_executor().now();
-        let saved = self.saved.as_ref().and_then(|(url, pulse)| {
-            pulse
-                .progress(now, SAVED)
-                .map(|progress| (url.clone(), progress))
-        });
-        if saved.is_none() {
-            self.saved = None;
-        }
         let compact = crate::app::fmt::compact(window);
         let frame = Frame {
-            arrival: sample_keyed(&mut self.arrival, now, ARRIVAL),
+            arrival: sample_spring_keyed(&mut self.arrival, now, ARRIVAL_RESPONSE, stage::RISE),
             mark: sample_keyed(&mut self.mark, now, MARK),
-            saved,
+            saved: sample_saved(&mut self.saved, now),
             error: sample(&mut self.error, now, CALLOUT),
             notice: sample(&mut self.notice, now, CALLOUT),
-            view: sample_keyed(&mut self.view, now, VIEW),
+            view: sample_spring_keyed(&mut self.view, now, VIEW_RESPONSE, VIEW),
+            view_fade: None,
             pulse: self.pulse.sample(now),
             swap: sample_swap(&mut self.swap, now),
             listeners: listeners::sample(&mut self.listeners, now),
@@ -270,6 +274,39 @@ fn sample_keyed<K: Copy>(
         *slot = None;
     }
     progress.map(|progress| (key, progress))
+}
+
+/// A keyed pulse whose progress is a critically damped spring instead of a
+/// linear ramp; `length` is only the settle window's lower bound.
+fn sample_spring_keyed<K: Copy>(
+    slot: &mut Option<(K, Pulse)>,
+    now: Instant,
+    response: f32,
+    length: Duration,
+) -> Option<(K, f32)> {
+    let (key, pulse) = (*slot)?;
+    let elapsed = now.saturating_duration_since(pulse.started);
+    let progress = spring_progress(elapsed, response);
+    if spring_settled(elapsed, length, progress) {
+        *slot = None;
+        return None;
+    }
+    Some((key, progress))
+}
+
+/// The save heart's settle: the 0.25 s spring drives both the colour and the
+/// icon's scale; `SAVED` is only the settle window's lower bound.
+fn sample_saved(slot: &mut Option<(String, Pulse)>, now: Instant) -> Option<(String, f32)> {
+    let settled = slot.as_ref().is_some_and(|(_, pulse)| {
+        let elapsed = now.saturating_duration_since(pulse.started);
+        spring_settled(elapsed, SAVED, spring_progress(elapsed, SAVED_RESPONSE))
+    });
+    if settled {
+        *slot = None;
+    }
+    let (url, pulse) = slot.as_ref()?;
+    let elapsed = now.saturating_duration_since(pulse.started);
+    Some((url.clone(), spring_progress(elapsed, SAVED_RESPONSE)))
 }
 
 fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f32> {
@@ -311,9 +348,10 @@ impl PlayerApp {
     }
 
     pub(super) fn entering_surface(&self, root: Div) -> Div {
-        match self.frame.view_shift() {
-            Some((opacity, shift)) => root.opacity(opacity).left(px(shift)),
-            None => root,
+        match (self.frame.view_shift(), self.frame.view_fade()) {
+            (Some((opacity, shift)), _) => root.opacity(opacity).left(px(shift)),
+            (None, Some(fade)) => root.opacity(fade),
+            (None, None) => root,
         }
     }
 
@@ -358,13 +396,13 @@ mod tests {
     fn pulses_finish_and_never_overshoot() {
         let start = Instant::now();
         let pulse = Pulse { started: start };
-        assert_eq!(pulse.progress(start, ARRIVAL), Some(0.0));
+        assert_eq!(pulse.progress(start, MARK), Some(0.0));
         assert!(
             pulse
-                .progress(at(start, 100), ARRIVAL)
+                .progress(at(start, 100), MARK)
                 .is_some_and(|p| p > 0.0 && p < 1.0)
         );
-        assert_eq!(pulse.progress(at(start, 200), ARRIVAL), None);
+        assert_eq!(pulse.progress(at(start, 240), MARK), None);
         let samples = [0.0_f32, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0];
         assert!(
             samples

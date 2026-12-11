@@ -58,7 +58,7 @@ fn entering_settings_slides_in_from_the_right(cx: &mut TestAppContext) {
         "Settings starts invisible, 12px right of its resting inset"
     );
     assert_eq!(bounds(cx, window, "discord-settings").left(), px(28.));
-    cx.executor().advance_clock(VIEW / 2);
+    cx.executor().advance_clock(Duration::from_millis(100));
     let middle = frame(cx, window, &view);
     let (direction, progress) = middle.view().expect("the pulse is running");
     assert_eq!(direction, Direction::Right);
@@ -136,16 +136,39 @@ fn the_view_pulse_finishes_and_the_frame_rests(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn reduced_motion_needs_no_pulse_and_no_frame(cx: &mut TestAppContext) {
+fn reduced_motion_fades_the_surface_in_without_a_slide(cx: &mut TestAppContext) {
     let (window, view, _received, _states) = open(cx, state(Phase::Ready));
     cx.update(|cx| cx.set_reduce_motion(true));
     requested(cx, window);
     drawn(cx, window);
     assert_eq!(requested(cx, window), 0);
     toggle(cx, &view, true);
-    assert_eq!(frame(cx, window, &view), Frame::default());
-    assert_eq!(requested(cx, window), 0, "reduced motion requests no frame");
+    let entering = frame(cx, window, &view);
+    assert!(entering.view().is_none(), "no movement pulse runs");
+    assert_eq!(entering.view_fade(), Some(0.0), "the surface fades in");
+    assert_eq!(
+        bounds(cx, window, "discord-settings").left(),
+        px(16.),
+        "reduced motion slides nothing"
+    );
     assert!(present(cx, window, "discord-settings"));
+    cx.executor()
+        .advance_clock(crate::app::motion::MENU_FADE / 2);
+    let middle = frame(cx, window, &view);
+    assert!(middle.view_fade().is_some_and(|fade| fade > 0.5));
+    cx.executor().advance_clock(crate::app::motion::MENU_FADE);
+    assert_eq!(
+        frame(cx, window, &view),
+        Frame::default(),
+        "the fade settles"
+    );
+    requested(cx, window);
+    drawn(cx, window);
+    assert_eq!(
+        requested(cx, window),
+        0,
+        "a finished fade requests no further frame"
+    );
 }
 
 #[gpui_kit::test]

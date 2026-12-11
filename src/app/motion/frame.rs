@@ -3,12 +3,13 @@
 use gpui_kit::Hsla;
 use gpui_kit::base::animation::{Lerp, ease_out_cubic};
 
-use super::SAVED;
+use super::swap::scale_from;
+
 use super::listeners::Crossfade;
 use super::pulse::DotSample;
 use super::stage::RiseSample;
 use super::status::StatusEnter;
-use super::swap::{SwapSample, spring_scale};
+use super::swap::SwapSample;
 use super::{Direction, MARK_PEAK, VIEW_SLIDE};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,6 +20,8 @@ pub(in crate::app) struct Frame {
     pub(in crate::app::motion) error: Option<f32>,
     pub(in crate::app::motion) notice: Option<f32>,
     pub(in crate::app::motion) view: Option<(Direction, f32)>,
+    /// Reduced motion: the incoming surface's plain fade.
+    pub(in crate::app::motion) view_fade: Option<f32>,
     /// The Playing dot while it pulses: opacity and size.
     pub(in crate::app) pulse: Option<DotSample>,
     pub(in crate::app) swap: Option<SwapSample>,
@@ -56,7 +59,7 @@ impl Frame {
 
     pub(in crate::app) fn saved_scale(&self, url: &str) -> f32 {
         match &self.saved {
-            Some((key, progress)) if key == url => spring_scale(SAVED.mul_f32(*progress)),
+            Some((key, progress)) if key == url => scale_from(*progress),
             _ => 1.,
         }
     }
@@ -83,15 +86,19 @@ impl Frame {
         self.view
     }
 
-    /// Opacity and horizontal offset (px) for the incoming surface root.
+    pub(in crate::app) fn view_fade(&self) -> Option<f32> {
+        self.view_fade
+    }
+
+    /// Opacity and horizontal offset (px) for the incoming surface root. The
+    /// progress is the 0.30 s spring's, already shaped: no second easing.
     pub(in crate::app) fn view_shift(&self) -> Option<(f32, f32)> {
         self.view.map(|(direction, progress)| {
-            let eased = ease_out_cubic(progress);
             let slide = match direction {
                 Direction::Right => VIEW_SLIDE,
                 Direction::Left => -VIEW_SLIDE,
             };
-            (eased, slide * (1.0 - eased))
+            (progress, slide * (1.0 - progress))
         })
     }
 }
