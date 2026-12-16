@@ -206,7 +206,7 @@ impl PlayerApp {
                     .line_height(px(16.))
                     .font_weight(FontWeight::NORMAL)
                     .font_features(crate::style::tnum())
-                    .text_color(style::tertiary())
+                    .text_color(style::detail())
                     .child(count)
                     .test_support()
             }))

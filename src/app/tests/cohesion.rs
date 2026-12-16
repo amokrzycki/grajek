@@ -1,4 +1,4 @@
-use super::support::{focused, tab_until};
+use super::support::{focused, results, settle, snapshot, tab_until};
 use super::*;
 
 #[gpui_kit::test]
@@ -383,30 +383,15 @@ fn keyboard_focus_paints_the_transport_inner_line_only_while_visible(cx: &mut Te
 /// settings, route pill, heart, seek, Stop, play or pause, Next, the field and
 /// its trailing action, the collections, the rows, Playback, volume. Any stop
 /// the walk cannot name fails the test.
-#[gpui_kit::test]
-fn tab_order_walks_the_specified_cycle(cx: &mut TestAppContext) {
-    let mut initial = playing(Phase::Playing, Some("Song"), 5);
-    initial.queue = with_lists(Phase::Ready, 2, 0).queue;
-    initial.current_url = Some("https://www.youtube.com/watch?v=00000000010".into());
-    let (window, view, _received, _states) = open(cx, initial);
-    let expected: [&'static str; 14] = [
-        "settings",
-        "route pill",
-        "heart",
-        "seek",
-        "Stop",
-        "play or pause",
-        "Next",
-        "field",
-        "field action",
-        "collections",
-        "queue row 10",
-        "queue row 11",
-        "Playback",
-        "volume",
-    ];
+fn walk_tab_cycle(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    view: &Entity<PlayerApp>,
+    expected: &[(&'static str, ElementId)],
+) {
+    let names: Vec<&'static str> = expected.iter().map(|(name, _)| *name).collect();
     let mut seen: Vec<&'static str> = Vec::new();
-    for _ in 0..(expected.len() + 4) {
+    for _ in 0..(names.len() + 4) {
         let mut stop: Option<&'static str> = None;
         act(cx, window, |window, cx| {
             window.simulate_next_frame(cx);
@@ -423,23 +408,10 @@ fn tab_order_walks_the_specified_cycle(cx: &mut TestAppContext) {
             } else if volume_focused {
                 stop = Some("volume");
             }
-            for (id, name) in [
-                (ElementId::from("settings"), "settings"),
-                (ElementId::from("route-pill"), "route pill"),
-                (ElementId::from("now-playing-favorite"), "heart"),
-                (ElementId::from("stop"), "Stop"),
-                (ElementId::from("pause-resume"), "play or pause"),
-                (ElementId::from("next"), "Next"),
-                (ElementId::from("url-editor"), "field"),
-                (ElementId::from("play"), "field action"),
-                (ElementId::from(("section-tab", 0_u64)), "collections"),
-                (ElementId::from("queue-options"), "Playback"),
-                (ElementId::from(("queue-more", 10_u64)), "queue row 10"),
-                (ElementId::from(("queue-more", 11_u64)), "queue row 11"),
-            ] {
+            for (name, id) in expected {
                 if stop.is_none()
                     && window
-                        .try_find(id)
+                        .try_find(id.clone())
                         .is_some_and(|element| element.focused() == Some(true))
                 {
                     stop = Some(name);
@@ -453,11 +425,11 @@ fn tab_order_walks_the_specified_cycle(cx: &mut TestAppContext) {
         seen.push(stop);
         act(cx, window, |window, cx| window.press("tab", cx));
     }
-    let first = expected
+    let first = names
         .iter()
         .position(|name| *name == seen[0])
         .unwrap_or_else(|| unreachable!("the cycle started on an unexpected stop"));
-    let rotated: Vec<&'static str> = expected
+    let rotated: Vec<&'static str> = names
         .iter()
         .cycle()
         .skip(first)
@@ -467,9 +439,113 @@ fn tab_order_walks_the_specified_cycle(cx: &mut TestAppContext) {
     assert_eq!(seen, rotated, "the tab cycle follows the specified order");
     assert_eq!(
         seen.len(),
-        expected.len(),
+        names.len(),
         "the cycle covers every stop exactly once"
     );
+}
+
+fn controls_above_lists() -> Vec<(&'static str, ElementId)> {
+    vec![
+        ("settings", ElementId::from("settings")),
+        ("route pill", ElementId::from("route-pill")),
+        ("heart", ElementId::from("now-playing-favorite")),
+        ("seek", ElementId::from("__seek")),
+        ("Stop", ElementId::from("stop")),
+        ("play or pause", ElementId::from("pause-resume")),
+        ("Next", ElementId::from("next")),
+        ("field", ElementId::from("url-editor")),
+        ("field action", ElementId::from("play")),
+    ]
+}
+
+fn footer_controls() -> Vec<(&'static str, ElementId)> {
+    vec![
+        ("Playback", ElementId::from("queue-options")),
+        ("volume", ElementId::from("__volume")),
+    ]
+}
+
+fn playing_with_queue() -> State {
+    let mut initial = playing(Phase::Playing, Some("Song"), 5);
+    initial.queue = with_lists(Phase::Ready, 2, 0).queue;
+    initial.current_url = Some("https://www.youtube.com/watch?v=00000000010".into());
+    initial
+}
+
+#[gpui_kit::test]
+fn tab_order_walks_the_specified_cycle(cx: &mut TestAppContext) {
+    let (window, view, _received, _states) = open(cx, playing_with_queue());
+    let mut expected = controls_above_lists();
+    expected.push(("collections", ElementId::from(("section-tab", 0_u64))));
+    expected.push(("queue row 10", ElementId::from(("queue-more", 10_u64))));
+    expected.push(("queue row 11", ElementId::from(("queue-more", 11_u64))));
+    expected.extend(footer_controls());
+    walk_tab_cycle(cx, window, &view, &expected);
+}
+
+#[gpui_kit::test]
+fn tab_order_with_search_open_keeps_results_after_the_controls(cx: &mut TestAppContext) {
+    let initial = playing_with_queue();
+    let (window, view, mut received, states) = open(cx, initial.clone());
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.input("Bach cello", cx);
+        window.press("enter", cx);
+    });
+    assert!(matches!(
+        received.try_recv(),
+        Ok(Command::Search { id: 1, query }) if query == "Bach cello"
+    ));
+    let mut found = snapshot(Phase::Playing, results());
+    found.track = initial.track.clone();
+    found.track_id = initial.track_id;
+    found.current_url = initial.current_url.clone();
+    found.queue = initial.queue;
+    states.send_replace(found);
+    settle(cx, window);
+    let mut expected = controls_above_lists();
+    expected.push(("search Back", ElementId::from("search-cancel")));
+    let rows = [
+        "search row 0",
+        "search row 1",
+        "search row 2",
+        "search row 3",
+        "search row 4",
+    ];
+    for (index, name) in rows.into_iter().enumerate() {
+        expected.push((name, ElementId::from(format!("search-row-{index}"))));
+    }
+    expected.extend(footer_controls());
+    walk_tab_cycle(cx, window, &view, &expected);
+}
+
+#[gpui_kit::test]
+fn tab_order_on_the_history_tab_walks_history_rows(cx: &mut TestAppContext) {
+    let mut initial = playing_with_queue();
+    initial.history = with_lists(Phase::Ready, 0, 2).history;
+    let (window, view, _, _) = open(cx, initial);
+    show(cx, &view, Section::History);
+    let mut expected = controls_above_lists();
+    expected.push(("collections", ElementId::from(("section-tab", 1_u64))));
+    expected.push(("history actions", ElementId::from("history-actions")));
+    expected.push((
+        "history row 0 play",
+        ElementId::from(("history-play", 0_usize)),
+    ));
+    expected.push((
+        "history row 0 more",
+        ElementId::from(("history-more", 0_usize)),
+    ));
+    expected.push((
+        "history row 1 play",
+        ElementId::from(("history-play", 1_usize)),
+    ));
+    expected.push((
+        "history row 1 more",
+        ElementId::from(("history-more", 1_usize)),
+    ));
+    expected.extend(footer_controls());
+    walk_tab_cycle(cx, window, &view, &expected);
 }
 
 #[gpui_kit::test]

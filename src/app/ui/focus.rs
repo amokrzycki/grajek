@@ -10,8 +10,9 @@ pub(in crate::app) struct FocusPresentation {
 
 /// The explicit tab indices that put the keyboard cycle in the spec's order:
 /// settings, route pill, heart, seek, Stop, play or pause, Next, the field and
-/// its trailing action, the composer row's actions, the collections, the
-/// list rows, Playback, volume. The pill, the heart and the seek keep the
+/// its trailing action, the composer row's actions, the collections (with the
+/// search Back control), the list rows (including search results), Playback,
+/// volume. The route pill, the heart, the seek and the setup button keep the
 /// default index and rely on their paint order.
 pub(in crate::app) mod order {
     pub const SETTINGS: isize = -1;

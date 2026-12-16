@@ -3,6 +3,7 @@
 use super::super::PlayerApp;
 use super::super::Popup;
 use super::super::transport::Pending;
+use super::super::ui::focus::order;
 use crate::player::{Command, Placement, State};
 use crate::search::{ResultItem, SearchAction, SearchPhase};
 use gpui_kit::{Context, FocusHandle, Focusable, KeyDownEvent, ScrollHandle, Subscription, Window};
@@ -66,7 +67,7 @@ impl PlayerApp {
         self.search_ui.seq = id;
         self.search_ui.scroll = ScrollHandle::default();
         let rows: Vec<_> = (0..crate::search::ENTRY_LIMIT)
-            .map(|_| cx.focus_handle().tab_stop(true))
+            .map(|_| cx.focus_handle().tab_index(order::ROWS).tab_stop(true))
             .collect();
         let focus = rows
             .iter()

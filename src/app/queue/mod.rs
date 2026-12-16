@@ -93,7 +93,7 @@ impl PlayerApp {
                 .text_xs()
                 .line_height(px(16.))
                 .font_features(crate::style::tnum())
-                .text_color(crate::style::tertiary())
+                .text_color(crate::style::detail())
                 .child((position + 1).to_string()),
         )
         .child(

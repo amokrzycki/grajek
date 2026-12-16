@@ -134,7 +134,7 @@ impl PlayerApp {
         content
             .children(self.repeat_items(cx))
             .child(menu_detail(
-                theme.muted_foreground,
+                cx,
                 "After a track finishes. Next and Stop never repeat.",
             ))
             .child(div().flex_none().h(px(1.)).bg(style::edge()))
@@ -170,7 +170,7 @@ impl PlayerApp {
                 |this, _, _| this.send_clear_queue(),
             ))
             .child(menu_detail(
-                theme.muted_foreground,
+                cx,
                 "Keeps the current track and cancels playlist imports.",
             ))
             .test_support()
@@ -250,7 +250,7 @@ impl PlayerApp {
                             })),
                     ),
             )
-            .child(menu_detail(theme.muted_foreground, detail))
+            .child(menu_detail(cx, detail))
             .test_support()
     }
 
@@ -263,10 +263,10 @@ impl PlayerApp {
     }
 }
 
-fn menu_detail(color: gpui_kit::Hsla, text: impl IntoElement) -> impl IntoElement {
+fn menu_detail(cx: &Context<PlayerApp>, text: impl IntoElement) -> impl IntoElement {
     div()
         .text_xs()
         .line_height(px(16.))
-        .text_color(color)
+        .text_color(cx.theme().muted_foreground)
         .child(text)
 }

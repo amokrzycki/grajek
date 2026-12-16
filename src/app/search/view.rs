@@ -1,5 +1,6 @@
 use super::super::PlayerApp;
 use super::super::fmt::{clock, label};
+use super::super::ui::focus::order;
 use super::super::ui::help::HelpExt;
 use crate::search::{ResultItem, SearchPhase};
 use gpui_kit::component::{
@@ -36,6 +37,7 @@ impl PlayerApp {
             .test_support()
             .track_focus(&session.rows[index])
             .tab_stop(true)
+            .tab_index(order::ROWS)
             .cursor_pointer()
             .flex_none()
             .h(crate::style::size::RESULT_ROW)
@@ -99,7 +101,7 @@ impl PlayerApp {
                         div()
                             .flex_none()
                             .font_features(crate::style::tnum())
-                            .text_color(crate::style::tertiary())
+                            .text_color(crate::style::detail())
                             .child(duration),
                     ),
             )
@@ -194,6 +196,7 @@ impl PlayerApp {
             .child(
                 self.focus
                     .button("search-cancel")
+                    .tab_index(order::COLLECTIONS)
                     .label("Back")
                     .accessibility_label("Back")
                     .help(
