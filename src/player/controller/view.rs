@@ -49,7 +49,7 @@ impl<B: Backend> Controller<B> {
             })
             .or_else(|| {
                 self.recovery
-                    .as_ref()
+                    .playback()
                     .map(|recovery| recovery.request.url.clone())
             });
         let save_notice = self

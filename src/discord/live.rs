@@ -12,7 +12,7 @@ use tokio::sync::{RwLock, oneshot, watch};
 use crate::{
     discord::{Discord, Health, setup},
     media::{self, Resolved},
-    player::{Backend, Handle, Outcome},
+    player::{Backend, FailureKind, Handle, Outcome},
 };
 
 mod configure;
@@ -172,15 +172,16 @@ impl Backend for Live {
             .await
             .play_only(Track::from(resolved.input).volume(volume));
         let (sender, outcome) = watch::channel(None);
+        let health = self.health.subscribe();
         let registration = handle
             .add_event(
                 Event::Track(TrackEvent::End),
-                TrackEvents(sender.clone(), resolved.source.clone()),
+                TrackEvents(sender.clone(), resolved.source.clone(), health.clone()),
             )
             .and_then(|()| {
                 handle.add_event(
                     Event::Track(TrackEvent::Error),
-                    TrackEvents(sender, resolved.source.clone()),
+                    TrackEvents(sender, resolved.source.clone(), health),
                 )
             });
         if let Err(error) = registration {
@@ -262,7 +263,27 @@ pub(crate) fn source_state(
     state
 }
 
-struct TrackEvents(watch::Sender<Option<Outcome>>, Option<media::SourceControl>);
+struct TrackEvents(
+    watch::Sender<Option<Outcome>>,
+    Option<media::SourceControl>,
+    watch::Receiver<Health>,
+);
+
+fn failure_kind(
+    error: Option<&songbird::tracks::PlayError>,
+    source: Option<&media::SourceControl>,
+    health: &Health,
+) -> FailureKind {
+    let unhealthy = !health.gateway || !health.voice || health.error().is_some();
+    let stream_read = source.is_some_and(media::SourceControl::failed)
+        || error
+            .is_some_and(|error| FailureKind::from_play_error(error) == FailureKind::Interrupted);
+    if unhealthy || stream_read {
+        FailureKind::Interrupted
+    } else {
+        FailureKind::Failed
+    }
+}
 
 #[async_trait]
 impl EventHandler for TrackEvents {
@@ -273,18 +294,32 @@ impl EventHandler for TrackEvents {
                 let outcome = match &state.playing {
                     PlayMode::Errored(error) => {
                         tracing::error!(%error, "Audio track failed");
-                        Outcome::Error(format!(
-                            "Audio playback failed. Check media access and the logs. {error}"
-                        ))
+                        let kind = {
+                            let health = self.2.borrow();
+                            failure_kind(Some(error), self.1.as_ref(), &health)
+                        };
+                        Outcome::Error {
+                            kind,
+                            message: "Audio playback failed. Check media access and the logs."
+                                .into(),
+                        }
                     }
                     PlayMode::End => Outcome::End,
-                    _ => Outcome::Error(
-                        "Audio track terminated unexpectedly. Press Next or Play URL.".into(),
-                    ),
+                    _ => {
+                        let kind = {
+                            let health = self.2.borrow();
+                            failure_kind(None, self.1.as_ref(), &health)
+                        };
+                        Outcome::Error {
+                            kind,
+                            message: "Audio track terminated unexpectedly. Press Next or Play URL."
+                                .into(),
+                        }
+                    }
                 };
                 // Error and End may both arrive; a late End must never erase a failure.
                 self.0.send_if_modified(|current| {
-                    if matches!(current, Some(Outcome::Error(_))) {
+                    if matches!(current, Some(Outcome::Error { .. })) {
                         return false;
                     }
                     *current = Some(outcome);
@@ -298,8 +333,11 @@ impl EventHandler for TrackEvents {
 
 #[cfg(test)]
 mod tests {
-    use super::TrackEvents;
-    use crate::player::{Outcome, volume_factor};
+    use super::{TrackEvents, source_state};
+    use crate::{
+        discord::Health,
+        player::{FailureKind, Outcome, volume_factor},
+    };
     use songbird::{
         Driver, EventContext, EventHandler,
         tracks::{PlayMode, Track},
@@ -307,25 +345,49 @@ mod tests {
     use std::sync::Arc;
     use tokio::sync::watch;
 
+    fn healthy() -> Health {
+        Health {
+            gateway: true,
+            voice: true,
+            ..Default::default()
+        }
+    }
+
+    fn events(
+        health: Health,
+        source: Option<crate::media::SourceControl>,
+    ) -> (TrackEvents, watch::Receiver<Option<Outcome>>) {
+        let (sender, receiver) = watch::channel(None);
+        let (health, _) = watch::channel(health);
+        (TrackEvents(sender, source, health.subscribe()), receiver)
+    }
+
+    fn errored(error: songbird::tracks::PlayError) -> songbird::tracks::TrackState {
+        songbird::tracks::TrackState {
+            playing: PlayMode::Errored(error),
+            ..Default::default()
+        }
+    }
+
     #[tokio::test]
     async fn decode_error_is_reported_by_both_terminal_events() {
         let mut driver = Driver::new(songbird::Config::default());
         let handle = driver.play_only_input(Vec::<u8>::new().into());
-        let (sender, receiver) = watch::channel(None);
-        let handler = TrackEvents(sender, None);
-        let state = songbird::tracks::TrackState {
-            playing: PlayMode::Errored(songbird::tracks::PlayError::Decode(Arc::new(
-                symphonia::core::errors::Error::DecodeError("invalid packet"),
-            ))),
-            ..Default::default()
-        };
+        let (handler, receiver) = events(healthy(), None);
+        let state = errored(songbird::tracks::PlayError::Decode(Arc::new(
+            symphonia::core::errors::Error::DecodeError("invalid packet"),
+        )));
         let tracks = [(&state, &handle)];
         // Songbird emits Error and End for the same failure; neither may erase it.
         handler.act(&EventContext::Track(&tracks)).await;
         handler.act(&EventContext::Track(&tracks)).await;
-        assert!(
-            matches!(&*receiver.borrow(), Some(Outcome::Error(message)) if message.contains("playback failed"))
-        );
+        assert!(matches!(
+            &*receiver.borrow(),
+            Some(Outcome::Error {
+                kind: FailureKind::Failed,
+                message
+            }) if message == "Audio playback failed. Check media access and the logs."
+        ));
         let ended = songbird::tracks::TrackState {
             playing: PlayMode::End,
             ..Default::default()
@@ -333,7 +395,36 @@ mod tests {
         handler
             .act(&EventContext::Track(&[(&ended, &handle)]))
             .await;
-        assert!(matches!(&*receiver.borrow(), Some(Outcome::Error(_))));
+        assert!(matches!(
+            &*receiver.borrow(),
+            Some(Outcome::Error {
+                kind: FailureKind::Failed,
+                ..
+            })
+        ));
+        driver.stop();
+    }
+
+    #[tokio::test]
+    async fn unhealthy_health_marks_even_a_decode_failure_as_interrupted() {
+        let mut driver = Driver::new(songbird::Config::default());
+        let handle = driver.play_only_input(Vec::<u8>::new().into());
+        let mut health = healthy();
+        health.gateway = false;
+        let (handler, receiver) = events(health, None);
+        let state = errored(songbird::tracks::PlayError::Decode(Arc::new(
+            symphonia::core::errors::Error::DecodeError("invalid packet"),
+        )));
+        handler
+            .act(&EventContext::Track(&[(&state, &handle)]))
+            .await;
+        assert!(matches!(
+            &*receiver.borrow(),
+            Some(Outcome::Error {
+                kind: FailureKind::Interrupted,
+                ..
+            })
+        ));
         driver.stop();
     }
 
@@ -345,28 +436,33 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            super::source_state(ended.clone(), Some(&source)).playing,
+            source_state(ended.clone(), Some(&source)).playing,
             PlayMode::End
         );
         source.record_failure();
         assert!(matches!(
-            super::source_state(ended.clone(), Some(&source)).playing,
+            source_state(ended.clone(), Some(&source)).playing,
             PlayMode::Errored(_)
         ));
         let playing = songbird::tracks::TrackState::default();
         assert_eq!(
-            super::source_state(playing, Some(&source)).playing,
+            source_state(playing, Some(&source)).playing,
             PlayMode::Play,
             "source signal alone must not fabricate a terminal event"
         );
         let mut driver = Driver::new(songbird::Config::default());
         let handle = driver.play_only_input(Vec::<u8>::new().into());
-        let (sender, receiver) = watch::channel(None);
-        let handler = TrackEvents(sender, Some(source));
+        let (handler, receiver) = events(healthy(), Some(source));
         handler
             .act(&EventContext::Track(&[(&ended, &handle)]))
             .await;
-        assert!(matches!(&*receiver.borrow(), Some(Outcome::Error(_))));
+        assert!(matches!(
+            &*receiver.borrow(),
+            Some(Outcome::Error {
+                kind: FailureKind::Interrupted,
+                ..
+            })
+        ));
         driver.stop();
     }
 

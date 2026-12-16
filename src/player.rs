@@ -21,11 +21,43 @@ pub use state::{
     volume_factor,
 };
 
+/// Whether a playback failure belongs to the network path or the media itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailureKind {
+    Failed,
+    Interrupted,
+}
+
+impl FailureKind {
+    pub(crate) fn from_play_error(error: &songbird::tracks::PlayError) -> Self {
+        use songbird::input::AudioStreamError;
+        use symphonia::core::errors::Error as SymphoniaError;
+
+        let interrupted = match error {
+            songbird::tracks::PlayError::Decode(error)
+            | songbird::tracks::PlayError::Parse(error) => {
+                matches!(error.as_ref(), SymphoniaError::IoError(_))
+            }
+            songbird::tracks::PlayError::Create(error) => matches!(
+                error.as_ref(),
+                AudioStreamError::Fail(cause)
+                    if cause.downcast_ref::<std::io::Error>().is_some()
+            ),
+            _ => false,
+        };
+        if interrupted {
+            Self::Interrupted
+        } else {
+            Self::Failed
+        }
+    }
+}
+
 /// How a track ended, as reported by its own event mailbox.
 #[derive(Clone, Debug)]
 pub enum Outcome {
     End,
-    Error(String),
+    Error { kind: FailureKind, message: String },
 }
 
 /// What the controller needs from a playing track.

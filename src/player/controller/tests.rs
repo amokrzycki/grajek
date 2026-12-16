@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 use crate::{
     history::HistoryEntry,
     media::TrackInfo,
-    player::{Outcome, Resolved, SeekStatus, percent_from, volume_factor},
+    player::{FailureKind, Outcome, Resolved, SeekStatus, percent_from, volume_factor},
     preferences::RepeatMode,
     queue::{Placement, QUEUE_LIMIT, QueueItem},
     store::SavedQueueItem,
@@ -944,7 +944,10 @@ async fn a_failed_start_is_never_recorded() -> Result<()> {
     rig.fake
         .track(0)?
         .outcome
-        .send_replace(Some(Outcome::Error("decode failure".into())));
+        .send_replace(Some(Outcome::Error {
+            kind: FailureKind::Failed,
+            message: "decode failure".into(),
+        }));
     let state = rig.until(|s| s.phase == Phase::Error).await?;
     assert_eq!(state.history, Vec::new());
     assert!(state.track.is_none());
@@ -1254,7 +1257,10 @@ async fn a_track_error_does_not_advance_either() -> Result<()> {
     rig.fake
         .track(0)?
         .outcome
-        .send_replace(Some(Outcome::Error("Audio playback failed.".into())));
+        .send_replace(Some(Outcome::Error {
+            kind: FailureKind::Failed,
+            message: "Audio playback failed.".into(),
+        }));
     let state = rig.until(|s| s.phase == Phase::Error).await?;
     assert_eq!(state.error.as_deref(), Some("Audio playback failed."));
     rig.settle().await;
@@ -1635,7 +1641,10 @@ async fn only_real_playback_resets_the_consecutive_failure_budget() -> Result<()
     rig.fake
         .track(0)?
         .outcome
-        .send_replace(Some(Outcome::Error("decode".into())));
+        .send_replace(Some(Outcome::Error {
+            kind: FailureKind::Failed,
+            message: "decode".into(),
+        }));
     rig.until(|s| {
         s.error
             .as_deref()
@@ -2259,9 +2268,10 @@ async fn repeat_never_recycles_failed_or_unconfirmed_tracks_and_keeps_failure_bu
                                 (PlayMode::Stop, Duration::ZERO);
                         }
                         _ => {
-                            track
-                                .outcome
-                                .send_replace(Some(Outcome::Error("decode failure".into())));
+                            track.outcome.send_replace(Some(Outcome::Error {
+                                kind: FailureKind::Failed,
+                                message: "decode failure".into(),
+                            }));
                         }
                     }
                 }

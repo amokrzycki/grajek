@@ -1,4 +1,5 @@
 use super::Controller;
+use super::recovery::Recovery;
 use crate::player::{Backend, Phase};
 use anyhow::Result;
 use tokio::task::JoinError;
@@ -48,8 +49,7 @@ impl<B: Backend> Controller<B> {
             SetupChange::Discovery
         };
         if self.setup_change != SetupChange::Discovery {
-            self.left_voice = true;
-            self.recovery = None;
+            self.recovery = Recovery::LeftVoice;
             self.scheduled = None;
             self.cancel_job().await;
             self.stop_track();
@@ -65,7 +65,7 @@ impl<B: Backend> Controller<B> {
         self.setup_job = None;
         // A health update during discovery may have deferred voice cleanup.
         if !self.backend.ready() && self.health.borrow().voice {
-            self.leave_voice(true).await;
+            self.leave_voice(true);
             return;
         }
         let succeeded = matches!(result, Ok(Ok(())));

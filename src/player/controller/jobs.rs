@@ -2,7 +2,7 @@ use super::{Active, Controller};
 use crate::{
     history::HistoryEntry,
     media::{self, Resolved},
-    player::{Backend, Phase, volume_factor},
+    player::{Backend, FailureKind, Phase, volume_factor},
     queue::QueueItem,
 };
 use anyhow::{Context as _, Result};
@@ -240,17 +240,25 @@ impl<B: Backend> Controller<B> {
         }
     }
 
+    async fn start_failure(&mut self, message: &str, queued: bool) {
+        if self.recovery.has_playback() {
+            self.recovery_attempt_failed().await;
+        } else {
+            self.media_failure_for(message, FailureKind::Failed, queued);
+        }
+    }
+
     async fn finish_prepared(&mut self, request: Request, resolved: Resolved) {
-        let recovering = self.recovery.is_some();
+        let recovering = self.recovery.has_playback();
+        let queued = request.origin == Origin::Queue;
         if !self.gateway() {
-            if recovering {
-                self.recovery_attempt_failed().await;
-            } else {
-                self.publish(Phase::Error, Some("Discord destination is no longer available. Select it again before playing.".into()));
-            }
+            self.start_failure(
+                "Discord destination is no longer available. Select it again before playing.",
+                queued,
+            )
+            .await;
             return;
         }
-        let queued = request.origin == Origin::Queue;
         let info = resolved.info.clone();
         match timeout(
             Duration::from_secs(2),
@@ -268,28 +276,22 @@ impl<B: Backend> Controller<B> {
                 if recovering {
                     let position = self
                         .recovery
-                        .as_ref()
+                        .playback()
                         .map_or(Duration::ZERO, |recovery| recovery.position);
                     self.resume_seek(self.track_id, position);
                 }
             }
             Ok(Err(error)) => {
                 tracing::error!(error = %format!("{error:#}"), "Could not start audio playback");
-                if recovering {
-                    self.recovery_attempt_failed().await;
-                } else {
-                    self.media_failure_for("Could not start audio playback. Try again.", queued);
-                }
+                self.start_failure("Could not start audio playback. Try again.", queued)
+                    .await;
             }
             Err(_) => {
-                if recovering {
-                    self.recovery_attempt_failed().await;
-                } else {
-                    self.media_failure_for(
-                        "Audio playback startup timed out. Press Next or Play URL.",
-                        queued,
-                    );
-                }
+                self.start_failure(
+                    "Audio playback startup timed out. Press Next or Play URL.",
+                    queued,
+                )
+                .await;
             }
         }
     }
@@ -311,12 +313,13 @@ impl<B: Backend> Controller<B> {
             self.publish(Phase::Ready, None);
             return;
         }
-        if self.recovery.is_some() {
+        if self.recovery.has_playback() {
             self.backend.recover().await;
             self.recovery_attempt_failed().await;
         } else {
             self.media_failure_for(
                 &media::user_error(&error),
+                FailureKind::Failed,
                 request.origin == Origin::Queue && voice_ready,
             );
             self.backend.recover().await;
@@ -324,17 +327,23 @@ impl<B: Backend> Controller<B> {
     }
 
     async fn finish_rejoin(&mut self, attempt: u8, result: Result<()>) {
-        self.rejoin_attempts = attempt;
+        self.recovery.set_attempts(attempt);
+        if !self.gateway() {
+            self.recovery.rollback_attempt(attempt);
+            self.backend.recover().await;
+            self.publish_waiting_recovery();
+            return;
+        }
         if result.is_ok() && self.health.borrow().voice {
             if let Some(request) = self
                 .recovery
-                .as_ref()
+                .playback()
                 .map(|recovery| recovery.request.clone())
             {
                 self.prepare(request);
                 self.publish(Phase::Resolving, None);
             } else {
-                self.rejoin_attempts = 0;
+                self.recovery.clear();
                 self.publish(
                     Phase::Ready,
                     Some(
@@ -354,7 +363,7 @@ impl<B: Backend> Controller<B> {
         self.backend.recover().await;
         if retry {
             self.schedule_rejoin();
-        } else if self.recovery.is_some() {
+        } else if self.recovery.has_playback() {
             self.abandon_recovery("Could not restore Discord voice and playback. Left Discord voice; the queue is kept. Check the network and permissions, then press Next or Play URL.".into());
         } else {
             self.publish(Phase::Error, Some("Could not restore Discord voice. Check the network and permissions, then press Next or Play URL.".into()));

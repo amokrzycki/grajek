@@ -8,12 +8,18 @@ use tokio::time::{Instant, timeout};
 
 pub(super) const SEEK_TIMEOUT: Duration = Duration::from_secs(10);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SeekKind {
+    User,
+    Resume,
+}
+
 pub(super) struct SeekJob {
     task: JoinHandle<Result<Duration>>,
     track_id: u64,
     target: Duration,
     next: Option<Duration>,
-    recovery: bool,
+    kind: SeekKind,
 }
 
 impl Drop for SeekJob {
@@ -53,7 +59,7 @@ impl<B: Backend> Controller<B> {
                 track_id,
                 target,
                 next: None,
-                recovery: false,
+                kind: SeekKind::User,
                 task: tokio::spawn(async move {
                     timeout(SEEK_TIMEOUT, handle.seek(target)).await
                         .context("Seeking timed out. This stream cannot be sought again; use Play URL to reopen it.")?
@@ -72,28 +78,22 @@ impl<B: Backend> Controller<B> {
         if current.id != track_id || position.is_zero() {
             return;
         }
-        let Some(target) =
-            seek_target(position, current.info.duration).filter(|target| !target.is_zero())
-        else {
+        let target = seek_target(position, current.info.duration)
+            .filter(|target| !target.is_zero())
+            .filter(|_| current.info.seekable);
+        let Some(target) = target else {
             self.failure_notice = Some(
                 "Playback resumed from the beginning because this stream cannot be sought.".into(),
             );
             self.sync();
             return;
         };
-        if !current.info.seekable {
-            self.failure_notice = Some(
-                "Playback resumed from the beginning because this stream cannot be sought.".into(),
-            );
-            self.sync();
-            return;
-        }
         let handle = current.handle.clone();
         self.seek_job = Some(SeekJob {
             track_id,
             target,
             next: None,
-            recovery: true,
+            kind: SeekKind::Resume,
             task: tokio::spawn(async move {
                 timeout(SEEK_TIMEOUT, handle.seek(target))
                     .await
@@ -117,7 +117,7 @@ impl<B: Backend> Controller<B> {
         if job.track_id != current.id {
             return;
         }
-        if job.recovery {
+        if job.kind == SeekKind::Resume {
             current.started = Instant::now();
         }
         match result
@@ -137,7 +137,7 @@ impl<B: Backend> Controller<B> {
             }
             Err(error) => {
                 tracing::warn!(%error, "Seek failed");
-                if job.recovery {
+                if job.kind == SeekKind::Resume {
                     current.seek = SeekStatus::Ready;
                     self.failure_notice =
                         Some("Playback resumed from the beginning because seeking failed.".into());

@@ -450,8 +450,58 @@ async fn genuinely_unresponsive_driver_is_still_bounded() -> Result<()> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn failed_range_end_recovers_same_track_without_repeating_or_rotating_the_queue() -> Result<()>
+async fn failed_range_end_never_repeats_or_rotates_and_only_opt_in_recovery_advances() -> Result<()>
 {
+    for repeat in [RepeatMode::Track, RepeatMode::Queue] {
+        for continue_on_error in [false, true] {
+            let (mut controller, fake, updates) = solo(Saved {
+                continue_on_error,
+                repeat,
+                ..Saved::default()
+            });
+            let track = track_of(&fake).await?;
+            let mut current = active(&track);
+            current.confirmed = true;
+            current.recorded = true;
+            current.position = Duration::from_secs(30);
+            controller.track = Some(current);
+            controller
+                .track
+                .as_mut()
+                .context("no track")?
+                .request
+                .origin = Origin::Queue;
+            controller.enqueue(B, crate::player::Placement::End);
+            let ended = info(
+                PlayMode::Errored(songbird::tracks::PlayError::Decode(std::sync::Arc::new(
+                    symphonia::core::errors::Error::DecodeError("invalid packet"),
+                ))),
+                30.,
+            );
+            assert!(
+                !controller.apply(Some(Ok(ended))),
+                "failure must not request natural_end"
+            );
+            assert_eq!(updates.borrow().phase, Phase::Error);
+            assert_eq!(updates.borrow().queue.len(), 1);
+            assert!(updates.borrow().error.is_some());
+            assert_eq!(fake.started(), 1);
+            assert_eq!(controller.scheduled.is_some(), continue_on_error);
+            if continue_on_error {
+                assert!(matches!(
+                    controller.scheduled,
+                    Some((_, Scheduled::Advance))
+                ));
+            }
+            assert!(!controller.recovery.has_playback());
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn stream_read_failure_recovers_same_track_without_repeating_or_rotating_the_queue()
+-> Result<()> {
     for repeat in [RepeatMode::Track, RepeatMode::Queue] {
         for continue_on_error in [false, true] {
             let (mut controller, fake, updates) = solo(Saved {
@@ -482,17 +532,14 @@ async fn failed_range_end_recovers_same_track_without_repeating_or_rotating_the_
                 !controller.apply(Some(Ok(ended))),
                 "failure must not request natural_end"
             );
-            assert_eq!(updates.borrow().phase, Phase::Connecting);
+            assert_eq!(updates.borrow().phase, Phase::Resolving);
             assert_eq!(updates.borrow().queue.len(), 1);
-            assert!(updates.borrow().error.is_some());
+            assert!(updates.borrow().error.is_none());
             assert_eq!(fake.started(), 1);
-            assert!(matches!(
-                controller.scheduled,
-                Some((_, Scheduled::Rejoin(1)))
-            ));
-            let recovery = controller.recovery.as_ref().context("no recovery")?;
+            let recovery = controller.recovery.playback().context("no recovery")?;
             assert_eq!(recovery.request.url, A);
             assert_eq!(recovery.position, Duration::from_secs(30));
+            assert_eq!(controller.recovery.attempts(), 1);
         }
     }
     Ok(())

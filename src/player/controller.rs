@@ -3,6 +3,7 @@ mod import;
 mod jobs;
 mod playback;
 mod queue;
+mod recovery;
 mod rejoin;
 mod search;
 mod seek;
@@ -12,7 +13,7 @@ use import::{ImportJob, import_result};
 use jobs::{Job, event as job_event};
 use playback::{Active, track_outcome};
 use queue::{TitleJob, title_result};
-use rejoin::InterruptedPlayback;
+use recovery::Recovery;
 use seek::{SeekJob, seek_result};
 use setup::SetupChange;
 
@@ -67,9 +68,7 @@ pub(super) struct Controller<B: Backend> {
     failures: u8,
     failure_notice: Option<String>,
     scheduled: Option<(Instant, Scheduled)>,
-    recovery: Option<InterruptedPlayback>,
-    rejoin_attempts: u8,
-    left_voice: bool,
+    recovery: Recovery,
     title_job: Option<TitleJob>,
     import_job: Option<ImportJob>,
     import: ImportStatus,
@@ -110,9 +109,7 @@ impl<B: Backend> Controller<B> {
             failures: 0,
             failure_notice: None,
             scheduled: None,
-            recovery: None,
-            rejoin_attempts: 0,
-            left_voice: false,
+            recovery: Recovery::default(),
             title_job: None,
             import_job: None,
             import: ImportStatus::Ready,
@@ -194,7 +191,7 @@ impl<B: Backend> Controller<B> {
                     break;
                 }
                 Command::LeaveVoice => {
-                    self.leave_voice_command().await;
+                    self.leave_voice_command();
                     break;
                 }
                 Command::Stop => {
@@ -292,7 +289,7 @@ impl<B: Backend> Controller<B> {
                 if self.job.is_some() || self.track.is_some() || !self.health.borrow().voice {
                     return;
                 }
-                self.leave_voice(false).await;
+                self.leave_voice(false);
             }
         }
     }
@@ -309,8 +306,7 @@ impl<B: Backend> Controller<B> {
         self.publish(Phase::Ready, None);
         loop {
             self.refresh_titles().await;
-            if !self.left_voice
-                && self.recovery.is_none()
+            if matches!(self.recovery, Recovery::Idle)
                 && self.scheduled.is_none()
                 && self.job.is_none()
                 && self.track.is_none()

@@ -2,7 +2,9 @@ use super::jobs::{Job, Origin, Request, Start};
 use super::{Backend, Controller};
 use crate::history::{self, HistoryEntry};
 use crate::media::TrackInfo;
-use crate::player::{Handle, Outcome, Phase, SeekStatus, State, VolumeRequest, volume_factor};
+use crate::player::{
+    FailureKind, Handle, Outcome, Phase, SeekStatus, State, VolumeRequest, volume_factor,
+};
 use crate::preferences::{RepeatMode, clamp_volume};
 use crate::youtube::video_url;
 use songbird::tracks::{PlayMode, TrackResult, TrackState};
@@ -15,12 +17,18 @@ use tokio::time::Instant;
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) const UNRESPONSIVE_TIMEOUT: Duration = Duration::from_secs(15);
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Failure {
+    pub(super) kind: FailureKind,
+    pub(super) message: String,
+}
+
 /// What one `get_info()` poll means for the current track.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Observed {
     Idle,
     Changed,
-    Done(Option<String>),
+    Done(Option<Failure>),
 }
 
 /// The one live track. Its event mailbox belongs to it, so a replaced track can never
@@ -102,12 +110,18 @@ impl<H: Handle> Active<H> {
 
     pub(super) fn observe(&mut self, info: &TrackState) -> Observed {
         match &info.playing {
-            PlayMode::Errored(error) => return Observed::Done(Some(error.to_string())),
+            PlayMode::Errored(error) => {
+                return Observed::Done(Some(Failure {
+                    kind: FailureKind::from_play_error(error),
+                    message: error.to_string(),
+                }));
+            }
             PlayMode::End => return Observed::Done(None),
             PlayMode::Stop => {
-                return Observed::Done(Some(
-                    "Audio track stopped unexpectedly. Press Next or Play URL.".into(),
-                ));
+                return Observed::Done(Some(Failure {
+                    kind: FailureKind::Failed,
+                    message: "Audio track stopped unexpectedly. Press Next or Play URL.".into(),
+                }));
             }
             PlayMode::Play if self.paused || info.position.is_zero() => return Observed::Idle,
             PlayMode::Pause if !self.paused => return Observed::Idle,
@@ -155,9 +169,8 @@ impl<B: Backend> Controller<B> {
 
     /// Only one request and one track can exist because everything runs through this single path.
     async fn start(&mut self, start: Start) {
-        self.left_voice = false;
+        self.recovery.clear();
         self.scheduled = None;
-        self.recovery = None;
         self.cancel_job().await;
         self.stop_track();
         self.backend.clear_error();
@@ -214,12 +227,14 @@ impl<B: Backend> Controller<B> {
         if self.saved.repeat != RepeatMode::Off && !current.confirmed {
             self.media_failure(
                 "Audio ended before playback was confirmed. Press Next or Play URL.",
+                FailureKind::Failed,
             );
             return;
         }
         let completed = current.entry();
         let request = current.request.clone();
         self.stop_track();
+        self.playback_completed();
         match self.saved.repeat {
             RepeatMode::Track => self.start(Start::Track(request)).await,
             RepeatMode::Queue if request.origin == Origin::Queue => {
@@ -237,7 +252,7 @@ impl<B: Backend> Controller<B> {
         match video_url(value) {
             Ok(url) => {
                 self.failure_notice = None;
-                self.rejoin_attempts = 0;
+                self.recovery.reset_attempts();
                 self.start(Start::Track(Request {
                     url,
                     origin: Origin::Direct,
@@ -251,7 +266,7 @@ impl<B: Backend> Controller<B> {
 
     pub(super) async fn next_command(&mut self) {
         self.failure_notice = None;
-        self.rejoin_attempts = 0;
+        self.recovery.reset_attempts();
         if !self.gateway() {
             return self.sync();
         }
@@ -336,14 +351,17 @@ impl<B: Backend> Controller<B> {
             return false;
         };
         if !alive {
-            self.media_failure("Audio driver terminated unexpectedly. Try again.");
+            self.media_failure(
+                "Audio driver terminated unexpectedly. Try again.",
+                FailureKind::Failed,
+            );
             return false;
         }
         let outcome = current.outcome.borrow_and_update().clone();
         match outcome {
             Some(Outcome::End) => true,
-            Some(Outcome::Error(error)) => {
-                self.media_failure(&error);
+            Some(Outcome::Error { kind, message }) => {
+                self.media_failure(&message, kind);
                 false
             }
             None => false,
@@ -354,51 +372,64 @@ impl<B: Backend> Controller<B> {
         let Some(current) = self.track.as_mut() else {
             return false;
         };
-        let failure = match reading {
+        let mut failure = None;
+        match reading {
             Some(Ok(info)) => {
                 current.last_info = Instant::now();
                 match current.observe(&info) {
                     Observed::Changed => {
-                        if self.recovery.take().is_some() {
-                            self.rejoin_attempts = 0;
-                        }
+                        let position = current.position;
                         let state = current.state(None);
                         // History records a video once it is really playing, not when yt-dlp succeeds.
                         let entry = (!current.recorded).then(|| {
                             current.recorded = true;
                             current.entry()
                         });
+                        self.maybe_finish_recovery(position);
                         self.failures = 0;
                         if let Some(entry) = entry {
                             history::record(&mut self.saved.history, entry);
                             self.persist();
                         }
                         self.emit(state);
-                        None
                     }
-                    Observed::Done(error) => {
-                        let ended = error.is_none();
-                        if let Some(error) = error {
-                            self.media_failure(&error);
+                    Observed::Done(outcome) => {
+                        let Some(outcome) = outcome else {
+                            return true;
+                        };
+                        failure = Some(outcome);
+                    }
+                    Observed::Idle => {
+                        if current.stalled() {
+                            failure = Some(Failure {
+                                kind: FailureKind::Failed,
+                                message: "Audio playback did not start. Try another video.".into(),
+                            });
                         }
-                        return ended;
                     }
-                    Observed::Idle => current
-                        .stalled()
-                        .then_some("Audio playback did not start. Try another video."),
                 }
             }
             Some(Err(error)) => {
                 tracing::debug!(%error, "Track handle finished");
                 // Allow terminal events to arrive; a dead driver cannot hold the UI forever.
-                (current.started.elapsed() > START_TIMEOUT)
-                    .then_some("Audio track terminated unexpectedly. Try again.")
+                if current.started.elapsed() > START_TIMEOUT {
+                    failure = Some(Failure {
+                        kind: FailureKind::Failed,
+                        message: "Audio track terminated unexpectedly. Try again.".into(),
+                    });
+                }
             }
-            None => (current.last_info.elapsed() >= UNRESPONSIVE_TIMEOUT)
-                .then_some("Audio driver stopped responding. Try again."),
-        };
-        if let Some(message) = failure {
-            self.media_failure(message);
+            None => {
+                if current.last_info.elapsed() >= UNRESPONSIVE_TIMEOUT {
+                    failure = Some(Failure {
+                        kind: FailureKind::Failed,
+                        message: "Audio driver stopped responding. Try again.".into(),
+                    });
+                }
+            }
+        }
+        if let Some(failure) = failure {
+            self.media_failure(&failure.message, failure.kind);
         }
         false
     }
