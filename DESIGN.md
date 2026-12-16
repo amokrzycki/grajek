@@ -12,6 +12,7 @@ colors:
   text: "#F2F0E8"
   text-secondary: "#B6B7AB"
   tertiary: "#8F9184"
+  detail: "#B0B2A5"
   control-border: "#7A8070"
   separator: "#262A22"
   brass: "#E4C78D"
@@ -203,7 +204,8 @@ The palette is warm graphite with one brass accent. Frontmatter colors are the o
 - **Group**: the grouped list container.
 - **Hover / pressed**: neutral interaction, row hover and native selection fill.
 - **Text / muted**: primary content versus connection text, counts, measured time, empty guidance and placeholders.
-- **Tertiary**: placeholder, counts, ordinals and the Paused state dot. Only on window, group, card and danger surfaces; below 4.5:1 on raised, hover and pressed.
+- **Tertiary**: placeholder, hint and the Paused state dot and slider fill. Only on window, group, card and danger surfaces; below 4.5:1 on raised, hover and pressed.
+- **Detail**: quiet metadata on hover and raised surfaces: queue ordinals, the Next row's timing line, tab counts, row durations, selected search durations and menu detail lines.
 - **Control border**: neutral-button/input boundaries, the slider bar and the scrollbar thumb.
 - **Separator**: quiet structural rules, never the only actionable-control boundary.
 
@@ -372,7 +374,7 @@ Springs are critically damped (`Spring` response with damping 1.0): no bounce an
 
 | # | Movement | Trigger | Implementation | Reduced motion |
 | --- | --- | --- | --- | --- |
-| M1 | The next row's title rises into the stage card's title slot; the old title fades in the slot; the list closes the gap | snapshot: new `track_id` in Playing | 0.35s spring. The rotation snapshot (front row removed while Connecting) holds the removed Next row's space reserved and fades whatever the slot actually showed; the confirming Playing snapshot flies the new title from the recorded Next row bounds (or a 12px slide when the row was never on screen) into the slot while the slot fades the old text, and springs the held gap closed together with the rise. Plain removals and Clear queue never hold or close a gap | 150ms crossfade in the slot; the held gap closes without a pulse |
+| M1 | The next row's title rises into the stage card's title slot; the old title fades in the slot; the list closes the gap | snapshot: new `track_id` in Playing | 0.35s spring. The rotation snapshot (front row removed while Connecting or Resolving to its URL) holds the removed Next row's space reserved and records the row bounds relative to the queue list; the confirming Playing snapshot flies the new title from those bounds (or a 12px slide when the row was never on screen or the queue list is no longer painted) into the slot while the slot fades any different old text, and springs the held gap closed together with the rise. Plain removals, queued duplicates of the playing track and Clear queue never hold or close a gap | 150ms crossfade in the slot; the held gap closes without a pulse |
 | M2 | Play/pause icon scale and the title and slider colours | snapshot: Playing and Paused | icon 0.8 to 1 on the 0.25s spring; colours 200ms | instant |
 | M3, M4 | Playing dot pulse and stall | position advancing or not advancing | one-second cycle, window clock | static dot |
 | M5 | Route menu from the pill; stage and composer dim | open, close | 0.30s spring, 6px above its resting place; the dim to 0.55 travels with the menu on the same spring. The panel unmounts at once on close, but the dim reveals back along the spring (the kit popover cannot stay mounted through its close) | 150ms fade of the menu content and the dim, on the window clock |
@@ -393,10 +395,10 @@ Reduced motion — the platform preference (the XDG portal on Linux, SPI on Wind
 
 ## Accessibility
 
-- **Contrast.** Every text pair at least 4.5:1 with the tertiary rule (only on window, group, card and danger surfaces); non-text boundaries at least 3:1. Proven by computed WCAG 2.2 ratios in `src/style.rs`.
+- **Contrast.** Every text pair at least 4.5:1 with the tertiary rule (only on window, group, card and danger surfaces) and detail on hover and raised surfaces; non-text boundaries at least 3:1. Proven by computed WCAG 2.2 ratios in `src/style.rs`.
 - **State without color.** Repeat mode reads in words, playing state has its word and mark, errors carry text and an icon, and the saved heart has accessible names and state.
 - **Targets.** The smallest control is 24px (row More); the field's trailing button keeps a 32px hit area around its 26px visual.
-- **Tab order.** Settings, route pill, heart, seek, Stop, play/pause, Next, the field with its action, the row-action capsules, the collections, the rows, Playback, volume. Explicit tab indices place the virtualized rows before the footer, so the cycle test names every stop and fails on an unknown one; every control stays reachable by Tab, and within the list Up/Down, Home/End and Tab move between rows.
+- **Tab order.** Settings, route pill, heart, seek, Stop, play/pause, Next, the field with its action, the row-action capsules, the collections (with the History actions and search Back controls), the rows (including search results), Playback, volume. With search open, Back takes the collections' place and the result rows the rows' place. Explicit tab indices place the virtualized rows before the footer, so the cycle test names every stop and fails on an unknown one; every control stays reachable by Tab, and within the list Up/Down, Home/End and Tab move between rows.
 - **Names and tooltips.** Every icon-only control has an accessible name and a tooltip sentence. Focus is visible only for keyboard modality (`FocusPresentation` in `src/app/ui/focus.rs`).
 - **Reduced motion.** Every movement in the table has its variant.
 
