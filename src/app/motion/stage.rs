@@ -50,8 +50,8 @@ pub(in crate::app) fn bounds_probe(
     .size_full()
 }
 
-/// The snapshot pair confirms a new track in Playing: the one trigger the
-/// arrival colour and the rise share.
+/// The snapshot pair confirms a new track in Playing. It starts the arrival
+/// colour, and the rise only when no Resolving snapshot came first.
 pub(super) fn confirmed(previous: &State, next: &State) -> bool {
     let playing = |state: &State| state.visible_track().is_some();
     playing(next) && !(playing(previous) && previous.track_id == next.track_id)
@@ -68,7 +68,7 @@ fn start_in_progress(state: &State, url: &str) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ListRelative(Bounds<Pixels>);
 
-/// Where the confirmed track's title starts its flight, in window coordinates.
+/// Where the incoming track's title starts its flight, in window coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Origin {
     /// The risen row's title at its window bounds.
@@ -92,7 +92,7 @@ fn placed_in(relative: ListRelative, list: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-/// How the confirmed track's title travels this frame.
+/// How the incoming track's title travels this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Flight {
     /// From the origin into the slot along the spring; the slot fades what it showed.
@@ -104,7 +104,7 @@ enum Flight {
     },
 }
 
-/// The confirmed track whose title travels into the stage title slot.
+/// The incoming track whose title travels into the stage title slot.
 #[derive(Clone)]
 struct Rise {
     /// The text the slot will show once the flight lands.

@@ -146,15 +146,15 @@ pub(super) struct Motion {
     shift: Option<(u64, usize, Instant)>,
     /// The confirmed listener count, and the digits it is replacing.
     listeners: Option<(Option<u32>, Pulse)>,
-    /// The rise of a confirmed track into the stage title slot, the gap the
-    /// queue list closes behind it, and the row awaiting its confirmation.
+    /// The rise of the incoming track into the stage title slot, the gap the
+    /// queue list closes behind it, and the rotated row awaiting Resolving.
     stage: Stage,
     /// The bounds the prepaints record for the flight.
     pub(super) painted: Painted,
 }
 
 impl Motion {
-    /// The gap the queue list still holds open while a start has not confirmed.
+    /// The gap the queue list still holds open until the rotated track resolves.
     pub(super) fn queue_gap(&self) -> Option<f32> {
         self.stage.held_offset()
     }

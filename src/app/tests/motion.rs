@@ -1082,7 +1082,7 @@ fn confirmed(previous: &State, track_id: u64) -> State {
 }
 
 /// The queue list's held gap, the space a removed front row keeps until the
-/// snapshot confirms the track it became.
+/// track it became resolves.
 fn held_gap(cx: &TestAppContext, view: &Entity<PlayerApp>) -> Option<f32> {
     cx.update(|cx| view.read(cx).motion.queue_gap())
 }
