@@ -118,6 +118,13 @@ impl Section {
             .bg(crate::style::group())
             .rounded(cx.theme().radius_lg)
             .py(px(2.));
+        let group = if self == Section::Queue {
+            group.child(crate::app::motion::bounds_probe(
+                app.motion.painted.queue_list.clone(),
+            ))
+        } else {
+            group
+        };
         if count == 0 {
             group
                 .test_support()

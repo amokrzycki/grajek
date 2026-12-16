@@ -53,11 +53,13 @@ impl PlayerApp {
 
 impl Render for PlayerApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The queue's first row records its title's bounds while this frame
-        // paints; a row that was not painted never becomes a flight origin.
+        // The queue list and its first row record their bounds while this
+        // frame paints; unpainted entries never become flight origins or slots.
         self.motion.painted.next_title.set(None);
+        self.motion.painted.queue_list.set(None);
         self.focus = ui::FocusPresentation::from_window(window);
         self.frame = self.motion_frame(window, cx);
+        self.motion.painted.slot.set(None);
         if self.components.check_pending {
             self.check_components(cx);
         }

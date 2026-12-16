@@ -12,9 +12,7 @@ use gpui_kit::{Bounds, Pixels, Point, SharedString, Size, Styled, canvas, px};
 
 use super::{MENU_FADE, Pulse, spring_progress, spring_settled};
 use crate::app::queue::next_row::{NEXT_ROW, NEXT_ROW_COMPACT};
-use crate::app::ui::stage::Listening;
-use crate::app::ui::stage::StagePhase;
-use crate::app::ui::stage::listening;
+use crate::app::ui::stage::slot_title;
 use crate::media::TrackInfo;
 use crate::player::State;
 
@@ -24,12 +22,14 @@ pub(in crate::app) const RISE: Duration = Duration::from_millis(700);
 /// The slide up from the slot when no Next row rose (Play now from the field).
 const SLIDE: f32 = 12.;
 
-/// The bounds the prepaints record for the flight: where the Next row's title
-/// and the stage card's title slot last painted. The window clears the row's
-/// entry every render, so a row that was not on screen never becomes an origin.
+/// The bounds the prepaints record for the flight: where the Next row's title,
+/// the queue list and the stage card's title slot last painted. The window
+/// clears the entries every render, so a row that was not on screen never
+/// becomes an origin.
 #[derive(Clone, Default)]
 pub(in crate::app) struct Painted {
     pub(in crate::app) next_title: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub(in crate::app) queue_list: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub(in crate::app) slot: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
@@ -56,28 +56,6 @@ pub(super) fn confirmed(previous: &State, next: &State) -> bool {
     playing(next) && !(playing(previous) && previous.track_id == next.track_id)
 }
 
-/// The title the stage card's slot shows for `state`: the track's own title
-/// when the phase names one, the remembered one while it closes, the phase's
-/// fallback text otherwise.
-fn slot_title(state: &State, remembered: Option<&TrackInfo>) -> SharedString {
-    let phase = match listening(state) {
-        Listening::Stage(phase) => phase,
-        Listening::Nothing => StagePhase::Ready,
-        Listening::Setup => StagePhase::Initializing,
-    };
-    let track = match phase {
-        StagePhase::Playing | StagePhase::Paused | StagePhase::Joining | StagePhase::Preparing => {
-            state.track.as_ref()
-        }
-        StagePhase::Stopping | StagePhase::Leaving | StagePhase::Error => remembered,
-        StagePhase::Ready | StagePhase::Initializing => None,
-    };
-    track
-        .and_then(|track| track.title.clone())
-        .unwrap_or_else(|| phase.fallback_title().into())
-        .into()
-}
-
 /// The controller is still starting `url`: a Connecting or Resolving snapshot
 /// whose exact request is that URL.
 fn start_in_progress(state: &State, url: &str) -> bool {
@@ -90,10 +68,24 @@ fn start_in_progress(state: &State, url: &str) -> bool {
 /// Where the confirmed track's title starts its flight.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Origin {
-    /// The risen row's title, at the bounds prepaint recorded at the rotation.
+    /// The risen row's title, relative to the queue list's painted bounds.
     Row(Bounds<Pixels>),
     /// The slot itself, when no row was on screen to rise from.
     Slot,
+}
+
+fn relative_to(row: Bounds<Pixels>, list: Bounds<Pixels>) -> Bounds<Pixels> {
+    Bounds::new(
+        Point::new(row.left() - list.left(), row.top() - list.top()),
+        row.size,
+    )
+}
+
+fn placed_in(relative: Bounds<Pixels>, list: Bounds<Pixels>) -> Bounds<Pixels> {
+    Bounds::new(
+        Point::new(list.left() + relative.left(), list.top() + relative.top()),
+        relative.size,
+    )
 }
 
 /// How the confirmed track's title travels this frame.
@@ -114,7 +106,7 @@ struct Rise {
     /// The text the slot will show once the flight lands.
     title: SharedString,
     /// The text the slot fades out while the flight runs.
-    old: SharedString,
+    old: Option<SharedString>,
     flight: Flight,
 }
 
@@ -195,9 +187,12 @@ impl Stage {
     ) {
         if let Some(front) = previous.queue.first()
             && !next.queue.iter().any(|item| item.id == front.id)
-            && next.current_url.as_deref() == Some(front.url.as_str())
+            && start_in_progress(next, &front.url)
         {
-            let origin = painted.next_title.get().map_or(Origin::Slot, Origin::Row);
+            let origin = match (painted.next_title.get(), painted.queue_list.get()) {
+                (Some(row), Some(list)) => Origin::Row(relative_to(row, list)),
+                _ => Origin::Slot,
+            };
             self.pending = Some(Pending {
                 url: front.url.clone(),
                 origin,
@@ -211,13 +206,21 @@ impl Stage {
                 .pending
                 .take()
                 .filter(|row| next.current_url.as_deref() == Some(row.url.as_str()));
-            self.rise = None;
+            let origin = match risen {
+                Some(row) => match (row.origin, painted.queue_list.get()) {
+                    (Origin::Row(relative), Some(list)) => Origin::Row(placed_in(relative, list)),
+                    _ => Origin::Slot,
+                },
+                None => Origin::Slot,
+            };
+            let title = slot_title(next, remembered);
             let old = slot_title(previous, remembered);
+            let old = (old != title).then_some(old);
             self.rise = Some(Rise {
-                title: slot_title(next, remembered),
+                title,
                 old,
                 flight: Flight::Flying {
-                    origin: risen.map_or(Origin::Slot, |row| row.origin),
+                    origin,
                     started: now,
                 },
             });
@@ -318,7 +321,7 @@ impl Stage {
                 })?;
                 Some(RiseSample {
                     title,
-                    old: Some(old),
+                    old,
                     look: RiseLook::Flight {
                         bounds,
                         old_opacity: 1.0 - progress,
@@ -359,7 +362,7 @@ impl Stage {
         };
         Some(RiseSample {
             title: rise.title.clone(),
-            old: Some(rise.old.clone()),
+            old: rise.old.clone(),
             look: RiseLook::Crossfade {
                 progress: ease_out_cubic(progress),
             },

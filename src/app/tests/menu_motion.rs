@@ -1,6 +1,6 @@
 use super::*;
 use crate::app::sections::TrackTarget;
-use support::configured;
+use support::{configured, frame};
 
 /// Runs the pending frame callbacks until none remain, failing after a bounded
 /// number of rounds so a never-settling frame loop cannot hang the test.
@@ -188,8 +188,8 @@ fn the_route_menu_enter_does_not_replay_on_a_later_render(cx: &mut TestAppContex
     let (window, view, _received, _states) = open(cx, configured());
     open_route_menu(cx, &view, true);
     let mounting = mount_top(cx, window, "route-menu").expect("the route menu mounts");
-    // The kit's enter runs on the wall clock, so a real wait moves it.
-    std::thread::sleep(Duration::from_millis(50));
+    cx.executor().advance_clock(Duration::from_millis(50));
+    drawn(cx, window);
     let travelled = bounds(cx, window, "route-menu").top();
     assert!(
         travelled > mounting,
@@ -205,5 +205,78 @@ fn the_route_menu_enter_does_not_replay_on_a_later_render(cx: &mut TestAppContex
     assert!(
         after >= travelled,
         "a render while the menu stays open never replays the enter"
+    );
+}
+
+#[gpui_kit::test]
+fn the_route_dim_reverses_from_its_current_opacity(cx: &mut TestAppContext) {
+    let (window, view, _received, _states) = open(cx, configured());
+    open_route_menu(cx, &view, true);
+    drawn(cx, window);
+    let opening = frame(cx, window, &view)
+        .dim()
+        .unwrap_or_else(|| unreachable!("opening the route menu starts the dim"));
+    assert_eq!(opening, 1.0, "covering starts clear");
+    cx.executor().advance_clock(Duration::from_millis(100));
+    drawn(cx, window);
+    let mid = frame(cx, window, &view)
+        .dim()
+        .unwrap_or_else(|| unreachable!("the dim is still travelling"));
+    assert!(
+        mid > crate::style::DIM && mid < 1.0,
+        "the dim is mid-travel, got {mid}"
+    );
+    open_route_menu(cx, &view, false);
+    drawn(cx, window);
+    let reversed = frame(cx, window, &view)
+        .dim()
+        .unwrap_or_else(|| unreachable!("closing starts the reveal"));
+    assert!(
+        (reversed - mid).abs() < 0.001,
+        "reversing mid-travel starts from the current opacity: {mid} to {reversed}"
+    );
+    cx.executor().advance_clock(Duration::from_millis(700));
+    drawn(cx, window);
+    assert!(
+        frame(cx, window, &view).dim().is_none(),
+        "the reveal settles to the clear rest"
+    );
+}
+
+#[gpui_kit::test]
+fn reduced_motion_clears_the_finished_dim(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, view, _received, _states) = open(cx, configured());
+    open_route_menu(cx, &view, true);
+    drawn(cx, window);
+    assert!(
+        frame(cx, window, &view).dim().is_some(),
+        "the reduced-motion dim fade starts"
+    );
+    cx.executor().advance_clock(crate::app::motion::MENU_FADE);
+    drawn(cx, window);
+    assert!(
+        frame(cx, window, &view).dim().is_none(),
+        "the finished reduced-motion dim clears its slot"
+    );
+    open_route_menu(cx, &view, false);
+    drawn(cx, window);
+    let closing = frame(cx, window, &view)
+        .dim()
+        .unwrap_or_else(|| unreachable!("closing the menu starts the reveal fade"));
+    assert!(
+        (closing - crate::style::DIM).abs() < 0.001,
+        "the reveal starts from the dimmed rest, not a stale travel: {closing}"
+    );
+    cx.executor().advance_clock(crate::app::motion::MENU_FADE);
+    drawn(cx, window);
+    assert!(
+        frame(cx, window, &view).dim().is_none(),
+        "the finished reveal fade clears its slot"
+    );
+    assert_eq!(
+        drained(cx, window),
+        0,
+        "the finished reduced-motion dim requests no further frame"
     );
 }

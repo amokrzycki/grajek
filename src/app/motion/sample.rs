@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::base::animation::ease_out_cubic;
 
-use super::{DimWay, Pulse, SAVED_RESPONSE, SAVED_SETTLE, spring_progress, spring_settled};
+use super::{DimTravel, Pulse, SAVED_RESPONSE, SAVED_SETTLE, spring_progress, spring_settled};
 
 pub(super) fn sample_keyed<K: Copy>(
     slot: &mut Option<(K, Pulse)>,
@@ -56,22 +56,24 @@ pub(super) fn sample_saved(
 }
 
 /// The dim of the stage and composer while the route menu covers or reveals.
-/// Covering travels from clear to the dim rest, revealing back; each settles
-/// into the caller's static dim, so the slot empties once the travel ends.
+/// Each travel moves from the opacity it started at to the way's target and
+/// settles into the caller's static dim, so the slot empties once it ends.
 pub(super) fn sample_dim(
-    slot: &mut Option<(DimWay, Pulse)>,
+    slot: &mut Option<DimTravel>,
     now: Instant,
     response: f32,
     settle: Duration,
     reduced: bool,
 ) -> Option<f32> {
-    let (way, pulse) = (*slot)?;
-    let rest = crate::style::DIM;
+    let travel = (*slot)?;
     let progress = if reduced {
-        let progress = pulse.progress(now, settle)?;
+        let Some(progress) = travel.pulse.progress(now, settle) else {
+            *slot = None;
+            return None;
+        };
         ease_out_cubic(progress)
     } else {
-        let elapsed = now.saturating_duration_since(pulse.started);
+        let elapsed = now.saturating_duration_since(travel.pulse.started);
         let progress = spring_progress(elapsed, response);
         if spring_settled(elapsed, settle, progress) {
             *slot = None;
@@ -79,10 +81,11 @@ pub(super) fn sample_dim(
         }
         progress
     };
-    Some(match way {
-        DimWay::Covering => 1.0 - (1.0 - rest) * progress,
-        DimWay::Revealing => rest + (1.0 - rest) * progress,
-    })
+    let value = travel.start + (travel.way.target() - travel.start) * progress;
+    if let Some(travel) = slot.as_mut() {
+        travel.shown = value;
+    }
+    Some(value)
 }
 
 pub(super) fn sample(slot: &mut Option<Pulse>, now: Instant, length: Duration) -> Option<f32> {

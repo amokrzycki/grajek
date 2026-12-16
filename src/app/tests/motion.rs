@@ -1118,10 +1118,9 @@ fn the_real_rotation_holds_the_gap_then_lands_the_resolved_title(cx: &mut TestAp
         .as_ref()
         .unwrap_or_else(|| unreachable!("the confirming snapshot starts the flight"));
     assert_eq!(rise.title, "Queued 10");
-    assert_eq!(
-        rise.old.as_deref(),
-        Some("Queued 10"),
-        "the slot fades the title it showed on the resolving snapshot"
+    assert!(
+        rise.old.is_none(),
+        "the resolved title matches the slot text, so there is no old-title fade"
     );
     assert_eq!(
         landing.gap,
@@ -1150,16 +1149,16 @@ fn the_rotation_never_snaps_the_old_track_back_to_full_opacity(cx: &mut TestAppC
     let start = connecting(&playing);
     settle_state(cx, window, start.clone(), &states);
     settle_state(cx, window, resolving(&start, "Queued 10"), &states);
-    settle_state(
-        cx,
-        window,
-        confirmed(&resolving(&start, "Queued 10"), 2),
-        &states,
-    );
+    let resolving_state = resolving(&start, "Queued 10");
+    let mut landing = confirmed(&resolving_state, 2);
+    if let Some(track) = landing.track.as_mut() {
+        track.title = Some("Queued 10 landed".into());
+    }
+    settle_state(cx, window, landing, &states);
     let rise = frame(cx, window, &view)
         .rise
         .unwrap_or_else(|| unreachable!("the confirming snapshot starts the flight"));
-    assert_eq!(rise.title, "Queued 10");
+    assert_eq!(rise.title, "Queued 10 landed");
     assert_eq!(
         rise.old.as_deref(),
         Some("Queued 10"),
@@ -1195,36 +1194,50 @@ fn the_risen_row_title_flies_into_the_stage_slot_and_settles(cx: &mut TestAppCon
     settle_state(cx, window, playing.clone(), &states);
     cx.executor().advance_clock(RISE);
     drawn(cx, window);
-    settle_state(cx, window, risen(&playing, 2, "Queued 10"), &states);
+    let start = connecting(&playing);
+    settle_state(cx, window, start.clone(), &states);
+    settle_state(cx, window, resolving(&start, "Queued 10"), &states);
+    let mut landing = confirmed(&resolving(&start, "Queued 10"), 2);
+    if let Some(track) = landing.track.as_mut() {
+        track.title = Some("Queued 10 landed".into());
+    }
+    settle_state(cx, window, landing, &states);
     let first = frame(cx, window, &view);
     let rise = first
         .rise
         .as_ref()
         .unwrap_or_else(|| unreachable!("the confirming snapshot starts the flight"));
-    let RiseLook::Flight { bounds, .. } = rise.look else {
+    let RiseLook::Flight { bounds: flight, .. } = rise.look else {
         unreachable!("the confirming snapshot flies");
     };
-    assert_eq!(rise.title, "Queued 10");
-    assert_eq!(rise.old.as_deref(), Some("Song"));
+    assert_eq!(rise.title, "Queued 10 landed");
+    assert_eq!(rise.old.as_deref(), Some("Queued 10"));
     let row = f32::from(crate::app::queue::next_row::NEXT_ROW);
     assert_eq!(
         first.gap,
         Some(row),
         "the gap starts at the removed row's height"
     );
-    let mut previous = bounds.top();
+    let slot = bounds(cx, window, "title");
+    let mut previous = flight.top();
     for _ in [100, 200, 300, 400] {
         cx.executor().advance_clock(Duration::from_millis(100));
         drawn(cx, window);
         let sample = frame(cx, window, &view);
-        let offset = sample.rise.as_ref().map(|rise| match rise.look {
-            RiseLook::Flight { bounds, .. } | RiseLook::Fade { bounds, .. } => bounds.top(),
-            RiseLook::Crossfade { .. } => bounds.top(),
-        });
-        if let Some(top) = offset {
-            assert!(top <= previous, "the flight only approaches the slot");
-            previous = top;
-        }
+        let rise = sample
+            .rise
+            .as_ref()
+            .unwrap_or_else(|| unreachable!("the flight still runs before the settle window"));
+        let RiseLook::Flight { bounds, .. } = rise.look else {
+            unreachable!("the flight is still flying before it settles");
+        };
+        let top = bounds.top();
+        assert!(
+            top >= slot.top(),
+            "the flight approaches the slot without overshooting it"
+        );
+        assert!(top <= previous, "the flight only approaches the slot");
+        previous = top;
         assert!(
             sample.gap.is_none_or(|gap| gap <= row),
             "the gap only closes"
@@ -1348,7 +1361,15 @@ fn the_flight_lands_on_the_title_slot_at_both_window_sizes(cx: &mut TestAppConte
         cx.executor().advance_clock(RISE);
         drawn(cx, window);
         let row = bounds(cx, window, ("queue-title", 10_u64));
-        settle_state(cx, window, risen(&playing, 2, "Queued 10"), &states);
+        let start = connecting(&playing);
+        settle_state(cx, window, start.clone(), &states);
+        settle_state(cx, window, resolving(&start, "Queued 10"), &states);
+        settle_state(
+            cx,
+            window,
+            confirmed(&resolving(&start, "Queued 10"), 2),
+            &states,
+        );
         let rise = frame(cx, window, &view)
             .rise
             .unwrap_or_else(|| unreachable!("the flight runs at the {label} size"));
@@ -1401,20 +1422,29 @@ fn a_second_confirmation_mid_flight_starts_a_fresh_rise_and_accumulates_the_gap(
     settle_state(cx, window, playing.clone(), &states);
     cx.executor().advance_clock(RISE);
     drawn(cx, window);
-    settle_state(cx, window, risen(&playing, 2, "Queued 10"), &states);
+    let first_start = connecting(&playing);
+    settle_state(cx, window, first_start.clone(), &states);
+    settle_state(cx, window, resolving(&first_start, "Queued 10"), &states);
+    let after_first = confirmed(&resolving(&first_start, "Queued 10"), 2);
+    settle_state(cx, window, after_first.clone(), &states);
     assert!(frame(cx, window, &view).rise.is_some());
-    let mut next = playing;
-    next.queue = next.queue[1..].to_vec();
     let risen_row = bounds(cx, window, ("queue-title", 11_u64));
-    settle_state(cx, window, risen(&next, 3, "Queued 11"), &states);
+    let second_start = connecting(&after_first);
+    settle_state(cx, window, second_start.clone(), &states);
+    settle_state(cx, window, resolving(&second_start, "Queued 11"), &states);
+    let mut after_second = confirmed(&resolving(&second_start, "Queued 11"), 3);
+    if let Some(track) = after_second.track.as_mut() {
+        track.title = Some("Queued 11 landed".into());
+    }
+    settle_state(cx, window, after_second, &states);
     let frame = frame(cx, window, &view);
     let rise = frame
         .rise
         .unwrap_or_else(|| unreachable!("the successor starts a fresh flight"));
-    assert_eq!(rise.title, "Queued 11");
+    assert_eq!(rise.title, "Queued 11 landed");
     assert_eq!(
         rise.old.as_deref(),
-        Some("Queued 10"),
+        Some("Queued 11"),
         "the interrupted flight fades in the slot instead of being dropped"
     );
     let RiseLook::Flight { bounds: flight, .. } = rise.look else {
@@ -1481,4 +1511,152 @@ fn a_removed_row_then_another_start_never_flies(cx: &mut TestAppContext) {
         frame(cx, window, &view).gap.is_none(),
         "no gap ever ran for the removed row"
     );
+}
+
+#[gpui_kit::test]
+fn a_failed_start_after_rotation_closes_the_gap_without_a_rise(cx: &mut TestAppContext) {
+    let initial = with_lists(Phase::Ready, 2, 0);
+    let (window, view, _received, states) = open(cx, initial.clone());
+    let mut playing = track(Phase::Playing, 1, 5);
+    playing.queue = initial.queue;
+    settle_state(cx, window, playing.clone(), &states);
+    cx.executor().advance_clock(RISE);
+    drawn(cx, window);
+    settle_state(cx, window, connecting(&playing), &states);
+    let row = f32::from(crate::app::queue::next_row::NEXT_ROW);
+    assert_eq!(
+        held_gap(cx, &view),
+        Some(row),
+        "the rotation holds the removed row's space"
+    );
+    let mut failed = connecting(&playing);
+    failed.phase = Phase::Error;
+    settle_state(cx, window, failed, &states);
+    let closing = frame(cx, window, &view);
+    assert!(closing.rise.is_none(), "a failed start flies nothing");
+    assert!(
+        held_gap(cx, &view).is_none(),
+        "the failed start releases the held space"
+    );
+    assert!(
+        closing.gap.is_some_and(|gap| gap <= row),
+        "the gap starts closing instead of staying held"
+    );
+    cx.executor().advance_clock(RISE);
+    drawn(cx, window);
+    assert_eq!(
+        frame(cx, window, &view),
+        Frame::default(),
+        "the closing gap settles and requests no frame"
+    );
+}
+
+#[gpui_kit::test]
+fn a_rotation_away_from_the_queue_tab_slides_from_the_slot(cx: &mut TestAppContext) {
+    let initial = with_lists(Phase::Ready, 2, 0);
+    let (window, view, _received, states) = open(cx, initial.clone());
+    let mut playing = track(Phase::Playing, 1, 5);
+    playing.queue = initial.queue;
+    settle_state(cx, window, playing.clone(), &states);
+    cx.executor().advance_clock(RISE);
+    drawn(cx, window);
+    show(cx, &view, Section::History);
+    drawn(cx, window);
+    settle_state(cx, window, connecting(&playing), &states);
+    settle_state(
+        cx,
+        window,
+        resolving(&connecting(&playing), "Queued 10"),
+        &states,
+    );
+    settle_state(
+        cx,
+        window,
+        confirmed(&resolving(&connecting(&playing), "Queued 10"), 2),
+        &states,
+    );
+    let rise = frame(cx, window, &view)
+        .rise
+        .unwrap_or_else(|| unreachable!("the confirmed track still enters the slot"));
+    let RiseLook::Flight { bounds: flight, .. } = rise.look else {
+        unreachable!("the confirmed track flies from the slot");
+    };
+    let slot = bounds(cx, window, "title");
+    assert_eq!(flight.left(), slot.left());
+    assert!(
+        flight.top() > slot.top(),
+        "a rotation while the queue list was not painted slides from the slot"
+    );
+}
+
+#[gpui_kit::test]
+fn clearing_the_queue_never_holds_a_gap(cx: &mut TestAppContext) {
+    let initial = with_lists(Phase::Ready, 2, 0);
+    let (window, view, _received, states) = open(cx, initial.clone());
+    let mut playing = track(Phase::Playing, 1, 5);
+    playing.queue = initial.queue;
+    playing.current_url = Some("https://www.youtube.com/watch?v=playing".into());
+    settle_state(cx, window, playing.clone(), &states);
+    cx.executor().advance_clock(RISE);
+    drawn(cx, window);
+    let mut cleared = playing;
+    cleared.queue.clear();
+    settle_state(cx, window, cleared, &states);
+    let cleared = frame(cx, window, &view);
+    assert!(cleared.rise.is_none(), "clearing the queue rises nothing");
+    assert_eq!(cleared.gap, None, "clearing the queue closes at once");
+    assert_eq!(
+        held_gap(cx, &view),
+        None,
+        "clearing the queue holds no space"
+    );
+}
+
+#[gpui_kit::test]
+fn removing_a_queued_duplicate_of_the_playing_track_never_holds_a_gap(cx: &mut TestAppContext) {
+    let url = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+    let mut playing = track(Phase::Playing, 1, 5);
+    playing.current_url = Some(url.into());
+    playing.queue = vec![
+        entry(20, url, "Song"),
+        entry(21, "https://youtu.be/other-track", "Other"),
+    ];
+    let (window, view, _received, states) = open(cx, playing.clone());
+    let mut removed = playing;
+    removed.queue.remove(0);
+    settle_state(cx, window, removed, &states);
+    let removed = frame(cx, window, &view);
+    assert!(
+        removed.rise.is_none(),
+        "removing a duplicate of the playing track rises nothing"
+    );
+    assert_eq!(removed.gap, None, "the duplicate removal closes at once");
+    assert_eq!(
+        held_gap(cx, &view),
+        None,
+        "the duplicate removal reserves no space"
+    );
+}
+
+#[gpui_kit::test]
+fn a_same_title_confirmation_skips_the_old_title_fade(cx: &mut TestAppContext) {
+    let initial = with_lists(Phase::Ready, 2, 0);
+    let (window, view, _received, states) = open(cx, initial.clone());
+    let mut playing = track(Phase::Playing, 1, 5);
+    playing.queue = initial.queue;
+    settle_state(cx, window, playing.clone(), &states);
+    cx.executor().advance_clock(RISE);
+    drawn(cx, window);
+    settle_state(cx, window, risen(&playing, 2, "Song"), &states);
+    let rise = frame(cx, window, &view)
+        .rise
+        .unwrap_or_else(|| unreachable!("the confirmed track still enters the slot"));
+    assert_eq!(rise.title, "Song");
+    assert!(
+        rise.old.is_none(),
+        "the same title has nothing to crossfade"
+    );
+    cx.executor().advance_clock(RISE);
+    drawn(cx, window);
+    assert!(resting(cx, window, &view), "the same-title flight settles");
 }

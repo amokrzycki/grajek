@@ -29,7 +29,6 @@ pub(in crate::app) struct Frame {
     pub(in crate::app::motion) error: Option<f32>,
     pub(in crate::app::motion) notice: Option<f32>,
     pub(in crate::app::motion) view: Option<ViewEnter>,
-    /// Reduced motion: the menu content's plain fade.
     pub(in crate::app::motion) menu: Option<f32>,
     /// The dim of the stage and composer while the route menu's cover or
     /// reveal travels; the rest is the caller's static one.

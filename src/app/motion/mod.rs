@@ -88,11 +88,27 @@ pub(super) enum Direction {
 
 /// What the route menu does to the stage and composer's dim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DimWay {
-    /// Covering while the menu opens.
+pub(super) enum DimWay {
     Covering,
-    /// Revealing while it closes.
     Revealing,
+}
+
+/// The route menu's dim travel: where it starts, where it is now and its clock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct DimTravel {
+    pub(super) way: DimWay,
+    pub(super) start: f32,
+    pub(super) shown: f32,
+    pub(super) pulse: Pulse,
+}
+
+impl DimWay {
+    pub(super) fn target(self) -> f32 {
+        match self {
+            Self::Covering => crate::style::DIM,
+            Self::Revealing => 1.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -122,7 +138,7 @@ pub(super) struct Motion {
     /// The menu content's reduced-motion fade, started when a popup opens.
     menu: Option<Pulse>,
     /// The route menu's cover or reveal of the stage and composer.
-    dim: Option<(DimWay, Pulse)>,
+    dim: Option<DimTravel>,
     swap: Option<SwapPulse>,
     status: Option<Pulse>,
     pulse: PlayingPulse,
@@ -237,16 +253,21 @@ impl Motion {
         self.menu = Some(Pulse { started: now });
     }
 
-    /// The route menu opened or closed: the dim travels to or from its rest.
-    pub(super) fn dim_travel(&mut self, covering: bool, now: Instant) {
-        self.dim = Some((
-            if covering {
-                DimWay::Covering
-            } else {
-                DimWay::Revealing
+    /// The route menu opened or closed: the dim travels from where it is now.
+    pub(super) fn dim_travel(&mut self, way: DimWay, now: Instant) {
+        let start = match self.dim {
+            Some(travel) => travel.shown,
+            None => match way {
+                DimWay::Covering => 1.0,
+                DimWay::Revealing => crate::style::DIM,
             },
-            Pulse { started: now },
-        ));
+        };
+        self.dim = Some(DimTravel {
+            way,
+            start,
+            shown: start,
+            pulse: Pulse { started: now },
+        });
     }
 
     /// Samples the clock and asks for the next frame only while a pulse runs.
@@ -342,7 +363,14 @@ impl PlayerApp {
         let route_open = matches!(self.popup, Some(Popup::Route));
         let route_was = matches!(self.shown_popup, Some(Popup::Route));
         if route_open != route_was {
-            self.motion.dim_travel(route_open, now);
+            self.motion.dim_travel(
+                if route_open {
+                    DimWay::Covering
+                } else {
+                    DimWay::Revealing
+                },
+                now,
+            );
         }
         if self.popup != self.shown_popup && self.popup.is_some() {
             self.motion.menu_shown(now);
