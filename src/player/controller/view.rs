@@ -21,6 +21,7 @@ impl<B: Backend> Controller<B> {
         state.confirm_setup = self.pending_setup.is_some();
         state.controller_ready = true;
         state.voice_connected = self.health.borrow().voice;
+        state.listeners = self.health.borrow().listeners;
         state.preferences = Preferences {
             continue_on_error: self.saved.continue_on_error,
             remember_queue: self.saved.remember_queue,
