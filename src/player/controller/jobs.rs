@@ -2,7 +2,7 @@ use super::{Active, Controller};
 use crate::{
     history::HistoryEntry,
     media::{self, Resolved},
-    player::{Backend, Phase, volume_factor},
+    player::{Backend, FailureKind, Phase, volume_factor},
     queue::QueueItem,
 };
 use anyhow::{Context as _, Result};
@@ -204,67 +204,27 @@ impl<B: Backend> Controller<B> {
                 request,
                 result: Ok(resolved),
                 ..
-            } => {
-                if !self.gateway() {
-                    self.publish(Phase::Error, Some("Discord destination is no longer available. Select it again before playing.".into()));
-                    return;
-                }
-                let queued = request.origin == Origin::Queue;
-                let info = resolved.info.clone();
-                match timeout(
-                    Duration::from_secs(2),
-                    self.backend.play(resolved, volume_factor(self.volume)),
-                )
-                .await
-                {
-                    Ok(Ok((handle, outcome))) => {
-                        self.track_id = self.track_id.wrapping_add(1);
-                        let mut current = Active::new(handle, outcome, info, request);
-                        current.id = self.track_id;
-                        let state = current.state(None);
-                        self.track = Some(current);
-                        self.emit(state);
-                    }
-                    Ok(Err(error)) => {
-                        tracing::error!(error = %format!("{error:#}"), "Could not start audio playback");
-                        self.media_failure_for(
-                            "Could not start audio playback. Try again.",
-                            queued,
-                        );
-                    }
-                    Err(_) => self.media_failure_for(
-                        "Audio playback startup timed out. Press Next or Play URL.",
-                        queued,
-                    ),
-                }
-            }
+            } => self.finish_prepared(request, resolved).await,
             Event::Prepared {
                 request,
                 voice_ready,
                 result: Err(error),
             } => {
-                tracing::error!(error = %format!("{error:#}"), "Audio request failed");
-                if error
-                    .downcast_ref::<media::components::MissingComponents>()
-                    .is_some()
-                {
-                    self.components_request = self.components_request.wrapping_add(1);
-                    self.failure_notice = None;
-                    self.scheduled = None;
-                    self.publish(Phase::Ready, None);
-                    return;
-                }
-                self.media_failure_for(
-                    &media::user_error(&error),
-                    request.origin == Origin::Queue && voice_ready,
-                );
-                self.backend.recover().await;
+                self.finish_prepare_error(request, voice_ready, error).await;
             }
             Event::Rejoined { attempt, result } => self.finish_rejoin(attempt, result).await,
             Event::Disconnected(result) => {
                 if let Err(error) = result {
                     tracing::warn!(%error, "Voice disconnect failed");
-                    self.publish(Phase::Error, Some("Could not leave Discord voice. Check the network and try Leave voice again.".into()));
+                    let message = self.failure_notice.take().map_or_else(
+                        || "Could not leave Discord voice. Check the network and try Leave voice again.".into(),
+                        |pending| {
+                            format!("{pending} Could not leave Discord voice. Check the network and try Leave voice again.")
+                        },
+                    );
+                    self.publish(Phase::Error, Some(message));
+                } else if let Some(message) = self.failure_notice.take() {
+                    self.publish(Phase::Error, Some(message));
                 } else {
                     let error = self.health.borrow().error();
                     self.publish(
@@ -280,28 +240,133 @@ impl<B: Backend> Controller<B> {
         }
     }
 
-    async fn finish_rejoin(&mut self, attempt: u8, result: Result<()>) {
-        self.rejoin_attempts = attempt;
-        if result.is_ok() && self.health.borrow().voice {
-            self.rejoin_attempts = 0;
-            self.publish(
-                Phase::Ready,
-                Some("Discord voice restored. Press Next or Play URL to start playback.".into()),
-            );
+    async fn start_failure(&mut self, message: &str, queued: bool) {
+        if self.recovery.has_playback() {
+            self.recovery_attempt_failed().await;
         } else {
-            let retry = {
-                let health = self.health.borrow();
-                // Songbird may return the join error before its disconnect callback.
-                health.voice_retry
-                    || (health.error().is_none()
-                        && result.as_ref().is_err_and(crate::discord::retryable_join))
-            };
-            self.backend.recover().await;
-            if retry && self.gateway() {
-                self.schedule_rejoin();
-            } else {
-                self.publish(Phase::Error, Some("Could not restore Discord voice. Check the network and permissions, then press Next or Play URL.".into()));
+            self.media_failure_for(message, FailureKind::Failed, queued);
+        }
+    }
+
+    async fn finish_prepared(&mut self, request: Request, resolved: Resolved) {
+        let recovering = self.recovery.has_playback();
+        let queued = request.origin == Origin::Queue;
+        if !self.gateway() {
+            self.start_failure(
+                "Discord destination is no longer available. Select it again before playing.",
+                queued,
+            )
+            .await;
+            return;
+        }
+        let info = resolved.info.clone();
+        match timeout(
+            Duration::from_secs(2),
+            self.backend.play(resolved, volume_factor(self.volume)),
+        )
+        .await
+        {
+            Ok(Ok((handle, outcome))) => {
+                self.track_id = self.track_id.wrapping_add(1);
+                let mut current = Active::new(handle, outcome, info, request);
+                current.id = self.track_id;
+                let state = current.state(None);
+                self.track = Some(current);
+                self.emit(state);
+                if recovering {
+                    let position = self
+                        .recovery
+                        .playback()
+                        .map_or(Duration::ZERO, |recovery| recovery.position);
+                    self.resume_seek(self.track_id, position);
+                }
             }
+            Ok(Err(error)) => {
+                tracing::error!(error = %format!("{error:#}"), "Could not start audio playback");
+                self.start_failure("Could not start audio playback. Try again.", queued)
+                    .await;
+            }
+            Err(_) => {
+                self.start_failure(
+                    "Audio playback startup timed out. Press Next or Play URL.",
+                    queued,
+                )
+                .await;
+            }
+        }
+    }
+
+    async fn finish_prepare_error(
+        &mut self,
+        request: Request,
+        voice_ready: bool,
+        error: anyhow::Error,
+    ) {
+        tracing::error!(error = %format!("{error:#}"), "Audio request failed");
+        if error
+            .downcast_ref::<media::components::MissingComponents>()
+            .is_some()
+        {
+            self.components_request = self.components_request.wrapping_add(1);
+            self.failure_notice = None;
+            self.scheduled = None;
+            self.publish(Phase::Ready, None);
+            return;
+        }
+        if self.recovery.has_playback() {
+            self.backend.recover().await;
+            self.recovery_attempt_failed().await;
+        } else {
+            self.media_failure_for(
+                &media::user_error(&error),
+                FailureKind::Failed,
+                request.origin == Origin::Queue && voice_ready,
+            );
+            self.backend.recover().await;
+        }
+    }
+
+    async fn finish_rejoin(&mut self, attempt: u8, result: Result<()>) {
+        self.recovery.set_attempts(attempt);
+        if !self.gateway() {
+            self.recovery.rollback_attempt(attempt);
+            self.backend.recover().await;
+            self.publish_waiting_recovery();
+            return;
+        }
+        if result.is_ok() && self.health.borrow().voice {
+            if let Some(request) = self
+                .recovery
+                .playback()
+                .map(|recovery| recovery.request.clone())
+            {
+                self.prepare(request);
+                self.publish(Phase::Resolving, None);
+            } else {
+                self.recovery.clear();
+                self.publish(
+                    Phase::Ready,
+                    Some(
+                        "Discord voice restored. Press Next or Play URL to start playback.".into(),
+                    ),
+                );
+            }
+            return;
+        }
+        let retry = {
+            let health = self.health.borrow();
+            // Songbird may return the join error before its disconnect callback.
+            health.voice_retry
+                || (health.error().is_none()
+                    && result.as_ref().is_err_and(crate::discord::retryable_join))
+        };
+        self.backend.recover().await;
+        if retry {
+            self.schedule_rejoin();
+        } else if self.recovery.has_playback() {
+            self.abandon_recovery("Could not restore Discord voice and playback. Left Discord voice; the queue is kept. Check the network and permissions, then press Next or Play URL.".into());
+        } else {
+            self.publish(Phase::Error, Some("Could not restore Discord voice. Check the network and permissions, then press Next or Play URL.".into()));
         }
     }
 

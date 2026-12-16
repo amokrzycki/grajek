@@ -46,6 +46,11 @@ impl<B: Backend> Controller<B> {
                 self.job
                     .as_ref()
                     .and_then(|job| job.current_url().map(str::to_owned))
+            })
+            .or_else(|| {
+                self.recovery
+                    .playback()
+                    .map(|recovery| recovery.request.url.clone())
             });
         let save_notice = self
             .saver_status
