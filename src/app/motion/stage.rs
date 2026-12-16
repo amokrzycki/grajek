@@ -1,7 +1,8 @@
 //! The rise of the first Up next row's title into the stage card's title slot,
 //! the slot's fade of what it showed, and the queue list closing the gap the
-//! risen row leaves. All three wait for the snapshot that confirms the new
-//! track in Playing; the spring is critically damped, no overshoot.
+//! risen row leaves. The rise and gap start at the Resolving snapshot that
+//! shows the new track; the arrival colour settles on Playing; the spring is
+//! critically damped, no overshoot.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -14,7 +15,7 @@ use super::{MENU_FADE, Pulse, spring_progress, spring_settled};
 use crate::app::queue::next_row::{NEXT_ROW, NEXT_ROW_COMPACT};
 use crate::app::ui::stage::slot_title;
 use crate::media::TrackInfo;
-use crate::player::State;
+use crate::player::{Phase, State};
 
 const RESPONSE: f32 = 0.35;
 /// The rise's settle window: the spring is within its epsilon by then.
@@ -59,10 +60,8 @@ pub(super) fn confirmed(previous: &State, next: &State) -> bool {
 /// The controller is still starting `url`: a Connecting or Resolving snapshot
 /// whose exact request is that URL.
 fn start_in_progress(state: &State, url: &str) -> bool {
-    matches!(
-        state.phase,
-        crate::player::Phase::Connecting | crate::player::Phase::Resolving
-    ) && state.current_url.as_deref() == Some(url)
+    matches!(state.phase, Phase::Connecting | Phase::Resolving)
+        && state.current_url.as_deref() == Some(url)
 }
 
 /// A row title's bounds relative to the queue list's painted bounds.
@@ -118,12 +117,13 @@ struct Rise {
 /// The queue list's reserved gap behind removed front rows. A plain removal
 /// (the row menu's Remove, Clear queue) never holds space: the controller was
 /// not starting the row's URL, so the list closes it at once. Only a rotation
-/// holds the space until the confirming snapshot, then closes it along the rise.
+/// holds the space until the snapshot resolves the track, then closes it along
+/// the rise.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Gap {
     #[default]
     Closed,
-    /// The removed rows' space, held until the confirming snapshot.
+    /// The removed rows' space, held until the resolved snapshot.
     Held(f32),
     /// `offset` px when the close began, running down along the rise's spring.
     Closing { offset: f32, started: Instant },
@@ -164,8 +164,8 @@ impl RiseSample {
 }
 
 /// Observes one snapshot pair: a front row that leaves while the controller
-/// starts exactly its URL holds its space until the snapshot confirms the
-/// track it became; that confirmation starts the flight and the gap's close.
+/// starts exactly its URL holds its space until the Resolving snapshot shows
+/// the track it became; that snapshot starts the flight and the gap's close.
 #[derive(Default)]
 pub(super) struct Stage {
     pending: Option<Pending>,
@@ -173,7 +173,7 @@ pub(super) struct Stage {
     gap: Gap,
 }
 
-/// The front row that left the queue, awaiting its confirming snapshot.
+/// The front row that left the queue, awaiting its resolved snapshot.
 #[derive(Clone)]
 struct Pending {
     url: String,
@@ -206,27 +206,22 @@ impl Stage {
             // gap has not closed yet and adds the new row's height to it.
             self.gap = Gap::Held(self.offset(now) + gap_height(compact));
         }
-        if confirmed(previous, next) {
-            let risen = self
+        if next.phase == Phase::Resolving && next.track.is_some() {
+            let row = self
                 .pending
                 .take()
                 .filter(|row| next.current_url.as_deref() == Some(row.url.as_str()));
-            let title = slot_title(next, remembered);
-            let old = slot_title(previous, remembered);
-            if old != title {
-                let origin = match (risen.and_then(|row| row.origin), painted.queue_list.get()) {
-                    (Some(relative), Some(list)) => Origin::Row(placed_in(relative, list)),
-                    _ => Origin::Slot,
-                };
-                self.rise = Some(Rise {
-                    title,
-                    old: Some(old),
-                    flight: Flight::Flying {
-                        origin,
-                        started: now,
-                    },
-                });
+            let origin = match (row.and_then(|row| row.origin), painted.queue_list.get()) {
+                (Some(relative), Some(list)) => Origin::Row(placed_in(relative, list)),
+                _ => Origin::Slot,
+            };
+            self.start_rise(previous, next, remembered, origin, now);
+            self.begin_close(now);
+        } else if confirmed(previous, next) {
+            if previous.phase != Phase::Resolving {
+                self.start_rise(previous, next, remembered, Origin::Slot, now);
             }
+            self.pending = None;
             self.begin_close(now);
         } else if next.visible_track().is_none()
             && let Some(rise) = self.rise.as_mut()
@@ -257,8 +252,30 @@ impl Stage {
         }
     }
 
+    fn start_rise(
+        &mut self,
+        previous: &State,
+        next: &State,
+        remembered: Option<&TrackInfo>,
+        origin: Origin,
+        now: Instant,
+    ) {
+        let title = slot_title(next, remembered);
+        let old = slot_title(previous, remembered);
+        if old != title {
+            self.rise = Some(Rise {
+                title,
+                old: Some(old),
+                flight: Flight::Flying {
+                    origin,
+                    started: now,
+                },
+            });
+        }
+    }
+
     /// The gap the queue list still holds open, in px: held while a start is
-    /// unconfirmed, closing behind the rise once it confirmed.
+    /// unresolved, closing behind the rise once the track resolved.
     pub(super) fn held_offset(&self) -> Option<f32> {
         match self.gap {
             Gap::Held(offset) => Some(offset),
@@ -266,16 +283,13 @@ impl Stage {
         }
     }
 
-    /// Starts closing whatever the list holds; never snaps.
+    /// Starts closing whatever the list holds; never snaps or restarts a close.
     fn begin_close(&mut self, now: Instant) {
-        match self.gap {
-            Gap::Closed => {}
-            Gap::Held(_) | Gap::Closing { .. } => {
-                self.gap = Gap::Closing {
-                    offset: self.offset(now),
-                    started: now,
-                };
-            }
+        if let Gap::Held(offset) = self.gap {
+            self.gap = Gap::Closing {
+                offset,
+                started: now,
+            };
         }
     }
 

@@ -16,8 +16,8 @@ use crate::style::{self, display_font_family, tnum};
 
 use super::phase::StageWord;
 use super::{
-    CHANNEL_ROW, ROUTE_ROW, ROW_GAP, SEEK_ROW, SLOT_GAP, StagePhase, StateMark, TIMES_ROW,
-    TITLE_GAP, WORD_GAP,
+    CHANNEL_ROW, Listening, ROUTE_ROW, ROW_GAP, SEEK_ROW, SLOT_GAP, StagePhase, StateMark,
+    TIMES_ROW, TITLE_GAP, WORD_GAP,
 };
 
 impl PlayerApp {
@@ -273,12 +273,10 @@ impl PlayerApp {
         let bounds = rise.overlay_bounds()?;
         let (title_size, title_line) = heading_scale(window);
         let theme = cx.theme();
-        // The flight settles on the same colour the slot will show at rest.
-        let color = self.frame.settle(
-            self.state.track_id,
-            theme.muted_foreground,
-            theme.foreground,
-        );
+        let color = match self.listening() {
+            Listening::Stage(phase) => self.stage_title(phase, theme).1,
+            _ => theme.muted_foreground,
+        };
         Some(
             div()
                 .id("rise-overlay")
