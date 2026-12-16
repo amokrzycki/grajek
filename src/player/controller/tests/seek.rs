@@ -450,7 +450,7 @@ async fn genuinely_unresponsive_driver_is_still_bounded() -> Result<()> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn failed_range_end_never_repeats_or_rotates_and_only_opt_in_recovery_advances() -> Result<()>
+async fn failed_range_end_recovers_same_track_without_repeating_or_rotating_the_queue() -> Result<()>
 {
     for repeat in [RepeatMode::Track, RepeatMode::Queue] {
         for continue_on_error in [false, true] {
@@ -463,6 +463,7 @@ async fn failed_range_end_never_repeats_or_rotates_and_only_opt_in_recovery_adva
             let mut current = active(&track);
             current.confirmed = true;
             current.recorded = true;
+            current.position = Duration::from_secs(30);
             controller.track = Some(current);
             controller
                 .track
@@ -481,11 +482,17 @@ async fn failed_range_end_never_repeats_or_rotates_and_only_opt_in_recovery_adva
                 !controller.apply(Some(Ok(ended))),
                 "failure must not request natural_end"
             );
-            assert_eq!(updates.borrow().phase, Phase::Error);
+            assert_eq!(updates.borrow().phase, Phase::Connecting);
             assert_eq!(updates.borrow().queue.len(), 1);
             assert!(updates.borrow().error.is_some());
             assert_eq!(fake.started(), 1);
-            assert_eq!(controller.scheduled.is_some(), continue_on_error);
+            assert!(matches!(
+                controller.scheduled,
+                Some((_, Scheduled::Rejoin(1)))
+            ));
+            let recovery = controller.recovery.as_ref().context("no recovery")?;
+            assert_eq!(recovery.request.url, A);
+            assert_eq!(recovery.position, Duration::from_secs(30));
         }
     }
     Ok(())

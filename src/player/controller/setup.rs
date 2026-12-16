@@ -49,6 +49,7 @@ impl<B: Backend> Controller<B> {
         };
         if self.setup_change != SetupChange::Discovery {
             self.left_voice = true;
+            self.recovery = None;
             self.scheduled = None;
             self.cancel_job().await;
             self.stop_track();

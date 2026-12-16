@@ -273,9 +273,9 @@ impl EventHandler for TrackEvents {
                 let outcome = match &state.playing {
                     PlayMode::Errored(error) => {
                         tracing::error!(%error, "Audio track failed");
-                        Outcome::Error(
-                            "Audio playback failed. Check media access and the logs.".into(),
-                        )
+                        Outcome::Error(format!(
+                            "Audio playback failed. Check media access and the logs. {error}"
+                        ))
                     }
                     PlayMode::End => Outcome::End,
                     _ => Outcome::Error(

@@ -12,6 +12,7 @@ use import::{ImportJob, import_result};
 use jobs::{Job, event as job_event};
 use playback::{Active, track_outcome};
 use queue::{TitleJob, title_result};
+use rejoin::InterruptedPlayback;
 use seek::{SeekJob, seek_result};
 use setup::SetupChange;
 
@@ -19,7 +20,7 @@ use crate::favorites::FavoriteResult;
 use crate::playlist::ImportStatus;
 use crate::queue::Queue;
 use crate::{discord::Health, store::Saved};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::{future::pending, sync::Arc, time::Duration};
 use tokio::{
     sync::{mpsc, watch},
@@ -66,6 +67,7 @@ pub(super) struct Controller<B: Backend> {
     failures: u8,
     failure_notice: Option<String>,
     scheduled: Option<(Instant, Scheduled)>,
+    recovery: Option<InterruptedPlayback>,
     rejoin_attempts: u8,
     left_voice: bool,
     title_job: Option<TitleJob>,
@@ -108,6 +110,7 @@ impl<B: Backend> Controller<B> {
             failures: 0,
             failure_notice: None,
             scheduled: None,
+            recovery: None,
             rejoin_attempts: 0,
             left_voice: false,
             title_job: None,
@@ -284,22 +287,7 @@ impl<B: Backend> Controller<B> {
                     self.advance().await;
                 }
             }
-            Scheduled::Rejoin(attempt) => {
-                if !self.gateway() {
-                    return;
-                }
-                self.backend.clear_error();
-                let backend = self.backend.clone();
-                self.job = Some(Job::Rejoin {
-                    task: tokio::spawn(async move {
-                        timeout(Duration::from_secs(40), backend.connect())
-                            .await
-                            .context("Voice recovery timed out.")??;
-                        Ok(())
-                    }),
-                    attempt,
-                });
-            }
+            Scheduled::Rejoin(attempt) => self.scheduled_rejoin(attempt),
             Scheduled::Idle => {
                 if self.job.is_some() || self.track.is_some() || !self.health.borrow().voice {
                     return;
@@ -322,6 +310,7 @@ impl<B: Backend> Controller<B> {
         loop {
             self.refresh_titles().await;
             if !self.left_voice
+                && self.recovery.is_none()
                 && self.scheduled.is_none()
                 && self.job.is_none()
                 && self.track.is_none()

@@ -13,6 +13,7 @@ pub(super) struct SeekJob {
     track_id: u64,
     target: Duration,
     next: Option<Duration>,
+    recovery: bool,
 }
 
 impl Drop for SeekJob {
@@ -52,6 +53,7 @@ impl<B: Backend> Controller<B> {
                 track_id,
                 target,
                 next: None,
+                recovery: false,
                 task: tokio::spawn(async move {
                     timeout(SEEK_TIMEOUT, handle.seek(target)).await
                         .context("Seeking timed out. This stream cannot be sought again; use Play URL to reopen it.")?
@@ -60,6 +62,48 @@ impl<B: Backend> Controller<B> {
             });
         }
         current.seek = SeekStatus::Pending(target);
+        self.sync();
+    }
+
+    pub(super) fn resume_seek(&mut self, track_id: u64, position: Duration) {
+        let Some(current) = self.track.as_ref() else {
+            return;
+        };
+        if current.id != track_id || position.is_zero() {
+            return;
+        }
+        let Some(target) =
+            seek_target(position, current.info.duration).filter(|target| !target.is_zero())
+        else {
+            self.failure_notice = Some(
+                "Playback resumed from the beginning because this stream cannot be sought.".into(),
+            );
+            self.sync();
+            return;
+        };
+        if !current.info.seekable {
+            self.failure_notice = Some(
+                "Playback resumed from the beginning because this stream cannot be sought.".into(),
+            );
+            self.sync();
+            return;
+        }
+        let handle = current.handle.clone();
+        self.seek_job = Some(SeekJob {
+            track_id,
+            target,
+            next: None,
+            recovery: true,
+            task: tokio::spawn(async move {
+                timeout(SEEK_TIMEOUT, handle.seek(target))
+                    .await
+                    .context("Seeking timed out.")?
+                    .context("This stream could not seek.")
+            }),
+        });
+        if let Some(current) = &mut self.track {
+            current.seek = SeekStatus::Pending(target);
+        }
         self.sync();
     }
 
@@ -72,6 +116,9 @@ impl<B: Backend> Controller<B> {
         };
         if job.track_id != current.id {
             return;
+        }
+        if job.recovery {
+            current.started = Instant::now();
         }
         match result
             .context("Seek task failed.")
@@ -90,7 +137,13 @@ impl<B: Backend> Controller<B> {
             }
             Err(error) => {
                 tracing::warn!(%error, "Seek failed");
-                current.seek = SeekStatus::Failed(error.to_string());
+                if job.recovery {
+                    current.seek = SeekStatus::Ready;
+                    self.failure_notice =
+                        Some("Playback resumed from the beginning because seeking failed.".into());
+                } else {
+                    current.seek = SeekStatus::Failed(error.to_string());
+                }
                 self.sync();
             }
         }

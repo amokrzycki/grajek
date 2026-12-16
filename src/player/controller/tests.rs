@@ -13,7 +13,7 @@ use crate::{
     queue::{Placement, QUEUE_LIMIT, QueueItem},
     store::SavedQueueItem,
 };
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use songbird::tracks::{ControlError, PlayMode, TrackResult, TrackState};
 use std::future::Future;
 use std::{
@@ -45,6 +45,8 @@ struct FakeTrack {
     dead: AtomicBool,
     stopped: AtomicBool,
     info_hung: AtomicBool,
+    seek_failing: AtomicBool,
+    seek_hanging: AtomicBool,
 }
 
 impl FakeTrack {
@@ -87,6 +89,12 @@ impl Handle for FakeHandle {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(position);
+        if self.0.seek_hanging.load(SeqCst) {
+            pending::<()>().await;
+        }
+        if self.0.seek_failing.load(SeqCst) {
+            return Err(ControlError::Finished);
+        }
         let reply = self
             .0
             .seek_reply
@@ -171,6 +179,8 @@ struct Fake {
     durationless: Mutex<HashSet<String>>,
     disconnect_hung: AtomicBool,
     disconnect_failing: AtomicBool,
+    seek_failing: AtomicBool,
+    seek_hanging: AtomicBool,
     playlist_reply: Mutex<Option<oneshot::Receiver<Result<crate::playlist::Playlist>>>>,
     playlist_calls: AtomicUsize,
     search_calls: Mutex<Option<mpsc::UnboundedSender<search::Call>>>,
@@ -208,6 +218,8 @@ impl Fake {
             durationless: Mutex::default(),
             disconnect_hung: AtomicBool::new(false),
             disconnect_failing: AtomicBool::new(false),
+            seek_failing: AtomicBool::new(false),
+            seek_hanging: AtomicBool::new(false),
             playlist_reply: Mutex::default(),
             playlist_calls: AtomicUsize::new(0),
             search_calls: Mutex::default(),
@@ -413,6 +425,8 @@ impl Backend for Fake {
             dead: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             info_hung: AtomicBool::new(false),
+            seek_failing: AtomicBool::new(self.seek_failing.load(SeqCst)),
+            seek_hanging: AtomicBool::new(self.seek_hanging.load(SeqCst)),
         });
         self.tracks
             .lock()
@@ -1649,7 +1663,7 @@ fn lose_voice(fake: &Fake, retry: bool) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn voice_recovery_restores_connectivity_without_restarting_audio() -> Result<()> {
+async fn voice_recovery_restores_connectivity_and_resumes_the_interrupted_track() -> Result<()> {
     let mut rig = Rig::new().await?;
     rig.enqueue(B).await?;
     rig.play(A).await?;
@@ -1657,24 +1671,32 @@ async fn voice_recovery_restores_connectivity_without_restarting_audio() -> Resu
     rig.fake.track(0)?.advance(1);
     rig.until(|s| s.phase == Phase::Playing).await?;
     lose_voice(&rig.fake, true);
-    rig.until(|s| s.phase == Phase::Error).await?;
+    rig.until(|s| s.phase == Phase::Connecting).await?;
     // Duplicate health updates cannot reset the delay or spawn another job.
     lose_voice(&rig.fake, true);
     let state = rig
-        .until(|s| s.phase == Phase::Ready && s.voice_connected)
+        .until(|s| s.phase == Phase::Playing && s.voice_connected)
         .await?;
-    assert!(state.error.is_some_and(|e| e.contains("Press Next")));
+    assert!(state.error.is_none());
     assert_eq!(rig.fake.connects.load(SeqCst), 1);
-    assert_eq!(rig.fake.requests(), [A]);
-    assert_eq!(rig.fake.started(), 1);
+    assert_eq!(rig.fake.requests(), [A, A]);
+    assert_eq!(rig.fake.started(), 2);
     assert_eq!(rig.queued(), [B]);
     assert!(rig.fake.track(0)?.stopped.load(SeqCst));
+    assert_eq!(
+        *rig.fake
+            .track(1)?
+            .seeks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner),
+        [Duration::from_secs(1)]
+    );
     rig.fake.track(0)?.end();
     rig.settle().await;
     assert_eq!(rig.queued(), [B]);
-    rig.send(Command::Next).await?;
-    rig.started(2).await?;
-    assert_eq!(rig.fake.track(1)?.title, B);
+    rig.fake.track(1)?.end();
+    rig.started(3).await?;
+    assert_eq!(rig.fake.track(2)?.title, B);
     Ok(())
 }
 
@@ -1928,7 +1950,8 @@ async fn a_terminal_event_cancels_pending_voice_recovery() -> Result<()> {
         rig.enqueue(B).await?;
         rig.fake.connect_mode.store(2, SeqCst);
         lose_voice(&rig.fake, true);
-        rig.until(|s| s.phase == Phase::Error).await?;
+        rig.until(|s| s.phase == Phase::Connecting && s.error.is_some())
+            .await?;
         if running {
             eventually(|| rig.fake.connects.load(SeqCst) == 1).await?;
         }
@@ -2626,7 +2649,7 @@ async fn leave_cancels_scheduled_skip_rejoin_and_inflight_rejoin() -> Result<()>
                 health.voice_error = Some("Transient voice failure".into());
             });
         }
-        rig.until(|s| s.phase == Phase::Error).await?;
+        rig.until(|s| s.error.is_some()).await?;
         if recovery == 2 {
             rig.fake.connect_mode.store(2, SeqCst);
             tokio::time::advance(Duration::from_secs(1)).await;
@@ -2747,6 +2770,7 @@ fn leave_voice_availability_follows_session_and_controller_state() {
 }
 
 mod playlist;
+mod recovery;
 
 #[tokio::test]
 async fn missing_components_in_a_playlist_are_a_prompt_request_and_preserve_playback() -> Result<()>

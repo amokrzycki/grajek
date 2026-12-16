@@ -33,7 +33,7 @@ pub(super) struct Active<H> {
     pub(super) outcome: watch::Receiver<Option<Outcome>>,
     pub(super) info: TrackInfo,
     pub(super) request: Request,
-    started: Instant,
+    pub(super) started: Instant,
     pub(super) last_info: Instant,
     /// Position has advanced at least once; Playing is not claimed before this.
     pub(super) confirmed: bool,
@@ -157,6 +157,7 @@ impl<B: Backend> Controller<B> {
     async fn start(&mut self, start: Start) {
         self.left_voice = false;
         self.scheduled = None;
+        self.recovery = None;
         self.cancel_job().await;
         self.stop_track();
         self.backend.clear_error();
@@ -358,6 +359,9 @@ impl<B: Backend> Controller<B> {
                 current.last_info = Instant::now();
                 match current.observe(&info) {
                     Observed::Changed => {
+                        if self.recovery.take().is_some() {
+                            self.rejoin_attempts = 0;
+                        }
                         let state = current.state(None);
                         // History records a video once it is really playing, not when yt-dlp succeeds.
                         let entry = (!current.recorded).then(|| {
