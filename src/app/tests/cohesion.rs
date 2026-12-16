@@ -1,4 +1,4 @@
-use super::support::{focused, tab_until};
+use super::support::{focused, results, settle, snapshot, tab_until};
 use super::*;
 
 #[gpui_kit::test]
@@ -377,4 +377,191 @@ fn keyboard_focus_paints_the_transport_inner_line_only_while_visible(cx: &mut Te
         !present(cx, window, "pause-resume-focus"),
         "pointer modality hides the keyboard line"
     );
+}
+
+/// The window's full tab cycle, as GPUI registers the stops: the spec order
+/// settings, route pill, heart, seek, Stop, play or pause, Next, the field and
+/// its trailing action, the collections, the rows, Playback, volume. Any stop
+/// the walk cannot name fails the test.
+fn walk_tab_cycle(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    view: &Entity<PlayerApp>,
+    expected: &[(&'static str, ElementId)],
+) {
+    let names: Vec<&'static str> = expected.iter().map(|(name, _)| *name).collect();
+    let mut seen: Vec<&'static str> = Vec::new();
+    for _ in 0..(names.len() + 4) {
+        let mut stop: Option<&'static str> = None;
+        act(cx, window, |window, cx| {
+            window.simulate_next_frame(cx);
+            window.render_frame(cx);
+            let (seek_focused, volume_focused) = {
+                let app = view.read(cx);
+                (
+                    app.progress_focus.contains_focused(window, cx),
+                    app.volume_focus.contains_focused(window, cx),
+                )
+            };
+            if seek_focused {
+                stop = Some("seek");
+            } else if volume_focused {
+                stop = Some("volume");
+            }
+            for (name, id) in expected {
+                if stop.is_none()
+                    && window
+                        .try_find(id.clone())
+                        .is_some_and(|element| element.focused() == Some(true))
+                {
+                    stop = Some(name);
+                }
+            }
+        });
+        let stop = stop.unwrap_or_else(|| unreachable!("the tab cycle reached an unknown stop"));
+        if seen.first().is_some_and(|first| *first == stop) && seen.len() > 1 {
+            break;
+        }
+        seen.push(stop);
+        act(cx, window, |window, cx| window.press("tab", cx));
+    }
+    let first = names
+        .iter()
+        .position(|name| *name == seen[0])
+        .unwrap_or_else(|| unreachable!("the cycle started on an unexpected stop"));
+    let rotated: Vec<&'static str> = names
+        .iter()
+        .cycle()
+        .skip(first)
+        .take(seen.len())
+        .copied()
+        .collect();
+    assert_eq!(seen, rotated, "the tab cycle follows the specified order");
+    assert_eq!(
+        seen.len(),
+        names.len(),
+        "the cycle covers every stop exactly once"
+    );
+}
+
+fn controls_above_lists() -> Vec<(&'static str, ElementId)> {
+    vec![
+        ("settings", ElementId::from("settings")),
+        ("route pill", ElementId::from("route-pill")),
+        ("heart", ElementId::from("now-playing-favorite")),
+        ("seek", ElementId::from("__seek")),
+        ("Stop", ElementId::from("stop")),
+        ("play or pause", ElementId::from("pause-resume")),
+        ("Next", ElementId::from("next")),
+        ("field", ElementId::from("url-editor")),
+        ("field action", ElementId::from("play")),
+    ]
+}
+
+fn footer_controls() -> Vec<(&'static str, ElementId)> {
+    vec![
+        ("Playback", ElementId::from("queue-options")),
+        ("volume", ElementId::from("__volume")),
+    ]
+}
+
+fn playing_with_queue() -> State {
+    let mut initial = playing(Phase::Playing, Some("Song"), 5);
+    initial.queue = with_lists(Phase::Ready, 2, 0).queue;
+    initial.current_url = Some("https://www.youtube.com/watch?v=00000000010".into());
+    initial
+}
+
+#[gpui_kit::test]
+fn tab_order_walks_the_specified_cycle(cx: &mut TestAppContext) {
+    let (window, view, _received, _states) = open(cx, playing_with_queue());
+    let mut expected = controls_above_lists();
+    expected.push(("collections", ElementId::from(("section-tab", 0_u64))));
+    expected.push(("queue row 10", ElementId::from(("queue-more", 10_u64))));
+    expected.push(("queue row 11", ElementId::from(("queue-more", 11_u64))));
+    expected.extend(footer_controls());
+    walk_tab_cycle(cx, window, &view, &expected);
+}
+
+#[gpui_kit::test]
+fn tab_order_with_search_open_keeps_results_after_the_controls(cx: &mut TestAppContext) {
+    let initial = playing_with_queue();
+    let (window, view, mut received, states) = open(cx, initial.clone());
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.input("Bach cello", cx);
+        window.press("enter", cx);
+    });
+    assert!(matches!(
+        received.try_recv(),
+        Ok(Command::Search { id: 1, query }) if query == "Bach cello"
+    ));
+    let mut found = snapshot(Phase::Playing, results());
+    found.track = initial.track.clone();
+    found.track_id = initial.track_id;
+    found.current_url = initial.current_url.clone();
+    found.queue = initial.queue;
+    states.send_replace(found);
+    settle(cx, window);
+    let mut expected = controls_above_lists();
+    expected.push(("search Back", ElementId::from("search-cancel")));
+    let rows = [
+        "search row 0",
+        "search row 1",
+        "search row 2",
+        "search row 3",
+        "search row 4",
+    ];
+    for (index, name) in rows.into_iter().enumerate() {
+        expected.push((name, ElementId::from(format!("search-row-{index}"))));
+    }
+    expected.extend(footer_controls());
+    walk_tab_cycle(cx, window, &view, &expected);
+}
+
+#[gpui_kit::test]
+fn tab_order_on_the_history_tab_walks_history_rows(cx: &mut TestAppContext) {
+    let mut initial = playing_with_queue();
+    initial.history = with_lists(Phase::Ready, 0, 2).history;
+    let (window, view, _, _) = open(cx, initial);
+    show(cx, &view, Section::History);
+    let mut expected = controls_above_lists();
+    expected.push(("collections", ElementId::from(("section-tab", 1_u64))));
+    expected.push(("history actions", ElementId::from("history-actions")));
+    expected.push((
+        "history row 0 play",
+        ElementId::from(("history-play", 0_usize)),
+    ));
+    expected.push((
+        "history row 0 more",
+        ElementId::from(("history-more", 0_usize)),
+    ));
+    expected.push((
+        "history row 1 play",
+        ElementId::from(("history-play", 1_usize)),
+    ));
+    expected.push((
+        "history row 1 more",
+        ElementId::from(("history-more", 1_usize)),
+    ));
+    expected.extend(footer_controls());
+    walk_tab_cycle(cx, window, &view, &expected);
+}
+
+#[gpui_kit::test]
+fn the_smallest_targets_keep_their_promised_sizes(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, _), _) = open_at(cx, with_lists(Phase::Ready, 2, 0), width, height);
+        let more = bounds(cx, window, ("queue-more", 10_u64));
+        assert!(
+            more.size.height >= px(24.),
+            "{width}: the row's More action keeps its 24 px target"
+        );
+        let trailing = bounds(cx, window, "play");
+        assert_eq!(
+            trailing.size.height,
+            crate::style::size::ROW,
+            "{width}: the field's trailing hit area stays the fixed row size"
+        );
+    }
 }

@@ -1,5 +1,5 @@
-//! The Playing indicator's motion state (decision D9): the dot pulses only
-//! while consecutive controller snapshots show the position advancing.
+//! The Playing indicator's motion state: the dot pulses only while consecutive
+//! controller snapshots show the position advancing.
 use std::time::{Duration, Instant};
 
 use gpui_kit::{Pixels, px};

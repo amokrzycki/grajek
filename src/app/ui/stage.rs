@@ -7,6 +7,7 @@ mod setup;
 mod tests;
 
 pub(in crate::app) use phase::remembered_track;
+pub(in crate::app) use phase::slot_title;
 
 use crate::player::{Phase, State};
 use gpui_kit::{

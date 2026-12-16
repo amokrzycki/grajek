@@ -53,8 +53,13 @@ impl PlayerApp {
 
 impl Render for PlayerApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The queue list and its first row record their bounds while this
+        // frame paints; unpainted entries never become flight origins or slots.
+        self.motion.painted.next_title.set(None);
+        self.motion.painted.queue_list.set(None);
         self.focus = ui::FocusPresentation::from_window(window);
         self.frame = self.motion_frame(window, cx);
+        self.motion.painted.slot.set(None);
         if self.components.check_pending {
             self.check_components(cx);
         }
@@ -121,9 +126,7 @@ impl Render for PlayerApp {
                     } else {
                         after_header
                     })
-                    .when(self.route_menu_open(), |region| {
-                        region.opacity(crate::style::DIM)
-                    })
+                    .when_some(self.dimmed(), Styled::opacity)
                     .child(self.composer(window, cx)),
             )
             .child(
@@ -136,6 +139,7 @@ impl Render for PlayerApp {
                     .child(self.sections(window, cx)),
             )
             .child(self.audio_footer(window, cx))
+            .children(self.rise_overlay(window, cx))
             .child(self.help.overlay.clone())
             .into_any_element()
     }

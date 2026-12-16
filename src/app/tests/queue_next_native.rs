@@ -24,7 +24,7 @@ pub(super) const CASES: [&str; 15] = [
 ];
 
 const LINK: &str = "https://youtu.be/aqz-KE-bpKQ";
-const NOTE: &str = "Repeat Track is on; press Next to play it.";
+const NOTE: &str = "Repeat Track is on. Press Next to play it.";
 
 pub(super) struct Fixture<'a> {
     pub view: &'a Entity<PlayerApp>,
@@ -350,8 +350,15 @@ pub(super) async fn drive_case(
     count
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "opt-in native evidence fails on any window error"
+)]
 pub(super) fn full_case(base: &State, fixture: &Fixture<'_>, cx: &mut AsyncApp) {
     let ids: Vec<u64> = base.queue.iter().map(|item| item.id).collect();
+    fixture.input_focus(cx);
+    cx.update_window(fixture.window, |_, window, cx| window.input(LINK, cx))
+        .expect("type a link for the insertion capsules");
     assert!(
         fixture.disabled(cx, "enqueue-next"),
         "no free slot for Queue next"

@@ -1,18 +1,18 @@
 //! Phase presentation: the title, mark and state word each snapshot phase confirms.
-use gpui_kit::Hsla;
 use gpui_kit::component::Theme;
+use gpui_kit::{Hsla, SharedString};
 
 use crate::media::TrackInfo;
 use crate::player::{Phase, State};
 use crate::style;
 
 use super::super::PlayerApp;
-use super::{StagePhase, StateMark};
+use super::{Listening, StagePhase, StateMark, listening};
 use crate::app::motion::{DotSample, REST_SIZE};
 
 impl StagePhase {
     /// The title shown while the snapshot confirms no track for this phase.
-    pub(super) fn fallback_title(self) -> &'static str {
+    pub(in crate::app) fn fallback_title(self) -> &'static str {
         match self {
             Self::Ready => "Ready to play",
             Self::Initializing => "Starting Grajek…",
@@ -78,28 +78,52 @@ pub(super) struct StageWord {
     pub(super) color: Hsla,
 }
 
-impl PlayerApp {
-    /// The metadata the card can name in this phase; the closing phases hold
-    /// the last confirmed track instead.
-    pub(super) fn stage_track(&self, phase: StagePhase) -> Option<&TrackInfo> {
-        match phase {
-            StagePhase::Playing
-            | StagePhase::Paused
-            | StagePhase::Joining
-            | StagePhase::Preparing => self.state.track.as_ref(),
-            StagePhase::Stopping | StagePhase::Leaving | StagePhase::Error => {
-                self.last_track.as_ref()
-            }
-            StagePhase::Ready | StagePhase::Initializing => None,
+/// The metadata the card names in a phase; the closing phases hold the last
+/// confirmed track instead.
+pub(in crate::app) fn track_for_phase<'a>(
+    phase: StagePhase,
+    state: &'a State,
+    remembered: Option<&'a TrackInfo>,
+) -> Option<&'a TrackInfo> {
+    match phase {
+        StagePhase::Playing | StagePhase::Paused | StagePhase::Joining | StagePhase::Preparing => {
+            state.track.as_ref()
         }
+        StagePhase::Stopping | StagePhase::Leaving | StagePhase::Error => remembered,
+        StagePhase::Ready | StagePhase::Initializing => None,
+    }
+}
+
+/// The title the slot shows in a phase: the track's own title when known,
+/// else the phase's fallback text.
+pub(in crate::app) fn title_for_phase(
+    phase: StagePhase,
+    state: &State,
+    remembered: Option<&TrackInfo>,
+) -> String {
+    track_for_phase(phase, state, remembered)
+        .and_then(|track| track.title.clone())
+        .unwrap_or_else(|| phase.fallback_title().into())
+}
+
+/// The title the stage card's slot shows for a snapshot, deriving its phase.
+pub(in crate::app) fn slot_title(state: &State, remembered: Option<&TrackInfo>) -> SharedString {
+    let phase = match listening(state) {
+        Listening::Stage(phase) => phase,
+        Listening::Nothing => StagePhase::Ready,
+        Listening::Setup => StagePhase::Initializing,
+    };
+    title_for_phase(phase, state, remembered).into()
+}
+
+impl PlayerApp {
+    pub(super) fn stage_track(&self, phase: StagePhase) -> Option<&TrackInfo> {
+        track_for_phase(phase, &self.state, self.last_track.as_ref())
     }
 
     pub(super) fn stage_title(&self, phase: StagePhase, theme: &Theme) -> (String, Hsla) {
         let muted = theme.muted_foreground;
-        let title = self
-            .stage_track(phase)
-            .and_then(|track| track.title.clone())
-            .unwrap_or_else(|| phase.fallback_title().into());
+        let title = title_for_phase(phase, &self.state, self.last_track.as_ref());
         let resting = match phase {
             StagePhase::Playing => self
                 .frame

@@ -207,6 +207,24 @@ impl Fixture<'_> {
         self.ui(cx, |window, _| window.try_find(id).is_some())
     }
 
+    #[expect(
+        clippy::future_not_send,
+        reason = "native foreground scripts hold non-Send GPUI handles"
+    )]
+    async fn seen(&self, cx: &mut AsyncApp, id: ElementId, expected: bool) {
+        for _ in 0..10 {
+            let drawn = self.ui(cx, |window, cx| {
+                window.render_frame(cx);
+                window.try_find(id.clone()).is_some()
+            });
+            if drawn == expected {
+                return;
+            }
+            self.executor.timer(Duration::from_millis(50)).await;
+        }
+        assert_eq!(self.present(cx, id), expected);
+    }
+
     fn disabled(&self, cx: &mut AsyncApp, id: impl Into<ElementId>) -> bool {
         let id = id.into();
         self.ui(cx, |window, _| {
@@ -388,25 +406,26 @@ impl Fixture<'_> {
                         Section::Queue
                     },
                 );
+                let saved_row = state.queue[1].id;
                 let url = if history {
                     state.history[0].url.clone()
                 } else {
-                    state.queue[0].url.clone()
+                    state.queue[1].url.clone()
                 };
                 let trigger: ElementId = if history {
                     ("history-more", 0_usize).into()
                 } else {
-                    ("queue-more", state.queue[0].id).into()
+                    ("queue-more", saved_row).into()
                 };
                 let action: ElementId = if history {
                     ("history-favorite", 0_usize).into()
                 } else {
-                    ("queue-favorite", state.queue[0].id).into()
+                    ("queue-favorite", saved_row).into()
                 };
                 let saved: ElementId = if history {
                     ("history-saved", 0_usize).into()
                 } else {
-                    ("queue-saved", state.queue[0].id).into()
+                    ("queue-saved", saved_row).into()
                 };
                 for desired in [true, false] {
                     self.click(cx, trigger.clone());
@@ -418,10 +437,10 @@ impl Fixture<'_> {
                         ]
                     } else {
                         vec![
-                            ("queue-next", state.queue[0].id).into(),
-                            ("queue-up", state.queue[0].id).into(),
-                            ("queue-down", state.queue[0].id).into(),
-                            ("queue-remove", state.queue[0].id).into(),
+                            ("queue-next", saved_row).into(),
+                            ("queue-up", saved_row).into(),
+                            ("queue-down", saved_row).into(),
+                            ("queue-remove", saved_row).into(),
                         ]
                     } {
                         assert!(
@@ -440,16 +459,20 @@ impl Fixture<'_> {
                     );
                     self.click(cx, action.clone());
                     let id = self.membership(&url, desired);
-                    assert_eq!(
-                        self.present(cx, saved.clone()),
-                        !desired,
-                        "no optimistic row membership"
-                    );
+                    self.seen(cx, saved.clone(), if history { false } else { !desired })
+                        .await;
                     Self::answer(&mut state, id, &url, desired);
                     self.publish(&state).await;
-                    assert_eq!(self.present(cx, saved.clone()), desired);
+                    self.seen(cx, saved.clone(), if history { false } else { desired })
+                        .await;
+                    if history {
+                        assert!(
+                            !self.present(cx, saved.clone()),
+                            "history rows do not label saved tracks"
+                        );
+                    }
                 }
-                self.record(name, "Existing More actions and geometry retained; Save/Remove use captured row URL; Saved indicator changes only on matching scripted acknowledgement.");
+                self.record(name, "Existing More actions and geometry retained; Save/Remove use captured row URL; the queue row's Saved indicator changes only on matching scripted acknowledgement, and history rows never label saved tracks.");
             }
             "fav-search" => {
                 self.search(name, &mut state, cx).await;
@@ -731,7 +754,10 @@ impl Fixture<'_> {
         self.no_commands();
         *state = super::native_search::snapshot("search-results", state.clone(), search_id);
         self.publish(state).await;
-        assert!(self.disabled(cx, "search-favorite"));
+        assert!(
+            !self.present(cx, "search-favorite"),
+            "search actions wait for a selected row"
+        );
         self.click(cx, "search-row-0");
         let url = "https://www.youtube.com/watch?v=aaaaaaaaaa0";
         for saved in [true, false] {
@@ -754,10 +780,16 @@ impl Fixture<'_> {
             assert_eq!(video_id, "aaaaaaaaaa0");
             assert_eq!(desired, saved);
             self.no_commands();
-            assert_eq!(self.present(cx, "search-saved"), !saved);
+            assert!(
+                self.label(cx, "search-favorite").starts_with(if saved {
+                    "Save"
+                } else {
+                    "Remove"
+                }),
+                "pending label stays the confirmed state"
+            );
             Self::answer(state, id, url, saved);
             self.publish(state).await;
-            assert_eq!(self.present(cx, "search-saved"), saved);
             assert!(self.label(cx, "search-favorite").starts_with(if saved {
                 "Remove"
             } else {

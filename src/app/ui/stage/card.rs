@@ -10,13 +10,14 @@ use std::time::Duration;
 
 use crate::app::PlayerApp;
 use crate::app::fmt::{compact, format_remaining, heading_scale, stage_clock};
+use crate::app::motion::RiseLook;
 use crate::app::ui::help::HelpExt;
 use crate::style::{self, display_font_family, tnum};
 
 use super::phase::StageWord;
 use super::{
-    CHANNEL_ROW, ROUTE_ROW, ROW_GAP, SEEK_ROW, SLOT_GAP, StagePhase, StateMark, TIMES_ROW,
-    TITLE_GAP, WORD_GAP,
+    CHANNEL_ROW, Listening, ROUTE_ROW, ROW_GAP, SEEK_ROW, SLOT_GAP, StagePhase, StateMark,
+    TIMES_ROW, TITLE_GAP, WORD_GAP,
 };
 
 impl PlayerApp {
@@ -35,7 +36,7 @@ impl PlayerApp {
         div()
             .flex()
             .flex_col()
-            .when(self.route_menu_open(), |body| body.opacity(style::DIM))
+            .when_some(self.dimmed(), Styled::opacity)
     }
 
     fn route_row(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
@@ -146,8 +147,6 @@ impl PlayerApp {
         cx: &Context<Self>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         let theme = cx.theme();
-        let (title_size, title_line) = heading_scale(window);
-        let (title, title_color) = self.stage_title(phase, theme);
         let word = self.stage_word(phase, theme);
         let track = self.stage_track(phase);
         let channel = track.and_then(|track| track.channel.clone());
@@ -179,31 +178,7 @@ impl PlayerApp {
             .child(self.route_row(window, cx))
             .child(
                 self.card_body()
-                    .child(
-                        div()
-                            .mt(TITLE_GAP)
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .id("title")
-                                    .flex_1()
-                                    .min_w_0()
-                                    .line_clamp(2)
-                                    .min_h(title_line * 2.)
-                                    .text_size(title_size)
-                                    .line_height(title_line)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .when_some(display_font_family(), Styled::font_family)
-                                    .text_color(title_color)
-                                    .child(title.clone())
-                                    .aria_label(title.clone())
-                                    .help(title, &self.help)
-                                    .test_support(),
-                            ),
-                    )
+                    .child(self.stage_title_row(phase, window, cx))
                     .child(channel_row)
                     .child(
                         div()
@@ -224,6 +199,101 @@ impl PlayerApp {
                             .child(self.controls(window, cx)),
                     ),
             )
+    }
+
+    /// The title slot. While the rise flies, the slot fades the old title out;
+    /// reduced motion crossfades old and new inside the slot. The accessible
+    /// name is always the confirmed title.
+    fn stage_title_row(
+        &self,
+        phase: StagePhase,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let (title, title_color) = self.stage_title(phase, theme);
+        let (title_size, title_line) = heading_scale(window);
+        let slot = div()
+            .id("title")
+            .flex_1()
+            .min_w_0()
+            .line_clamp(2)
+            .min_h(title_line * 2.)
+            .text_size(title_size)
+            .line_height(title_line)
+            .font_weight(FontWeight::SEMIBOLD)
+            .when_some(display_font_family(), Styled::font_family)
+            .text_color(title_color)
+            .aria_label(title.clone())
+            .help(title.clone(), &self.help)
+            .child(crate::app::motion::bounds_probe(
+                self.motion.painted.slot.clone(),
+            ))
+            .test_support();
+        let slot = match self
+            .frame
+            .rise
+            .as_ref()
+            .map(|rise| (&rise.look, rise.old.as_deref()))
+        {
+            None | Some((RiseLook::Fade { .. }, _)) => slot.child(title),
+            Some((RiseLook::Flight { old_opacity, .. }, old)) => slot
+                .opacity(*old_opacity)
+                .children(old.map(|old| div().child(old.to_string()))),
+            Some((RiseLook::Crossfade { progress }, old)) => slot
+                .relative()
+                .child(div().opacity(*progress).child(title))
+                .children(old.map(|old| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .opacity(1.0 - *progress)
+                        .child(old.to_string())
+                })),
+        };
+        div()
+            .mt(TITLE_GAP)
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .child(slot)
+    }
+
+    /// The rise's flying title, painted over every surface between the slot and
+    /// the risen row. Mounted last in the window, so nothing paints over it.
+    pub(in crate::app) fn rise_overlay(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<gpui_kit::AnyElement> {
+        let rise = self.frame.rise.clone()?;
+        let bounds = rise.overlay_bounds()?;
+        let (title_size, title_line) = heading_scale(window);
+        let theme = cx.theme();
+        let color = match self.listening() {
+            Listening::Stage(phase) => self.stage_title(phase, theme).1,
+            _ => theme.muted_foreground,
+        };
+        Some(
+            div()
+                .id("rise-overlay")
+                .absolute()
+                .top(bounds.top())
+                .left(bounds.left())
+                .w(bounds.size.width)
+                .line_clamp(2)
+                .text_size(title_size)
+                .line_height(title_line)
+                .font_weight(FontWeight::SEMIBOLD)
+                .when_some(display_font_family(), Styled::font_family)
+                .text_color(color)
+                .child(rise.title)
+                .test_support()
+                .into_any_element(),
+        )
     }
 
     fn times_row(

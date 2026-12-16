@@ -104,6 +104,8 @@ pub struct PlayerApp {
     /// Only a new confirmed action or status kind restarts the row entrance.
     shown_status: Option<composer::StatusKey>,
     shown_view: Option<bool>,
+    /// The popup the last render showed, so an open or close starts its motion.
+    shown_popup: Option<Popup>,
     /// Prevent duplicate input while keeping the authoritative playback snapshot visible.
     pending: Option<Pending>,
     transport_seq: u64,
@@ -161,6 +163,12 @@ impl PlayerApp {
         });
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder(Self::link_placeholder(window)));
+        // The kit's Input stores a tab index without applying it; the editor's
+        // own handle carries the field's place in the cycle.
+        input
+            .read(cx)
+            .focus_handle(cx)
+            .tab_index(ui::focus::order::FIELD);
         window.focus(&token.read(cx).focus_handle(cx), cx);
         let volume = cx.new(|_| {
             SliderState::new()
@@ -268,7 +276,7 @@ impl PlayerApp {
             local_hint: None,
             retired_import: None,
             volume,
-            volume_focus: cx.focus_handle(),
+            volume_focus: cx.focus_handle().tab_index(ui::focus::order::VOLUME),
             progress,
             progress_focus: cx.focus_handle(),
             progress_gesture: None,
@@ -288,6 +296,7 @@ impl PlayerApp {
             shown_notice,
             shown_status: Option::<StatusKey>::None,
             shown_view: None,
+            shown_popup: None,
             pending: None,
             transport_seq,
             queue_scroll: ListNavigation::new(),
@@ -356,9 +365,16 @@ impl PlayerApp {
             self.retired_import = None;
         }
         let now = cx.background_executor().now();
-        self.motion.observe(&self.state, &state, now);
+        let remembered = remembered_track(self.last_track.as_ref(), &self.state, &state);
+        self.motion.observe(
+            &self.state,
+            &state,
+            now,
+            fmt::compact(window),
+            remembered.as_ref(),
+        );
         self.observe_callouts(&state, now);
-        self.last_track = remembered_track(self.last_track.as_ref(), &self.state, &state);
+        self.last_track = remembered;
         self.state = state;
         if let Some(resolution) = &resolution {
             self.finish_enqueue(resolution, window, cx);

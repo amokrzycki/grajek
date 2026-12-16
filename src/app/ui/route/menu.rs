@@ -178,7 +178,7 @@ impl PlayerApp {
                 self.route_menu_content(window, cx),
                 "route-menu-enter",
                 ROUTE_SLIDE,
-                cx,
+                self.frame.menu_fade(),
             ))
             .into_any_element()
     }

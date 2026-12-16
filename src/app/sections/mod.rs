@@ -63,6 +63,16 @@ impl Section {
     pub(super) fn from_index(index: usize) -> Self {
         Self::ALL.get(index).copied().unwrap_or(Self::Queue)
     }
+
+    /// The gap the queue list still holds open behind a risen Next row, in px:
+    /// closing behind the confirmed rise, or reserved while a start has not
+    /// confirmed yet. No other collection reserves one.
+    pub(super) fn risen_gap(self, app: &PlayerApp) -> Option<f32> {
+        match self {
+            Self::Queue => app.frame.gap.or_else(|| app.motion.queue_gap()),
+            _ => None,
+        }
+    }
 }
 
 impl PlayerApp {

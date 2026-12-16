@@ -2,6 +2,7 @@
 
 use gpui_kit::Focusable;
 use gpui_kit::component::ActiveTheme;
+use gpui_kit::prelude::FluentBuilder;
 use std::collections::HashMap;
 
 use gpui_kit::component::scroll::ScrollableElement;
@@ -47,9 +48,7 @@ impl ListNavigation {
         }
     }
 
-    fn sync(&mut self, ids: impl Iterator<Item = ElementId>, cx: &Context<PlayerApp>) {
-        let ids: Vec<_> = ids.collect();
-        // ponytail: Vec allocation unavoidable (Iterator consumed by comparison); sync fires only on state changes, not per-frame
+    fn sync(&mut self, ids: Vec<ElementId>, cx: &Context<PlayerApp>) {
         if self.rows.len() == ids.len() && self.rows.iter().map(|(id, _)| id).eq(ids.iter()) {
             return;
         }
@@ -119,6 +118,13 @@ impl Section {
             .bg(crate::style::group())
             .rounded(cx.theme().radius_lg)
             .py(px(2.));
+        let group = if self == Section::Queue {
+            group.child(crate::app::motion::bounds_probe(
+                app.motion.painted.queue_list.clone(),
+            ))
+        } else {
+            group
+        };
         if count == 0 {
             group
                 .test_support()
@@ -329,7 +335,7 @@ impl PlayerApp {
     pub(in crate::app) fn sync_lists(&mut self, cx: &Context<Self>) {
         for section in Section::ALL {
             let ids = section.row_ids(self);
-            section.navigation_mut(self).sync(ids.into_iter(), cx);
+            section.navigation_mut(self).sync(ids, cx);
         }
     }
 
@@ -341,6 +347,7 @@ impl PlayerApp {
         let view = cx.entity();
         let scroll = &section.navigation(self).state;
         let id = section.ids().scroll;
+        let gap = section.risen_gap(self);
         div()
             .id(id)
             .flex_1()
@@ -356,7 +363,8 @@ impl PlayerApp {
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .mr(px(16.)),
+                .mr(px(16.))
+                .when_some(gap, |list, offset| list.top(px(offset))),
             )
             .vertical_scrollbar(scroll)
             .test_support()

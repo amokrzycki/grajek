@@ -13,6 +13,7 @@ use gpui_kit::{
 use crate::style;
 
 use super::super::PlayerApp;
+use super::super::ui::focus::order;
 use super::Section;
 
 /// One segment's height and the row's height.
@@ -205,12 +206,12 @@ impl PlayerApp {
                     .line_height(px(16.))
                     .font_weight(FontWeight::NORMAL)
                     .font_features(crate::style::tnum())
-                    .text_color(style::tertiary())
+                    .text_color(style::detail())
                     .child(count)
                     .test_support()
             }))
             .test_support()
-            .track_focus(&focus.tab_stop(active))
+            .track_focus(&focus.tab_index(order::COLLECTIONS).tab_stop(active))
     }
 }
 
