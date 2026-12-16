@@ -265,7 +265,7 @@ pub fn tertiary() -> Hsla {
 
 /// Quiet metadata on hover and raised surfaces, where `tertiary` falls
 /// below the text ratio: queue ordinals, the Next row's timing line, tab
-/// counts, row durations, selected search durations and menu detail lines.
+/// counts, row durations and selected search durations.
 pub fn detail() -> Hsla {
     rgb(palette::DETAIL).into()
 }

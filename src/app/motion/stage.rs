@@ -65,23 +65,28 @@ fn start_in_progress(state: &State, url: &str) -> bool {
     ) && state.current_url.as_deref() == Some(url)
 }
 
-/// Where the confirmed track's title starts its flight.
+/// A row title's bounds relative to the queue list's painted bounds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ListRelative(Bounds<Pixels>);
+
+/// Where the confirmed track's title starts its flight, in window coordinates.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Origin {
-    /// The risen row's title, relative to the queue list's painted bounds.
+    /// The risen row's title at its window bounds.
     Row(Bounds<Pixels>),
     /// The slot itself, when no row was on screen to rise from.
     Slot,
 }
 
-fn relative_to(row: Bounds<Pixels>, list: Bounds<Pixels>) -> Bounds<Pixels> {
-    Bounds::new(
+fn relative_to(row: Bounds<Pixels>, list: Bounds<Pixels>) -> ListRelative {
+    ListRelative(Bounds::new(
         Point::new(row.left() - list.left(), row.top() - list.top()),
         row.size,
-    )
+    ))
 }
 
-fn placed_in(relative: Bounds<Pixels>, list: Bounds<Pixels>) -> Bounds<Pixels> {
+fn placed_in(relative: ListRelative, list: Bounds<Pixels>) -> Bounds<Pixels> {
+    let relative = relative.0;
     Bounds::new(
         Point::new(list.left() + relative.left(), list.top() + relative.top()),
         relative.size,
@@ -172,7 +177,7 @@ pub(super) struct Stage {
 #[derive(Clone)]
 struct Pending {
     url: String,
-    origin: Origin,
+    origin: Option<ListRelative>,
 }
 
 impl Stage {
@@ -190,8 +195,8 @@ impl Stage {
             && start_in_progress(next, &front.url)
         {
             let origin = match (painted.next_title.get(), painted.queue_list.get()) {
-                (Some(row), Some(list)) => Origin::Row(relative_to(row, list)),
-                _ => Origin::Slot,
+                (Some(row), Some(list)) => Some(relative_to(row, list)),
+                _ => None,
             };
             self.pending = Some(Pending {
                 url: front.url.clone(),
@@ -206,24 +211,22 @@ impl Stage {
                 .pending
                 .take()
                 .filter(|row| next.current_url.as_deref() == Some(row.url.as_str()));
-            let origin = match risen {
-                Some(row) => match (row.origin, painted.queue_list.get()) {
-                    (Origin::Row(relative), Some(list)) => Origin::Row(placed_in(relative, list)),
-                    _ => Origin::Slot,
-                },
-                None => Origin::Slot,
-            };
             let title = slot_title(next, remembered);
             let old = slot_title(previous, remembered);
-            let old = (old != title).then_some(old);
-            self.rise = Some(Rise {
-                title,
-                old,
-                flight: Flight::Flying {
-                    origin,
-                    started: now,
-                },
-            });
+            if old != title {
+                let origin = match (risen.and_then(|row| row.origin), painted.queue_list.get()) {
+                    (Some(relative), Some(list)) => Origin::Row(placed_in(relative, list)),
+                    _ => Origin::Slot,
+                };
+                self.rise = Some(Rise {
+                    title,
+                    old: Some(old),
+                    flight: Flight::Flying {
+                        origin,
+                        started: now,
+                    },
+                });
+            }
             self.begin_close(now);
         } else if next.visible_track().is_none()
             && let Some(rise) = self.rise.as_mut()
