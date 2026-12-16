@@ -89,7 +89,7 @@ impl Recovery {
         }
     }
 
-    pub(super) fn reset(&mut self) {
+    pub(super) fn clear_unless_left_voice(&mut self) {
         if !matches!(self, Self::LeftVoice) {
             *self = Self::Idle;
         }

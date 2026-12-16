@@ -316,6 +316,33 @@ async fn stream_failure_with_healthy_voice_resumes_without_rejoining() -> Result
 }
 
 #[tokio::test(start_paused = true)]
+async fn media_failure_during_an_outage_is_kept_for_resume() -> Result<()> {
+    let mut rig = Rig::new().await?;
+    rig.enqueue(B).await?;
+    rig.until(|state| state.queue.len() == 1).await?;
+    playing_at(&mut rig, 9).await?;
+    network_down(&rig.fake);
+    rig.fake
+        .track(0)?
+        .outcome
+        .send_replace(Some(Outcome::Error {
+            kind: FailureKind::Failed,
+            message: "Audio playback failed. Check media access and the logs.".into(),
+        }));
+    let waiting = rig.until(|state| state.phase == Phase::Connecting).await?;
+    assert_eq!(waiting.current_url.as_deref(), Some(A));
+    assert_eq!(rig.queued(), [B]);
+    network_up(&rig.fake);
+    let resumed = rig
+        .until(|state| state.phase == Phase::Playing && state.track.is_some())
+        .await?;
+    assert_eq!(resumed.position, Duration::from_secs(9));
+    assert_eq!(rig.fake.requests(), [A, A]);
+    assert_eq!(rig.queued(), [B]);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn resumed_track_failing_immediately_stops_after_the_attempt_limit() -> Result<()> {
     let mut rig = Rig::new().await?;
     rig.enqueue(B).await?;

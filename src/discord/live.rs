@@ -172,16 +172,15 @@ impl Backend for Live {
             .await
             .play_only(Track::from(resolved.input).volume(volume));
         let (sender, outcome) = watch::channel(None);
-        let health = self.health.subscribe();
         let registration = handle
             .add_event(
                 Event::Track(TrackEvent::End),
-                TrackEvents(sender.clone(), resolved.source.clone(), health.clone()),
+                TrackEvents(sender.clone(), resolved.source.clone()),
             )
             .and_then(|()| {
                 handle.add_event(
                     Event::Track(TrackEvent::Error),
-                    TrackEvents(sender, resolved.source.clone(), health),
+                    TrackEvents(sender, resolved.source.clone()),
                 )
             });
         if let Err(error) = registration {
@@ -263,25 +262,16 @@ pub(crate) fn source_state(
     state
 }
 
-struct TrackEvents(
-    watch::Sender<Option<Outcome>>,
-    Option<media::SourceControl>,
-    watch::Receiver<Health>,
-);
+struct TrackEvents(watch::Sender<Option<Outcome>>, Option<media::SourceControl>);
 
 fn failure_kind(
     error: Option<&songbird::tracks::PlayError>,
     source: Option<&media::SourceControl>,
-    health: &Health,
 ) -> FailureKind {
-    let unhealthy = !health.gateway || !health.voice || health.error().is_some();
-    let stream_read = source.is_some_and(media::SourceControl::failed)
-        || error
-            .is_some_and(|error| FailureKind::from_play_error(error) == FailureKind::Interrupted);
-    if unhealthy || stream_read {
+    if source.is_some_and(media::SourceControl::failed) {
         FailureKind::Interrupted
     } else {
-        FailureKind::Failed
+        error.map_or(FailureKind::Failed, FailureKind::from_play_error)
     }
 }
 
@@ -294,28 +284,18 @@ impl EventHandler for TrackEvents {
                 let outcome = match &state.playing {
                     PlayMode::Errored(error) => {
                         tracing::error!(%error, "Audio track failed");
-                        let kind = {
-                            let health = self.2.borrow();
-                            failure_kind(Some(error), self.1.as_ref(), &health)
-                        };
                         Outcome::Error {
-                            kind,
+                            kind: failure_kind(Some(error), self.1.as_ref()),
                             message: "Audio playback failed. Check media access and the logs."
                                 .into(),
                         }
                     }
                     PlayMode::End => Outcome::End,
-                    _ => {
-                        let kind = {
-                            let health = self.2.borrow();
-                            failure_kind(None, self.1.as_ref(), &health)
-                        };
-                        Outcome::Error {
-                            kind,
-                            message: "Audio track terminated unexpectedly. Press Next or Play URL."
-                                .into(),
-                        }
-                    }
+                    _ => Outcome::Error {
+                        kind: failure_kind(None, self.1.as_ref()),
+                        message: "Audio track terminated unexpectedly. Press Next or Play URL."
+                            .into(),
+                    },
                 };
                 // Error and End may both arrive; a late End must never erase a failure.
                 self.0.send_if_modified(|current| {
@@ -334,10 +314,7 @@ impl EventHandler for TrackEvents {
 #[cfg(test)]
 mod tests {
     use super::{TrackEvents, source_state};
-    use crate::{
-        discord::Health,
-        player::{FailureKind, Outcome, volume_factor},
-    };
+    use crate::player::{FailureKind, Outcome, volume_factor};
     use songbird::{
         Driver, EventContext, EventHandler,
         tracks::{PlayMode, Track},
@@ -345,21 +322,11 @@ mod tests {
     use std::sync::Arc;
     use tokio::sync::watch;
 
-    fn healthy() -> Health {
-        Health {
-            gateway: true,
-            voice: true,
-            ..Default::default()
-        }
-    }
-
     fn events(
-        health: Health,
         source: Option<crate::media::SourceControl>,
     ) -> (TrackEvents, watch::Receiver<Option<Outcome>>) {
         let (sender, receiver) = watch::channel(None);
-        let (health, _) = watch::channel(health);
-        (TrackEvents(sender, source, health.subscribe()), receiver)
+        (TrackEvents(sender, source), receiver)
     }
 
     fn errored(error: songbird::tracks::PlayError) -> songbird::tracks::TrackState {
@@ -373,7 +340,7 @@ mod tests {
     async fn decode_error_is_reported_by_both_terminal_events() {
         let mut driver = Driver::new(songbird::Config::default());
         let handle = driver.play_only_input(Vec::<u8>::new().into());
-        let (handler, receiver) = events(healthy(), None);
+        let (handler, receiver) = events(None);
         let state = errored(songbird::tracks::PlayError::Decode(Arc::new(
             symphonia::core::errors::Error::DecodeError("invalid packet"),
         )));
@@ -406,14 +373,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn unhealthy_health_marks_even_a_decode_failure_as_interrupted() {
+    async fn stream_io_error_is_an_interruption() {
         let mut driver = Driver::new(songbird::Config::default());
         let handle = driver.play_only_input(Vec::<u8>::new().into());
-        let mut health = healthy();
-        health.gateway = false;
-        let (handler, receiver) = events(health, None);
+        let (handler, receiver) = events(None);
         let state = errored(songbird::tracks::PlayError::Decode(Arc::new(
-            symphonia::core::errors::Error::DecodeError("invalid packet"),
+            symphonia::core::errors::Error::IoError(std::io::Error::other("connection reset")),
         )));
         handler
             .act(&EventContext::Track(&[(&state, &handle)]))
@@ -452,7 +417,7 @@ mod tests {
         );
         let mut driver = Driver::new(songbird::Config::default());
         let handle = driver.play_only_input(Vec::<u8>::new().into());
-        let (handler, receiver) = events(healthy(), Some(source));
+        let (handler, receiver) = events(Some(source));
         handler
             .act(&EventContext::Track(&[(&ended, &handle)]))
             .await;

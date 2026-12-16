@@ -157,9 +157,8 @@ impl<B: Backend> Controller<B> {
         self.cancel_job().await;
         if !current.gateway
             && let Some(attempt) = in_flight_rejoin
-            && attempt == self.recovery.attempts()
         {
-            self.recovery.set_attempts(attempt.saturating_sub(1));
+            self.recovery.rollback_attempt(attempt);
         }
         self.stop_track();
         self.failure_notice = None;
@@ -211,7 +210,7 @@ impl<B: Backend> Controller<B> {
 
     /// Cancels pending work and the active track. The queue is kept and nothing advances.
     pub(super) async fn stop(&mut self) {
-        self.recovery.reset();
+        self.recovery.clear_unless_left_voice();
         self.scheduled = None;
         self.failure_notice = None;
         self.publish(Phase::Stopping, None);
