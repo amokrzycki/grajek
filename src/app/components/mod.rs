@@ -1,7 +1,7 @@
 mod update;
 mod view;
 
-pub(in crate::app) use update::RemoteCheck;
+pub(in crate::app) use update::{RemoteCheck, update_check_visible};
 
 use crate::media::components::{
     self, Need,

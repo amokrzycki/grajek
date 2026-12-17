@@ -293,3 +293,27 @@ fn available_update_offers_existing_download_action(cx: &mut TestAppContext) {
         assert!(action.takes_accent());
     });
 }
+
+#[gpui_kit::test]
+fn available_update_takes_the_settings_accent_action(cx: &mut TestAppContext) {
+    let ((window, app, _commands, _), _) = open_full(cx, State::default());
+    app.update(cx, |app, cx| {
+        app.settings_open = true;
+        app.components.reports = reports()
+            .into_iter()
+            .map(|mut report| {
+                report.state = ComponentState::Ready;
+                report
+            })
+            .collect();
+        app.components.remote = RemoteCheck::Available {
+            ytdlp: "2099.1.1".into(),
+            deno: "2.9.8".into(),
+        };
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(text(cx, window, "manage-components"), "Update");
+    assert!(cx.update(|cx| app.read(cx).components_action().takes_accent()));
+    assert!(present(cx, window, "connect-token"));
+}

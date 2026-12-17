@@ -12,22 +12,18 @@ use crate::media::{
     components::{self, download::Progress, status::ComponentState, system_override},
 };
 
-use crate::app::ui::escape;
+use super::ComponentsAction;
 use super::PlayerApp;
-use super::update::{RemoteCheck, update_check_visible};
+use crate::app::ui::escape;
 
 impl PlayerApp {
     pub(in crate::app) fn component_rows(&self, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let mut rows = div().flex().flex_col().gap_3();
+        let mut rows = div().flex().flex_col().gap_2();
         for report in &self.components.reports {
             let name = match report.tool {
                 Tool::YtDlp => "yt-dlp",
                 Tool::Deno => "Deno",
-            };
-            let description = match report.tool {
-                Tool::YtDlp => "Finds YouTube audio and playlist information",
-                Tool::Deno => "Runs the JavaScript needed by YouTube",
             };
             let id = match report.tool {
                 Tool::YtDlp => "component-yt-dlp",
@@ -43,10 +39,11 @@ impl PlayerApp {
                 .gap_1()
                 .child(
                     div()
+                        .h(px(40.))
                         .flex()
-                        .justify_between()
+                        .items_center()
                         .gap_2()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                        .child(div().flex_1().min_w_0().truncate().child(name))
                         .child(
                             div()
                                 .text_size(px(12.))
@@ -59,12 +56,6 @@ impl PlayerApp {
                                 })
                                 .child(report.state.label()),
                         ),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme.muted_foreground)
-                        .child(description),
                 );
             if let ComponentState::NeedsRepair(reason) = &report.state {
                 row = row.child(
@@ -77,47 +68,6 @@ impl PlayerApp {
             rows = rows.child(row);
         }
         rows.into_any_element()
-    }
-
-    fn component_update_row(&self, cx: &Context<Self>) -> AnyElement {
-        let theme = cx.theme();
-        let tools = components::tools();
-        if !update_check_visible(tools.mode, tools.need(), system_override()) {
-            return div()
-                .id("components-update-status")
-                .text_size(px(12.))
-                .text_color(theme.muted_foreground)
-                .child("System tools are updated outside Grajek.")
-                .into_any_element();
-        }
-        let checking = matches!(self.components.remote, RemoteCheck::Checking { .. });
-        let mut row = div().flex().flex_col().items_start().gap_1().child(
-            self.focus
-                .button("components-update-check")
-                .ghost()
-                .disabled(self.components.busy() || checking)
-                .label("Check for component updates")
-                .on_click(cx.listener(|this, _, _, cx| this.check_component_updates(cx))),
-        );
-        if let Some(status) = self.components.remote.status() {
-            row = row.child(
-                div()
-                    .id("components-update-status")
-                    .test_support()
-                    .role(gpui_kit::Role::Status)
-                    .aria_label(status.clone())
-                    .text_size(px(12.))
-                    .text_color(
-                        if matches!(self.components.remote, RemoteCheck::Failed(_)) {
-                            theme.danger
-                        } else {
-                            theme.muted_foreground
-                        },
-                    )
-                    .child(status),
-            );
-        }
-        row.into_any_element()
     }
 
     fn components_details(&self, cx: &Context<Self>) -> AnyElement {
@@ -147,7 +97,7 @@ impl PlayerApp {
                 .component_path(report.tool)
                 .map_or_else(|| "Not found".into(), |p| p.display().to_string());
             details = details.child(format!(
-                "{}: {} · {}",
+                "{}: {}, {}",
                 report.tool.name(),
                 report.version.as_deref().unwrap_or("Version not verified"),
                 path
@@ -160,7 +110,7 @@ impl PlayerApp {
             details = details.child(reason.clone());
         }
         details
-            .child("Licenses: yt-dlp GPLv3+ · Deno MIT. EJS is bundled with yt-dlp.")
+            .child("Licenses: yt-dlp GPLv3+, Deno MIT. EJS is bundled with yt-dlp.")
             .into_any_element()
     }
 
@@ -177,7 +127,6 @@ impl PlayerApp {
             self.components.focus.focus(window, cx);
             self.components.focus_pending = false;
         }
-        let update_row = self.component_update_row(cx);
         let theme = cx.theme();
         let busy = self.components.busy();
         let checking = self
@@ -187,7 +136,7 @@ impl PlayerApp {
             .any(|r| r.state == ComponentState::Checking);
         let complete = self.components.progress == Progress::Complete
             && self.components.ready()
-            && !matches!(self.components.remote, RemoteCheck::Available { .. });
+            && self.components_action() != ComponentsAction::Update;
         let status = match &self.components.progress {
             Progress::Ready if busy => "Starting download…".into(),
             Progress::Ready if checking => "Checking your playback components…".into(),
@@ -234,8 +183,7 @@ impl PlayerApp {
                         "Grajek needs both components to play YouTube audio. Your queue and settings stay safe."
                     }),
             )
-            .child(self.component_rows(cx))
-            .child(update_row);
+            .child(self.component_rows(cx));
         if system_override() {
             content = content.child(div().text_size(px(12.)).text_color(theme.danger)
                 .child("GRAJEK_TOOLS=system is set. Remove it and restart Grajek to use downloads, or repair your system tools."));
@@ -289,7 +237,7 @@ impl PlayerApp {
                     .label(if matches!(self.components.progress, Progress::Failed(_)) {
                         "Try again"
                     } else {
-                        self.components_action()
+                        self.components_action().surface_label()
                     })
                     .on_click(
                         cx.listener(|this, _, window, cx| this.download_components(window, cx)),

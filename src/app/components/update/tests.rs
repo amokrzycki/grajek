@@ -74,3 +74,31 @@ fn newer_serial_with_same_versions_is_up_to_date() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn remote_check_status_copy_covers_every_state() {
+    assert_eq!(RemoteCheck::Idle.status(), None);
+    assert_eq!(
+        RemoteCheck::Checking { generation: 1 }.status().as_deref(),
+        Some("Checking…")
+    );
+    assert_eq!(
+        RemoteCheck::UpToDate.status().as_deref(),
+        Some("Up to date")
+    );
+    assert_eq!(
+        RemoteCheck::Available {
+            ytdlp: "2099.1.1".into(),
+            deno: "2.9.8".into(),
+        }
+        .status()
+        .as_deref(),
+        Some("yt-dlp 2099.1.1 is available.")
+    );
+    assert_eq!(
+        RemoteCheck::Failed("Couldn't check for updates. Try again later.")
+            .status()
+            .as_deref(),
+        Some("Couldn't check for updates. Try again later.")
+    );
+}

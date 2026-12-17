@@ -22,7 +22,7 @@ pub(in crate::app) enum RemoteCheck {
 }
 
 impl RemoteCheck {
-    pub(super) fn status(&self) -> Option<String> {
+    pub(in crate::app) fn status(&self) -> Option<String> {
         match self {
             Self::Idle => None,
             Self::Checking { .. } => Some("Checking…".into()),
@@ -33,7 +33,11 @@ impl RemoteCheck {
     }
 }
 
-pub(super) fn update_check_visible(mode: Mode, need: Option<Need>, system_override: bool) -> bool {
+pub(in crate::app) fn update_check_visible(
+    mode: Mode,
+    need: Option<Need>,
+    system_override: bool,
+) -> bool {
     !system_override && (mode == Mode::Managed || need == Some(Need::Missing))
 }
 
