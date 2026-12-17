@@ -1,4 +1,4 @@
-use super::{CheckError, Rejection, check, fetch};
+use super::{CheckError, Rejection, check, fetch_pair};
 use crate::test_support::{Scratch, server};
 
 #[tokio::test]
@@ -11,7 +11,7 @@ async fn fetch_returns_manifest_and_signature() -> anyhow::Result<()> {
     ])
     .await?;
     let client = reqwest::Client::new();
-    let (got_manifest, got_signature) = match fetch(&client, &server.base).await {
+    let (got_manifest, got_signature) = match fetch_pair(&client, &server.base).await {
         Ok(parts) => parts,
         Err(error) => anyhow::bail!("fetch failed: {error:?}"),
     };
@@ -25,7 +25,7 @@ async fn missing_manifest_is_unavailable() -> anyhow::Result<()> {
     let server = server(vec![]).await?;
     let client = reqwest::Client::new();
     assert!(matches!(
-        fetch(&client, &server.base).await,
+        fetch_pair(&client, &server.base).await,
         Err(CheckError::Unavailable)
     ));
     Ok(())
@@ -40,7 +40,7 @@ async fn oversized_manifest_is_rejected_while_streaming() -> anyhow::Result<()> 
     .await?;
     let client = reqwest::Client::new();
     assert!(matches!(
-        fetch(&client, &server.base).await,
+        fetch_pair(&client, &server.base).await,
         Err(CheckError::Rejected(Rejection::TooLarge))
     ));
     Ok(())
@@ -55,7 +55,7 @@ async fn long_signature_is_rejected() -> anyhow::Result<()> {
     .await?;
     let client = reqwest::Client::new();
     assert!(matches!(
-        fetch(&client, &server.base).await,
+        fetch_pair(&client, &server.base).await,
         Err(CheckError::Rejected(Rejection::TooLarge))
     ));
     Ok(())

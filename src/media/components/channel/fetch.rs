@@ -14,7 +14,7 @@ pub(crate) fn client() -> reqwest::Result<reqwest::Client> {
         .build()
 }
 
-pub(crate) async fn fetch(
+pub(crate) async fn fetch_pair(
     client: &reqwest::Client,
     base: &str,
 ) -> Result<(Vec<u8>, Vec<u8>), CheckError> {
@@ -55,7 +55,7 @@ pub(crate) async fn check(
     base: &str,
     dir: &Path,
 ) -> Result<Accepted, CheckError> {
-    let (manifest, signature) = fetch(client, base).await?;
+    let (manifest, signature) = fetch_pair(client, base).await?;
     let key = embedded_key().map_err(|_| CheckError::Unavailable)?;
     accept(dir, &manifest, &signature, &key)
 }
