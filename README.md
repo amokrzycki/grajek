@@ -37,11 +37,11 @@ clean-Windows checks; cross-compilation does not establish that they work.
 Quit Grajek from the tray before updating or uninstalling. Setup detects running
 mutex-aware instances (0.6.0+), including a hidden window. Older portable builds
 must be quit manually. Settings → **Playback components** lists yt-dlp and Deno
-separately, checks whether they can run, and offers **Download missing components**,
-**Check for component updates** or **Repair components**. Nothing downloads without
-your consent. You can cancel, retry, or keep a download running in the background.
-Repairs verify the complete pair before activation and keep previous tools if
-download or verification fails.
+separately, checks whether they can run, and offers **Download**, **Update** or
+**Repair** with **Check components** and **Check for component updates**. Nothing
+downloads without your consent. You can cancel, retry, or keep a download running
+in the background. Repairs verify the complete pair before activation and keep
+previous tools if download or verification fails.
 Recovered tools live in `%LOCALAPPDATA%\Grajek\tools`, take precedence over Setup's
 tools, and need no administrator permissions. Re-running Setup remains an option
 for repairing its bundled copy. Uninstall removes the program and its bundled tools;
@@ -76,14 +76,15 @@ Neither PATH nor system packages are changed. GitHub access is required for the
 first download and any requested update, including the **Check for component
 updates** manifest check; playback itself still needs the network.
 
-Settings offers **Check components** and **Repair components**, even when version
-checks pass but playback still fails. **Check for component updates** in Playback
-components fetches the signed component manifest from GitHub; **Update components**
-installs what it offers with the same verification. **Not now** keeps the installed
-versions. Updates always require a click. A failed download keeps the previous
-complete set. With system tools, the dialog says "System tools are updated outside
-Grajek." Pinned versions are yt-dlp **2026.10.26**, EJS **0.8.0**,
-Deno **2.9.8**; downloaded Deno requires glibc 2.27, below the app's 2.35 floor.
+The Playback components group offers **Check components** and the repair, download
+or update action, even when version checks pass but playback still fails.
+**Check for component updates** fetches the signed component manifest from GitHub;
+**Update components** in the components surface installs what it offers with the
+same verification. **Not now** keeps the installed versions. Updates always require
+a click. A failed download keeps the previous complete set. With system tools, the
+group says "System tools are updated outside Grajek." Pinned versions are yt-dlp
+**2026.11.23**, EJS **0.8.0**, Deno **2.9.8**; downloaded Deno requires glibc 2.27,
+below the app's 2.35 floor.
 
 On KDE Wayland, an AppImage without desktop integration (for example Gear Lever
 or AppImageLauncher) may have a generic window icon. Its tray icon is embedded.
@@ -105,9 +106,8 @@ EJS and an absolute Deno path without remote components. Both disable plugins.
 If YouTube changes its challenges, newer pinned yt-dlp, EJS and Deno builds can be
 published without a new Grajek release. **Check for component updates** in
 Playback components fetches the Ed25519-signed manifest from GitHub and offers
-**Update components** when a newer set passes verification. Updates always
-require a click. Advanced users can temporarily use updated system tools and the
-override.
+**Update** when a newer set passes verification. Updates always require a click.
+Advanced users can temporarily use updated system tools and the override.
 Portable ZIP/tar.gz archives remain for the 0.6.0 transition release and need the
 source-mode prerequisites below. `cargo run` and `make install` create no tool
 marker. When no managed marker exists, tools on PATH retain system mode.
