@@ -38,19 +38,9 @@ impl LinkKind {
         matches!(self, Self::Playlist | Self::VideoInPlaylist)
     }
 
-    pub(super) fn message(self) -> Option<String> {
-        match self {
-            Self::Empty | Self::Other | Self::Query => None,
-            Self::Video => Some("Video link recognized.".into()),
-            Self::VideoInPlaylist => Some(
-                "Video in a playlist · Play now, Add to queue and Queue next use this video only."
-                    .into(),
-            ),
-            Self::Playlist => Some(format!(
-                "Playlist link · Import playlist adds up to {} tracks.",
-                crate::playlist::ENTRY_LIMIT
-            )),
-        }
+    pub(super) fn video_note(self) -> Option<&'static str> {
+        (self == Self::VideoInPlaylist)
+            .then_some("Video in a playlist. Play and queue actions use this video only.")
     }
 }
 

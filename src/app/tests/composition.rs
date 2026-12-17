@@ -1,6 +1,6 @@
 //! Main-player composition: composer recognition and confirmed-add feedback, queue row
 //! keyboard model, focus after removal, and the state-specific skeletons.
-use super::support::*;
+use super::support::{results, snapshot};
 use super::*;
 use crate::app::composer::LinkKind;
 
@@ -79,7 +79,7 @@ fn enqueue_result_survives_consumption_before_the_ui_reads_it(cx: &mut TestAppCo
     let initial = with_lists(Phase::Playing, 1, 0);
     let (window, _view, mut received, states) = open(cx, initial.clone());
     type_link(cx, window, VIDEO);
-    act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+    act(cx, window, |window, cx| window.press("enter", cx));
     assert!(matches!(
         received.try_recv(),
         Ok(Command::EnqueueRequest {
@@ -96,9 +96,8 @@ fn enqueue_result_survives_consumption_before_the_ui_reads_it(cx: &mut TestAppCo
     states.send_replace(consumed);
     settle(cx, window);
     assert_eq!(input(cx, window), "");
-    // The pending slot is released even when the entry was consumed before this read.
     type_link(cx, window, VIDEO);
-    act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+    act(cx, window, |window, cx| window.press("enter", cx));
     assert!(matches!(
         received.try_recv(),
         Ok(Command::EnqueueRequest { id: 2, .. })
@@ -106,15 +105,78 @@ fn enqueue_result_survives_consumption_before_the_ui_reads_it(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
+fn enter_and_ctrl_enter_follow_the_phase(cx: &mut TestAppContext) {
+    for phase in [Phase::Playing, Phase::Paused] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        type_link(cx, window, VIDEO);
+        act(cx, window, |window, cx| window.press("enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::EnqueueRequest { placement: crate::player::Placement::End, value: url, .. }) if url == VIDEO),
+            "{phase:?}: Enter adds to the queue"
+        );
+        act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::Play(url)) if url == VIDEO),
+            "{phase:?}: Ctrl+Enter plays now"
+        );
+    }
+    // Every other phase keeps the original mapping.
+    for phase in [Phase::Ready, Phase::Error] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        type_link(cx, window, VIDEO);
+        act(cx, window, |window, cx| window.press("enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::Play(url)) if url == VIDEO),
+            "{phase:?}: Enter plays now"
+        );
+        act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::EnqueueRequest { placement: crate::player::Placement::End, value: url, .. }) if url == VIDEO),
+            "{phase:?}: Ctrl+Enter adds to the queue"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn query_enter_searches_in_every_phase(cx: &mut TestAppContext) {
+    for phase in [Phase::Playing, Phase::Paused, Phase::Ready, Phase::Error] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        type_link(cx, window, "Bach cello");
+        act(cx, window, |window, cx| window.press("enter", cx));
+        assert!(
+            matches!(received.try_recv(), Ok(Command::Search { query, .. }) if query == "Bach cello"),
+            "{phase:?}: Enter searches"
+        );
+        act(cx, window, |window, cx| window.press("ctrl-enter", cx));
+        assert!(
+            received.try_recv().is_err(),
+            "{phase:?}: Ctrl+Enter never sends a playback or queue command"
+        );
+        assert_eq!(
+            status(cx, window),
+            "Search, then select a result to add or queue next."
+        );
+    }
+}
+
+#[gpui_kit::test]
 fn pasting_a_link_only_describes_it(cx: &mut TestAppContext) {
     let (window, _view, mut received, _) = open(cx, state(Phase::Ready));
     assert_eq!(status(cx, window), "");
     type_link(cx, window, VIDEO);
-    assert_eq!(status(cx, window), "Video link recognized.");
+    for id in ["play-now", "enqueue", "enqueue-next", "import-playlist"] {
+        assert!(
+            present(cx, window, id),
+            "a video link offers the {id} capsule"
+        );
+    }
     type_link(cx, window, PLAYLIST_WATCH);
-    assert!(status(cx, window).starts_with("Video in a playlist"));
+    assert!(
+        !button(cx, window, "import-playlist").1,
+        "a watch link inside a playlist enables Import playlist"
+    );
     type_link(cx, window, PLAYLIST);
-    assert!(status(cx, window).starts_with("Playlist link"));
+    assert!(!button(cx, window, "import-playlist").1);
     type_link(cx, window, "half-typed");
     assert_eq!(status(cx, window), "", "unrecognized text is never scolded");
     assert_eq!(input(cx, window), "half-typed", "the text is untouched");
@@ -126,8 +188,9 @@ fn pasting_a_link_only_describes_it(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_composer_is_one_frame_with_play_attached(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, _, _, _), _) = open_at(cx, state(Phase::Ready), width, height);
+        type_link(cx, window, PLAYLIST);
         let frame = bounds(cx, window, "url");
         let play = bounds(cx, window, "play");
         let editor = bounds(cx, window, "url-editor");
@@ -165,7 +228,8 @@ fn an_empty_idle_player_has_no_headline_or_transport_but_keeps_footer_volume(
     assert!(present(cx, window, "play") && present(cx, window, "queue-empty"));
     // Volume stays settable before anything plays, in the same right-hand slot as elsewhere.
     let volume = bounds(cx, window, "volume-percent");
-    assert!(volume.right() <= px(520. - 16. + 1.) && volume.right() >= px(520. - 16. - 1.));
+    let inset = DEFAULT_WINDOW.width - px(16.);
+    assert!(volume.right() <= inset + px(1.) && volume.right() >= inset - px(1.));
     let footer = bounds(cx, window, "audio-footer");
     assert!(volume.top() >= footer.top() && volume.bottom() <= footer.bottom());
 }
@@ -186,7 +250,7 @@ fn an_idle_pending_queue_starts_above_the_collection_with_footer_volume(cx: &mut
 
 #[gpui_kit::test]
 fn the_idle_headline_matches_the_title_scale_and_fits_the_minimum_window(cx: &mut TestAppContext) {
-    for (width, height, headline) in [(420., 480., 25.), (520., 560., 30.)] {
+    for ((width, height), headline) in window_sizes().into_iter().zip([27., 25.]) {
         let ((window, _, _, _), _) = open_at(
             cx,
             State {
@@ -254,7 +318,7 @@ fn a_confirmed_add_clears_the_field_and_is_acknowledged(cx: &mut TestAppContext)
         "",
         "the submitted text is cleared on confirmation"
     );
-    assert_eq!(status(cx, window), "Added to queue · #3 · Aqua");
+    assert_eq!(status(cx, window), "Added as #3, Aqua");
     // Typing starts a new entry and retires the confirmation.
     type_link(cx, window, "x");
     assert_eq!(status(cx, window), "");
@@ -343,9 +407,120 @@ fn adding_nothing_says_so_locally(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_placeholder_follows_the_window_across_420px(cx: &mut TestAppContext) {
+    let ((window, view, ..), _) = open_full(cx, state(Phase::Ready));
+    let placeholder = |cx: &TestAppContext, view: &Entity<PlayerApp>| {
+        cx.update(|cx| {
+            view.read(cx)
+                .input
+                .read(cx)
+                .presentation()
+                .placeholder()
+                .to_string()
+        })
+    };
+    assert_eq!(
+        placeholder(cx, &view),
+        "Add a link or search YouTube",
+        "the default width keeps the long placeholder"
+    );
+    act(cx, window, |window, cx| {
+        window.resize(MIN_WINDOW);
+        window.bounds_changed(cx);
+    });
+    settle(cx, window);
+    assert_eq!(
+        placeholder(cx, &view),
+        "Add a link or search",
+        "the minimum width shortens the placeholder"
+    );
+    act(cx, window, |window, cx| {
+        window.resize(DEFAULT_WINDOW);
+        window.bounds_changed(cx);
+    });
+    settle(cx, window);
+    assert_eq!(
+        placeholder(cx, &view),
+        "Add a link or search YouTube",
+        "growing back restores the long placeholder"
+    );
+}
+
+#[gpui_kit::test]
+fn a_playlist_link_names_its_video_in_the_row(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, ..), _) = open_at(cx, with_lists(Phase::Playing, 2, 0), width, height);
+        type_link(cx, window, PLAYLIST_WATCH);
+        assert_eq!(
+            text(cx, window, "video-note-text"),
+            "Video in a playlist. Play and queue actions use this video only.",
+            "{width}: the note rides the row beside the capsules"
+        );
+        assert!(
+            present(cx, window, "import-playlist"),
+            "{width}: the capsules stay"
+        );
+        type_link(cx, window, VIDEO);
+        assert!(
+            !present(cx, window, "video-note"),
+            "{width}: a plain video link carries no note"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn a_refused_enqueue_shows_the_controller_error_in_the_row(cx: &mut TestAppContext) {
+    let (window, _, mut received, states) = open(cx, with_lists(Phase::Ready, 2, 0));
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.input(CANONICAL, cx);
+        window.press("ctrl-enter", cx);
+    });
+    assert!(
+        matches!(received.try_recv(), Ok(Command::EnqueueRequest { .. })),
+        "the request is sent"
+    );
+    let mut refused = with_lists(Phase::Playing, 2, 0);
+    refused.error = Some("The queue is full (100 tracks).".into());
+    states.send_replace(answered(refused, 1, None));
+    settle(cx, window);
+    assert_eq!(
+        status(cx, window),
+        "The queue is full (100 tracks).",
+        "the refusal stays visible in the row"
+    );
+    assert!(
+        !present(cx, window, "error"),
+        "the row already shows the refusal, so the stage callout does not repeat it"
+    );
+    act(cx, window, |window, cx| {
+        window.click("url", cx);
+        window.press("ctrl-a", cx);
+        window.input("https://youtu.be/dQw4w9WgXcQ", cx);
+    });
+    assert_eq!(status(cx, window), "", "any edit retires the refusal");
+}
+
+#[gpui_kit::test]
+fn the_row_keeps_its_8px_gap_under_the_field(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, ..), _) = open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
+        let field = bounds(cx, window, "url");
+        let row = bounds(cx, window, "link-status");
+        assert_eq!(
+            row.top() - field.bottom(),
+            px(8.),
+            "{width}: the field and the 32 px row keep their gap"
+        );
+        assert_eq!(row.size.height, px(32.), "{width}: the row stays 32 px");
+    }
+}
+
+#[gpui_kit::test]
 fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
-        let ((window, _, _, _), _) = open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
+    for (width, height) in window_sizes() {
+        let ((window, _, _, states), _) =
+            open_at(cx, with_lists(Phase::Playing, 6, 0), width, height);
         let before = bounds(cx, window, "queue-region");
         type_link(cx, window, PLAYLIST);
         assert_eq!(
@@ -359,6 +534,152 @@ fn the_status_line_never_moves_the_queue(cx: &mut TestAppContext) {
             before,
             "{width}: feedback shifts nothing"
         );
+        // A phase change re-cards the stage without moving the composer: the card
+        // reserves the title, channel, seek and times slots.
+        let long_title = "Żółć Привет 音楽 a long Unicode stage title ".repeat(6);
+        let stage = playing(Phase::Playing, Some(&long_title), 84);
+        let mut six = with_lists(Phase::Playing, 6, 0);
+        six.track = stage.track.clone();
+        six.track_id = 1;
+        six.position = stage.position;
+        let composer = bounds(cx, window, "link-entry");
+        for snapshot in [
+            stage.clone(),
+            State {
+                phase: Phase::Paused,
+                ..stage.clone()
+            },
+            State {
+                phase: Phase::Connecting,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            State {
+                phase: Phase::Resolving,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            State {
+                phase: Phase::Error,
+                track: None,
+                position: Duration::ZERO,
+                ..six.clone()
+            },
+            stage,
+        ] {
+            let (expected_title, expected_word) = match snapshot.phase {
+                Phase::Connecting => (Some("Joining voice…"), Some("Joining voice…")),
+                Phase::Resolving => (Some("Preparing your track…"), Some("Preparing…")),
+                // The last confirmed title survives the error, per the stage contract.
+                Phase::Error => (Some(long_title.as_str()), Some("Error")),
+                _ => (None, None),
+            };
+            states.send_replace(snapshot);
+            settle(cx, window);
+            assert!(
+                present(cx, window, "stage-card"),
+                "{width}: the card is on stage"
+            );
+            if let Some(expected) = expected_word {
+                assert_eq!(text(cx, window, "seek-status"), expected);
+            }
+            if let Some(expected) = expected_title {
+                assert_eq!(text(cx, window, "title"), expected);
+            }
+            assert_eq!(
+                bounds(cx, window, "link-entry"),
+                composer,
+                "{width}: a phase change never moves the composer"
+            );
+            assert_eq!(
+                bounds(cx, window, "queue-region"),
+                before,
+                "{width}: a phase change never moves the queue"
+            );
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_ready_card_reserves_the_stage_card_height(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, states), _) =
+            open_at(cx, with_lists(Phase::Ready, 6, 0), width, height);
+        assert!(
+            present(cx, window, "stage-card"),
+            "{width}: the ready card is on stage"
+        );
+        assert_eq!(text(cx, window, "stage-ready"), "6 tracks in Up next");
+        let composer = bounds(cx, window, "link-entry");
+
+        states.send_replace(with_lists(Phase::Initializing, 6, 0));
+        settle(cx, window);
+        assert_eq!(text(cx, window, "title"), "Starting Grajek…");
+        assert_eq!(
+            bounds(cx, window, "link-entry"),
+            composer,
+            "{width}: Initializing keeps the composer seated"
+        );
+
+        let long_title = "Żółć Привет 音楽 a long Unicode stage title ".repeat(6);
+        states.send_replace(playing(Phase::Playing, Some(&long_title), 84));
+        settle(cx, window);
+        assert_eq!(text(cx, window, "seek-status"), "Playing");
+        assert_eq!(
+            bounds(cx, window, "link-entry"),
+            composer,
+            "{width}: Playing keeps the composer seated"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn the_round_transport_keeps_its_anatomy_at_both_sizes(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, states), _) =
+            open_at(cx, playing(Phase::Playing, Some("Song"), 84), width, height);
+        let compact = height < DEFAULT_WINDOW.height.as_f32();
+        let (edge, accent) = if compact { (32., 44.) } else { (36., 52.) };
+        for (id, expected) in [("stop", edge), ("pause-resume", accent), ("next", edge)] {
+            let button = bounds(cx, window, id);
+            assert_eq!(
+                button.size.width,
+                gpui_kit::px(expected),
+                "{width}: {id} keeps its fixed edge"
+            );
+            assert_eq!(
+                button.size.height, button.size.width,
+                "{width}: {id} stays square"
+            );
+        }
+        let stop = bounds(cx, window, "stop");
+        let toggle = bounds(cx, window, "pause-resume");
+        let next = bounds(cx, window, "next");
+        assert_eq!(
+            toggle.left() - stop.right(),
+            gpui_kit::px(20.),
+            "{width}: the transport keeps its gap"
+        );
+        assert_eq!(
+            next.left() - toggle.right(),
+            gpui_kit::px(20.),
+            "{width}: the transport keeps its gap"
+        );
+        let slider = bounds(cx, window, "seek-slider");
+        for snapshot in [
+            playing(Phase::Paused, Some("Song"), 84),
+            playing(Phase::Playing, Some("Song"), 90),
+        ] {
+            states.send_replace(snapshot);
+            settle(cx, window);
+            assert_eq!(
+                bounds(cx, window, "seek-slider").size.width,
+                slider.size.width,
+                "{width}: the slider width never changes between states"
+            );
+        }
     }
 }
 
@@ -459,15 +780,15 @@ fn the_next_entry_is_marked_and_the_empty_queue_is_calm(cx: &mut TestAppContext)
             .unwrap_or_default()
             .to_owned();
     });
-    assert!(
-        !empty.to_lowercase().contains("paste"),
-        "the empty queue does not repeat the composer: {empty}"
+    assert_eq!(
+        empty, "Nothing up next. Paste a link above.",
+        "the empty queue names the composer once"
     );
 }
 
 #[gpui_kit::test]
 fn both_native_sizes_keep_the_three_regions_ordered(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         for initial in [
             with_lists(Phase::Playing, 6, 3),
             with_lists(Phase::Paused, 0, 0),
@@ -518,7 +839,7 @@ fn another_command_retires_the_added_line(cx: &mut TestAppContext) {
     });
     states.send_replace(acknowledged);
     settle(cx, window);
-    assert!(status(cx, window).starts_with("Added to queue"));
+    assert!(status(cx, window).starts_with("Added as #"));
     click(cx, window, "next");
     assert!(matches!(received.try_recv(), Ok(Command::Next)));
     assert_eq!(status(cx, window), "");
@@ -552,7 +873,7 @@ fn only_the_matching_entry_confirms_an_add(cx: &mut TestAppContext) {
         VIDEO,
         "the text is kept until this request is answered"
     );
-    assert_eq!(status(cx, window), "Video link recognized.");
+    assert_eq!(status(cx, window), "");
     // Then the controller refuses the Enqueue: the text must still be there.
     other.error = Some("Could not add that link.".into());
     other.enqueue_result = Some(crate::player::EnqueueResult {
@@ -584,7 +905,7 @@ fn only_the_matching_entry_confirms_an_add(cx: &mut TestAppContext) {
     states.send_replace(other);
     settle(cx, window);
     assert_eq!(input(cx, window), "");
-    assert_eq!(status(cx, window), "Added to queue · #3 · Aqua");
+    assert_eq!(status(cx, window), "Added as #3, Aqua");
 }
 
 #[gpui_kit::test]
@@ -647,4 +968,144 @@ fn queries_never_swallow_url_recovery() {
     ] {
         assert_eq!(LinkKind::of(value), LinkKind::Other, "{value}");
     }
+}
+
+#[gpui_kit::test]
+fn the_row_keeps_its_32_px_in_every_state(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let initial = with_lists(Phase::Playing, 6, 0);
+        let ((window, _, mut received, states), _) = open_at(cx, initial.clone(), width, height);
+        let before = bounds(cx, window, "queue-region");
+        let row = px(32.);
+        assert_eq!(
+            bounds(cx, window, "link-status").size.height,
+            row,
+            "{width}: the empty row is reserved"
+        );
+        type_link(cx, window, VIDEO);
+        assert_eq!(
+            bounds(cx, window, "link-status").size.height,
+            row,
+            "{width}: capsules keep the row's height"
+        );
+        assert_eq!(bounds(cx, window, "queue-region"), before);
+        // A confirmed insertion replaces the capsules with the status capsule;
+        // while Playing, plain Enter queues.
+        act(cx, window, |window, cx| window.press("enter", cx));
+        assert!(received.try_recv().is_ok());
+        let mut acknowledged = initial;
+        acknowledged.queue.push(QueueItem {
+            id: 99,
+            url: CANONICAL.into(),
+            title: Some("Aqua".into()),
+            title_unavailable: false,
+        });
+        acknowledged.enqueue_result = Some(crate::player::EnqueueResult {
+            request_id: 1,
+            item_id: Some(99),
+        });
+        states.send_replace(acknowledged.clone());
+        settle(cx, window);
+        assert_eq!(status(cx, window), "Added as #7, Aqua");
+        assert_eq!(
+            bounds(cx, window, "link-status").size.height,
+            row,
+            "{width}: the confirmation keeps the row's height"
+        );
+        assert_eq!(bounds(cx, window, "queue-region"), before);
+        acknowledged.import = crate::playlist::ImportStatus::Importing;
+        states.send_replace(acknowledged.clone());
+        settle(cx, window);
+        assert_eq!(status(cx, window), "Importing playlist…");
+        acknowledged.import = crate::playlist::ImportStatus::Failed("Playlist unavailable.".into());
+        states.send_replace(acknowledged);
+        settle(cx, window);
+        assert_eq!(
+            bounds(cx, window, "link-status").size.height,
+            row,
+            "{width}: an error keeps the row's height"
+        );
+        assert_eq!(bounds(cx, window, "queue-region"), before);
+        // The search states own the same row.
+        type_link(cx, window, "Bach cello");
+        act(cx, window, |window, cx| window.press("enter", cx));
+        assert!(received.try_recv().is_ok());
+        states.send_replace(snapshot(Phase::Playing, results()));
+        settle(cx, window);
+        assert_eq!(
+            bounds(cx, window, "link-status").size.height,
+            row,
+            "{width}: the choose hint keeps the row's height"
+        );
+        click(cx, window, "search-row-0");
+        assert_eq!(
+            bounds(cx, window, "link-status").size.height,
+            row,
+            "{width}: search capsules keep the row's height"
+        );
+        assert!(present(cx, window, "search-play"));
+    }
+}
+
+#[gpui_kit::test]
+fn the_trailing_button_follows_the_phase(cx: &mut TestAppContext) {
+    for phase in [
+        Phase::Initializing,
+        Phase::Ready,
+        Phase::Connecting,
+        Phase::Resolving,
+        Phase::Stopping,
+        Phase::Disconnecting,
+        Phase::Error,
+    ] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        assert_eq!(
+            button(cx, window, "play").0,
+            "Play now",
+            "{phase:?}: nothing is playing"
+        );
+        assert!(received.try_recv().is_err(), "no command was sent");
+    }
+    for phase in [Phase::Playing, Phase::Paused] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        assert_eq!(
+            button(cx, window, "play").0,
+            "Add to queue",
+            "{phase:?}: audio is live"
+        );
+        assert!(received.try_recv().is_err());
+    }
+    for phase in [Phase::Playing, Phase::Ready] {
+        let (window, _, mut received, _) = open(cx, with_lists(phase, 1, 0));
+        type_link(cx, window, "Bach cello");
+        assert_eq!(
+            button(cx, window, "play").0,
+            "Search YouTube",
+            "{phase:?}: a query always searches"
+        );
+        assert!(received.try_recv().is_err());
+    }
+}
+
+#[gpui_kit::test]
+fn the_minimum_width_shortens_capsule_text_but_keeps_whole_names(cx: &mut TestAppContext) {
+    let ((window, ..), _) = open_at(cx, with_lists(Phase::Playing, 2, 0), 420., 620.);
+    type_link(cx, window, CANONICAL);
+    for (id, name) in [
+        ("play-now", "Play now"),
+        ("enqueue", "Add to queue"),
+        ("enqueue-next", "Queue next"),
+        ("import-playlist", "Import playlist"),
+    ] {
+        assert_eq!(
+            button(cx, window, id).0,
+            name,
+            "{id} keeps its accessible name"
+        );
+    }
+    let row = bounds(cx, window, "link-status");
+    assert!(
+        bounds(cx, window, "import-playlist").right() <= row.right(),
+        "the four capsules fit the row at 420 px"
+    );
 }

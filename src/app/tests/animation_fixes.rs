@@ -1,7 +1,6 @@
 use super::support::{focused, wheel_at};
 use super::*;
 use crate::app::ui::row_probe::ROW_COST;
-use gpui_kit::IntoElement;
 use std::{hint::black_box, time::Instant};
 
 fn long_lists(phase: Phase, queue: u64, history: usize) -> State {
@@ -63,7 +62,7 @@ fn play_stays_available_during_pause_and_resume(cx: &mut TestAppContext) {
 )]
 fn removal_edges_dispatch_outside_the_scrollbar_lane(cx: &mut TestAppContext) {
     let mut failures = Vec::new();
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         for section in [Section::Queue, Section::History] {
             let ((window, view, mut received, _states), _) =
                 open_at(cx, long_lists(Phase::Ready, 100, 50), width, height);
@@ -162,7 +161,7 @@ fn scrolling_cpu_benchmark(cx: &mut TestAppContext) {
     println!(
         "section,width,height,rows,phase,construct_median_us,construct_p95_us,frame_median_us,frame_p95_us,row_construct_median_us,row_construct_p95_us,max_rows_per_draw,update_frames_median_us,update_frames_p95_us,first_row_y,last_row_y"
     );
-    for (width, height) in [(420., 480.), (520., 560.)] {
+    for (width, height) in window_sizes() {
         for section in [Section::Queue, Section::History] {
             for count in [5, if section == Section::Queue { 100 } else { 50 }] {
                 for phase in [Phase::Ready, Phase::Playing] {
@@ -194,17 +193,7 @@ fn scrolling_cpu_benchmark(cx: &mut TestAppContext) {
                         let start = Instant::now();
                         cx.update(|cx| {
                             view.update(cx, |app, cx| {
-                                match section {
-                                    Section::Queue => {
-                                        black_box(app.queue_list(cx).into_any_element())
-                                    }
-                                    Section::History => {
-                                        black_box(app.history_list(cx).into_any_element())
-                                    }
-                                    Section::Favorites => {
-                                        black_box(app.favorite_list(cx).into_any_element())
-                                    }
-                                };
+                                black_box(section.list(app, cx));
                             });
                         });
                         let construct_us = start.elapsed().as_secs_f64() * 1e6;
@@ -315,7 +304,7 @@ fn independent_scroll_positions_survive_playback_and_other_snapshots(cx: &mut Te
     let initial = long_lists(Phase::Playing, 99, 49);
     let (window, view, _received, states) = open(cx, initial.clone());
     let first = bounds(cx, window, ("queue-row", 10_u64));
-    wheel(cx, window, first.center(), -720.);
+    wheel(cx, window, first.center(), -760.);
     let queue_before = bounds(cx, window, ("queue-row", 30_u64));
     show(cx, &view, Section::History);
     let first = bounds(cx, window, ("history-row", 0_usize));
@@ -345,7 +334,7 @@ fn independent_scroll_positions_survive_playback_and_other_snapshots(cx: &mut Te
 
 #[gpui_kit::test]
 fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppContext) {
-    for enter in [false, true] {
+    for keyboard in [false, true] {
         let initial = long_lists(Phase::Playing, 5, 5);
         let (window, _view, mut received, states) = open(cx, initial.clone());
         act(cx, window, |window, cx| {
@@ -354,20 +343,20 @@ fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppCon
         });
         click(cx, window, "pause-resume");
         assert!(matches!(received.try_recv(), Ok(Command::Pause)));
-        if enter {
+        if keyboard {
             act(cx, window, |window, cx| {
                 window.click("url", cx);
-                window.press("enter", cx);
+                window.press("ctrl-enter", cx);
             });
         } else {
-            click(cx, window, "play");
+            click(cx, window, "play-now");
         }
         // A deferred intent may serialize the actual command behind Pause.
         assert!(
-            button(cx, window, "play").1,
+            button(cx, window, "play-now").1,
             "exactly one Play intent was accepted"
         );
-        click(cx, window, "play");
+        click(cx, window, "play-now");
         states.send_replace(State {
             phase: Phase::Paused,
             ..initial.clone()
@@ -378,10 +367,10 @@ fn pause_then_play_accepts_one_intent_and_keeps_it_protected(cx: &mut TestAppCon
         );
         assert!(received.try_recv().is_err());
         assert!(
-            button(cx, window, "play").1,
+            button(cx, window, "play-now").1,
             "the older Pause response cannot release Play"
         );
-        click(cx, window, "play");
+        click(cx, window, "play-now");
         assert!(received.try_recv().is_err());
         states.send_replace(State {
             phase: Phase::Paused,
@@ -456,7 +445,7 @@ fn every_row_action_remains_keyboard_accessible(cx: &mut TestAppContext) {
                         }
                     )
                     .top()
-                    && rect.bottom() <= px(544.),
+                    && rect.bottom() <= DEFAULT_WINDOW.height - px(16.),
                 "keyboard focus must be on screen: {index} {id:?} {rect:?}"
             );
             if index + 1 < order.len() {
@@ -540,7 +529,6 @@ fn unrelated_or_older_snapshots_cannot_unlock_transport(cx: &mut TestAppContext)
             ..initial.clone()
         });
         cx.run_until_parked();
-        assert!(button(cx, window, "play").1);
         assert!(button(cx, window, ("history-play", 0_usize)).1);
         act(cx, window, |window, cx| {
             window.click("url", cx);
@@ -556,7 +544,6 @@ fn unrelated_or_older_snapshots_cannot_unlock_transport(cx: &mut TestAppContext)
         ..initial
     });
     cx.run_until_parked();
-    assert!(!button(cx, window, "play").1);
     assert!(!button(cx, window, ("history-play", 0_usize)).1);
 }
 
@@ -578,7 +565,7 @@ fn focused_play_enter_and_history_play_work_during_resume(cx: &mut TestAppContex
             show(cx, &view, Section::History);
             ElementId::from(("history-play", 0_usize))
         } else {
-            ElementId::from("play")
+            ElementId::from("play-now")
         };
         for _ in 0..30 {
             if focused(cx, window, id.clone()) {
@@ -708,8 +695,8 @@ fn scrollbar_lane_clicks_and_thumb_drags_do_not_remove_rows(cx: &mut TestAppCont
         });
         act(cx, window, |window, cx| {
             window.render_frame(cx);
-            let start = point(viewport.right() - px(8.), viewport.top() + px(5.));
-            let end = point(start.x, viewport.bottom() - px(5.));
+            let start = point(viewport.right() - px(8.), viewport.top() + px(20.));
+            let end = point(start.x, viewport.bottom() - px(20.));
             window.simulate_mouse_move(start, cx);
             window.dispatch_event(
                 MouseDownEvent {

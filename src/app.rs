@@ -3,6 +3,7 @@ pub(super) mod composer;
 mod favorites;
 pub(super) mod fmt;
 mod history;
+mod layout;
 mod motion;
 mod progress;
 mod queue;
@@ -14,32 +15,35 @@ mod ui;
 mod volume;
 
 use gpui_kit::component::{
-    ActiveTheme,
     input::{InputEvent, InputState},
     slider::{SliderEvent, SliderState},
 };
-use gpui_kit::prelude::FluentBuilder;
-use gpui_kit::{
-    AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task,
-    TestSupportExt, Window, div, px,
-};
+use gpui_kit::{AppContext, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window};
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 use crate::player::{Command, State, VolumeRequest};
-use crate::style::space;
 
 use components::Panel;
-use composer::{Landing, PendingEnqueue, Resolution};
+use composer::{Landing, PendingEnqueue, Resolution, StatusKey};
+use history::ClearStep;
 use motion::{Frame, Motion};
+use sections::Section;
 use sections::TrackTarget;
 use sections::lists::ListNavigation;
-use sections::{CollectionSelect, Section};
 use settings::DestinationSelect;
 use transport::Pending;
-use ui::help::HelpExt;
+use ui::stage::remembered_track;
 use ui::{FocusPresentation, Help};
+
+/// The one transient popup that may own the window at a time.
+#[derive(Clone, PartialEq)]
+enum Popup {
+    Row(TrackTarget),
+    Route,
+    QueueOptions,
+    HistoryActions(ClearStep),
+}
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -49,8 +53,9 @@ pub struct PlayerApp {
     components: Panel,
     help: Help,
     focus: FocusPresentation,
-    row_menu: Option<TrackTarget>,
+    popup: Option<Popup>,
     token_error: bool,
+    token_storage: settings::TokenStorage,
     token: Entity<InputState>,
     settings_open: bool,
     credentials_open: bool,
@@ -60,7 +65,6 @@ pub struct PlayerApp {
     settings_focus: FocusHandle,
     settings_scroll: gpui_kit::ScrollHandle,
     confirm_setup_focus: FocusHandle,
-    queue_options_open: bool,
     setup_starting: bool,
     setup_help: bool,
     input: Entity<InputState>,
@@ -69,6 +73,9 @@ pub struct PlayerApp {
     enqueue_seq: u64,
     /// The entry the controller last placed for this window, and how it got there.
     added: Option<(u64, Landing)>,
+    /// The controller's refusal text of the last failed enqueue, shown until the
+    /// next request or edit.
+    refused: Option<String>,
     local_hint: Option<String>,
     retired_import: Option<crate::playlist::ImportStatus>,
     volume: Entity<SliderState>,
@@ -79,11 +86,14 @@ pub struct PlayerApp {
     progress_preview: Option<Duration>,
     /// Tracks the Pause/Next/Stop row, to rescue keyboard focus from a control that turns off.
     controls_focus: FocusHandle,
-    voice_focus: FocusHandle,
+    /// One handle per transport button, so keyboard focus can paint its own line.
+    transport_focus: [FocusHandle; 3],
     import_focus: FocusHandle,
     commands: mpsc::Sender<Command>,
     volume_requests: watch::Sender<VolumeRequest>,
     state: State,
+    /// The last track the snapshot confirmed playing; Error, Stopping and Leaving still name it.
+    last_track: Option<crate::media::TrackInfo>,
     motion: Motion,
     frame: Frame,
     height_reveals: motion::HeightReveals,
@@ -91,7 +101,11 @@ pub struct PlayerApp {
     /// Only a change of these messages starts a fade.
     shown_error: Option<String>,
     shown_notice: Option<String>,
+    /// Only a new confirmed action or status kind restarts the row entrance.
+    shown_status: Option<composer::StatusKey>,
     shown_view: Option<bool>,
+    /// The popup the last render showed, so an open or close starts its motion.
+    shown_popup: Option<Popup>,
     /// Prevent duplicate input while keeping the authoritative playback snapshot visible.
     pending: Option<Pending>,
     transport_seq: u64,
@@ -101,7 +115,6 @@ pub struct PlayerApp {
     import_pending: bool,
     favorite_pending: Option<u64>,
     favorite_seq: u64,
-    collection_select: CollectionSelect,
     now_playing_favorite_focus: FocusHandle,
     /// The slider is being dragged; controller snapshots must not fight the pointer.
     dragging: bool,
@@ -109,9 +122,10 @@ pub struct PlayerApp {
     /// The newest volume request the controller has not yet answered.
     volume_pending: Option<u64>,
     section: Section,
-    /// "Clear history" was pressed once and awaits confirmation.
-    confirm_clear: bool,
-    history_header_focus: FocusHandle,
+    /// One focus handle per tab segment, so Left/Right/Home/End can move focus.
+    section_focus: [FocusHandle; 3],
+    /// The History actions menu content, so Cancel can focus its item explicitly.
+    history_menu_focus: FocusHandle,
     subscriptions: Vec<Subscription>,
     _updates: Task<()>,
     #[cfg(target_os = "windows")]
@@ -148,7 +162,13 @@ impl PlayerApp {
                 .placeholder("Bot token")
         });
         let input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("YouTube link or search query"));
+            cx.new(|cx| InputState::new(window, cx).placeholder(Self::link_placeholder(window)));
+        // The kit's Input stores a tab index without applying it; the editor's
+        // own handle carries the field's place in the cycle.
+        input
+            .read(cx)
+            .focus_handle(cx)
+            .tab_index(ui::focus::order::FIELD);
         window.focus(&token.read(cx).focus_handle(cx), cx);
         let volume = cx.new(|_| {
             SliderState::new()
@@ -166,13 +186,12 @@ impl PlayerApp {
         });
         let subscriptions = vec![
             cx.observe_window_activation(window, |this, _, cx| this.help.dismiss(cx)),
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.sync_placeholder(window, cx);
+            }),
             cx.subscribe_in(&input, window, |this, _, event, window, cx| match event {
                 InputEvent::PressEnter { secondary, .. } => {
-                    if *secondary {
-                        this.enqueue(crate::player::Placement::End, cx);
-                    } else {
-                        this.play(window, cx);
-                    }
+                    this.enter(*secondary, window, cx);
                 }
                 InputEvent::Change => {
                     // Typing starts a new entry; programmatic clearing keeps the confirmation.
@@ -183,6 +202,7 @@ impl PlayerApp {
                     }
                     if !this.input_text(cx).is_empty() {
                         this.added = None;
+                        this.refused = None;
                         if this
                             .enqueue_pending
                             .as_ref()
@@ -210,7 +230,6 @@ impl PlayerApp {
             }),
         ];
         let (server_select, channel_select) = settings::selectors(window, cx);
-        let collection_select = sections::selector(window, cx);
         let state = states.borrow_and_update().clone();
         let updates = cx.spawn_in(window, async move |entity, cx| {
             while states.changed().await.is_ok() {
@@ -227,14 +246,16 @@ impl PlayerApp {
         });
         let transport_seq = state.transport_ack;
         let favorite_seq = state.favorite_result.as_ref().map_or(0, |r| r.request_id);
+        let last_track = state.visible_track().cloned();
         let shown_error = motion::displayed_error(&state);
         let shown_notice = state.notice.clone();
         let mut app = Self {
             components: Panel::new(cx),
             help,
             focus: FocusPresentation::from_window(window),
-            row_menu: None,
+            popup: None,
             token_error: false,
+            token_storage: settings::TokenStorage::default(),
             token,
             settings_open: true,
             credentials_open: false,
@@ -244,7 +265,6 @@ impl PlayerApp {
             settings_focus: cx.focus_handle(),
             settings_scroll: gpui_kit::ScrollHandle::default(),
             confirm_setup_focus: cx.focus_handle(),
-            queue_options_open: false,
             setup_starting: true,
             setup_help: false,
             input,
@@ -252,27 +272,31 @@ impl PlayerApp {
             enqueue_pending: None,
             enqueue_seq: 0,
             added: None,
+            refused: None,
             local_hint: None,
             retired_import: None,
             volume,
-            volume_focus: cx.focus_handle(),
+            volume_focus: cx.focus_handle().tab_index(ui::focus::order::VOLUME),
             progress,
             progress_focus: cx.focus_handle(),
             progress_gesture: None,
             progress_preview: None,
             controls_focus: cx.focus_handle(),
-            voice_focus: cx.focus_handle(),
+            transport_focus: std::array::from_fn(|_| cx.focus_handle()),
             import_focus: cx.focus_handle(),
             commands,
             volume_requests,
             state,
+            last_track,
             motion: Motion::default(),
             frame: Frame::default(),
             height_reveals: motion::HeightReveals::default(),
             reveal: motion::RevealFrame::default(),
             shown_error,
             shown_notice,
+            shown_status: Option::<StatusKey>::None,
             shown_view: None,
+            shown_popup: None,
             pending: None,
             transport_seq,
             queue_scroll: ListNavigation::new(),
@@ -281,22 +305,19 @@ impl PlayerApp {
             import_pending: false,
             favorite_pending: None,
             favorite_seq,
-            collection_select,
             now_playing_favorite_focus: cx.focus_handle(),
             dragging: false,
             volume_seq: 0,
             volume_pending: None,
             section: Section::Queue,
-            confirm_clear: false,
-            history_header_focus: cx.focus_handle(),
+            section_focus: std::array::from_fn(|_| cx.focus_handle()),
+            history_menu_focus: cx.focus_handle(),
             subscriptions,
             _updates: updates,
             #[cfg(target_os = "windows")]
             media: None,
         };
         app.subscribe_selectors(window, cx);
-        app.subscribe_collection_selector(window, cx);
-        app.sync_collection_selector(window, cx);
         app.sync_lists(cx);
         app.sync_progress(window, cx);
         app
@@ -320,9 +341,8 @@ impl PlayerApp {
         let credentials_removed = self.state.setup.bot.is_some() && state.setup.bot.is_none();
         let before = self.controls_enabled();
         let lost_gateway = self.state.available && !state.available;
-        let lost_voice_control = self.state.can_leave_voice()
-            && !state.can_leave_voice()
-            && self.voice_focus.contains_focused(window, cx);
+        let lost_voice_control =
+            self.state.can_leave_voice() && !state.can_leave_voice() && self.route_menu_open();
         let import_finished = self.state.import == crate::playlist::ImportStatus::Importing
             && state.import != crate::playlist::ImportStatus::Importing
             && self.import_focus.contains_focused(window, cx);
@@ -332,7 +352,7 @@ impl PlayerApp {
         if self.state.track_id != state.track_id || !state.can_seek() {
             self.progress_preview = None;
         }
-        if lost_gateway {
+        if lost_gateway || lost_voice_control {
             self.close_popups();
         }
         let list_focus = self.list_focus(&state, window, cx);
@@ -345,8 +365,16 @@ impl PlayerApp {
             self.retired_import = None;
         }
         let now = cx.background_executor().now();
-        self.motion.observe(&self.state, &state, now);
+        let remembered = remembered_track(self.last_track.as_ref(), &self.state, &state);
+        self.motion.observe(
+            &self.state,
+            &state,
+            now,
+            fmt::compact(window),
+            remembered.as_ref(),
+        );
         self.observe_callouts(&state, now);
+        self.last_track = remembered;
         self.state = state;
         if let Some(resolution) = &resolution {
             self.finish_enqueue(resolution, window, cx);
@@ -357,6 +385,12 @@ impl PlayerApp {
         if setup_changed {
             self.sync_selectors(window, cx);
         }
+        // A destination change while playback runs confirms through Settings,
+        // wherever the change was made: the confirmation group lives there.
+        if confirmation_changed && self.state.confirm_setup {
+            self.close_popups();
+            self.settings_open = true;
+        }
         if self.settings_open && (confirmation_changed || authenticated || credentials_removed) {
             self.focus_settings(window, cx);
         }
@@ -365,7 +399,7 @@ impl PlayerApp {
             self.pending = None;
         }
         self.sync_lists(cx);
-        self.sync_collection_selector(window, cx);
+        self.forget_history_menu(window, cx);
         if lost_gateway || lost_voice_control || import_finished || lost_progress {
             window.focus(&self.input.read(cx).focus_handle(cx), cx);
         } else if moved_focus {
@@ -380,8 +414,19 @@ impl PlayerApp {
 
     /// Closes every transient menu so only one popup can own the window at a time.
     fn close_popups(&mut self) {
-        self.row_menu = None;
-        self.queue_options_open = false;
+        self.popup = None;
+    }
+
+    /// The route menu is the open popup.
+    fn route_menu_open(&self) -> bool {
+        matches!(self.popup, Some(Popup::Route))
+    }
+
+    /// Closes the track row menu, leaving any other popup open.
+    fn close_row_menu(&mut self) {
+        if matches!(self.popup, Some(Popup::Row(_))) {
+            self.popup = None;
+        }
     }
 
     /// Fire-and-forget: the controller answers every command with a new snapshot, and the
@@ -392,114 +437,6 @@ impl PlayerApp {
 
     fn input_text(&self, cx: &Context<Self>) -> String {
         self.input.read(cx).value().to_string()
-    }
-}
-
-impl Render for PlayerApp {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.focus = FocusPresentation::from_window(window);
-        self.frame = self.motion_frame(window, cx);
-        if self.components.check_pending {
-            self.check_components(cx);
-        }
-        if self.components.open {
-            return self.components_surface(window, cx);
-        }
-        self.help.enable(
-            !self.settings_open && !self.queue_options_open && self.row_menu.is_none(),
-            cx,
-        );
-        let help = self.help.clone();
-        let theme = cx.theme();
-        if self.settings_open {
-            return self.settings_surface(window, cx);
-        }
-        // Related controls sit 4–8px apart; the three jobs (listening, adding music, up next)
-        // are separated by larger, unequal gaps so they read as regions without borders.
-        let compact = window.viewport_size().height <= fmt::COMPACT_HEIGHT;
-        let (after_header, before_composer, before_queue) = if compact {
-            (px(8.), px(12.), px(8.))
-        } else {
-            (px(12.), px(16.), px(12.))
-        };
-        let has_listening = !self.idle()
-            || !self.state.available
-            || !self.state.queue.is_empty()
-            || self.error(cx).is_some();
-        let listening = if self.idle() {
-            self.idle_player(window, cx)
-        } else {
-            self.active_player(window, cx).into_any_element()
-        };
-        self.entering_surface(div())
-            .size_full()
-            .bg(theme.background)
-            .text_color(theme.foreground)
-            .font_family(theme.font_family.clone())
-            .p(space::INSET)
-            .text_sm()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .capture_any_mouse_down(move |_, _, cx| help.dismiss(cx))
-            .capture_key_down({
-                let help = self.help.clone();
-                move |event: &KeyDownEvent, _, cx| {
-                    if !ui::help_key(event.keystroke.key.as_str()) {
-                        help.dismiss(cx);
-                    }
-                }
-            })
-            // The kit's tabs cannot take focus, so Ctrl+1 / Ctrl+2 switch sections.
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                this.search_escape(event, window, cx);
-                if event.keystroke.modifiers.control {
-                    match event.keystroke.key.as_str() {
-                        "1" => this.activate_section(Section::Queue, window, cx),
-                        "2" => this.activate_section(Section::History, window, cx),
-                        "3" => this.activate_section(Section::Favorites, window, cx),
-                        _ => {}
-                    }
-                }
-            }))
-            .child(self.header(cx))
-            .children(self.state.notice.as_ref().map(|notice| {
-                div()
-                    .id("notice")
-                    .role(gpui_kit::Role::Alert)
-                    .flex_none()
-                    .text_xs()
-                    .text_color(theme.yellow)
-                    .line_clamp(2)
-                    .when_some(self.frame.notice_fade(), Styled::opacity)
-                    .child(notice.clone())
-                    .help(notice.clone(), &self.help)
-                    .test_support()
-            }))
-            .when(has_listening, |root| {
-                root.child(div().mt(after_header).child(listening))
-            })
-            .child(
-                div()
-                    .mt(if has_listening {
-                        before_composer
-                    } else {
-                        after_header
-                    })
-                    .child(self.composer(window, cx)),
-            )
-            .child(
-                div()
-                    .mt(before_queue)
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .child(self.sections(window, cx)),
-            )
-            .child(self.audio_footer(window, cx))
-            .child(self.help.overlay.clone())
-            .into_any_element()
     }
 }
 

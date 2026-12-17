@@ -91,6 +91,9 @@ pub struct State {
     /// down.
     pub controller_ready: bool,
     pub voice_connected: bool,
+    /// Humans in the destination voice channel as the gateway confirmed them.
+    /// None hides the count: no complete picture, a new destination or a resume.
+    pub listeners: Option<u32>,
     pub preferences: Preferences,
     /// Metadata of the current track while it is playing or paused.
     pub track: Option<TrackInfo>,
@@ -134,6 +137,7 @@ impl Default for State {
             available: false,
             controller_ready: false,
             voice_connected: false,
+            listeners: None,
             preferences: Preferences::default(),
             track: None,
             position: Duration::ZERO,
@@ -205,9 +209,13 @@ impl State {
                 Phase::Initializing | Phase::Stopping | Phase::Disconnecting
             )
     }
+    /// Next starts the queue's first pending track while no track has ever played.
+    pub fn next_starts_queue(&self) -> bool {
+        matches!(self.phase, Phase::Ready | Phase::Error) && self.track.is_none()
+    }
     /// The transport action's idle label comes from the same authoritative snapshot.
     pub fn next_label(&self) -> &'static str {
-        if matches!(self.phase, Phase::Ready | Phase::Error) && self.track.is_none() {
+        if self.next_starts_queue() {
             "Play Queue"
         } else {
             "Next"

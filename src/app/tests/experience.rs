@@ -16,7 +16,7 @@ fn save_failure_notice_is_visible_on_the_playing_queue(cx: &mut TestAppContext) 
 
 #[gpui_kit::test]
 fn idle_has_a_next_action_instead_of_disabled_transport(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, _, _, updates), _) = open_at(cx, configured(), width, height);
         assert!(!present(cx, window, "pause-resume"));
         assert!(!present(cx, window, "stop"));
@@ -29,7 +29,7 @@ fn idle_has_a_next_action_instead_of_disabled_transport(cx: &mut TestAppContext)
         queued.queue = with_lists(Phase::Ready, 2, 0).queue;
         updates.send_replace(queued);
         cx.run_until_parked();
-        assert_eq!(button(cx, window, "next"), ("Play Queue".into(), false));
+        assert_eq!(button(cx, window, "next"), ("Play queue".into(), false));
     }
 }
 
@@ -143,7 +143,7 @@ fn server_browsing_and_channel_confirmation_keep_the_active_destination_truthful
 
 #[gpui_kit::test]
 fn help_wraps_inside_both_windows_and_cancels_when_a_menu_opens(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let mut snapshot = playing(
             Phase::Playing,
             Some(&"Long Unicode title · Żółć · 音楽 ".repeat(10)),
@@ -172,8 +172,12 @@ fn help_wraps_inside_both_windows_and_cancels_when_a_menu_opens(cx: &mut TestApp
             !present(cx, window, "help-popup"),
             "opening a menu cancels delayed help too"
         );
-        for id in ["continue-on-error", "remember-queue", "repeat"] {
-            act(cx, window, |window, cx| window.hover(id, cx));
+        for id in [
+            ElementId::from("continue-on-error"),
+            ElementId::from("remember-queue"),
+            ElementId::from(("repeat", 0_usize)),
+        ] {
+            act(cx, window, |window, cx| window.hover(id.clone(), cx));
             cx.executor().advance_clock(Duration::from_secs(1));
             cx.run_until_parked();
             assert!(
@@ -218,7 +222,7 @@ fn focused_control_help_is_available_from_f1_and_escape(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn help_flips_and_clamps_at_every_window_corner(cx: &mut TestAppContext) {
-    for (width, height) in [(520., 560.), (420., 480.)] {
+    for (width, height) in window_sizes() {
         let ((window, view, _, _), _) = open_at(cx, configured(), width, height);
         for (x, y) in [
             (4., 4.),
@@ -245,7 +249,7 @@ fn help_flips_and_clamps_at_every_window_corner(cx: &mut TestAppContext) {
 fn empty_credentials_report_the_problem_without_sending_a_secret(cx: &mut TestAppContext) {
     let (window, _, mut received, _) = open(cx, State::default());
     click(cx, window, "settings");
-    click(cx, window, "session-token");
+    click(cx, window, "connect-token");
     assert!(received.try_recv().is_err());
     assert!(present(cx, window, "token-error"));
     assert!(present(cx, window, "bot-token"));
@@ -257,7 +261,7 @@ fn empty_credentials_report_the_problem_without_sending_a_secret(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn keyboard_reveals_controls_below_the_settings_fold(cx: &mut TestAppContext) {
-    let ((window, _, _, _), _) = open_at(cx, State::default(), 420., 480.);
+    let ((window, _, _, _), _) = open_min(cx, State::default());
     click(cx, window, "settings");
     click(cx, window, "setup-help");
     cx.executor().advance_clock(crate::app::motion::REVEAL * 2);
@@ -275,7 +279,7 @@ fn keyboard_reveals_controls_below_the_settings_fold(cx: &mut TestAppContext) {
     });
     let target = bounds(cx, window, "developer-portal");
     assert!(
-        target.top() >= px(60.) && target.bottom() <= px(464.),
+        target.top() >= px(60.) && target.bottom() <= MIN_WINDOW.height - px(16.),
         "focused setup help must scroll into view: {target:?}"
     );
 }
@@ -336,7 +340,7 @@ fn long_disabled_channel_names_keep_their_reason_inside_the_option(cx: &mut Test
     let mut snapshot = configured();
     snapshot.setup.channels[2].name =
         "Private listening room · 夜の音楽 · A very long unavailable channel name".into();
-    let ((window, _, _, _), _) = open_at(cx, snapshot, 420., 480.);
+    let ((window, _, _, _), _) = open_min(cx, snapshot);
     click(cx, window, "settings");
     click(cx, window, "channel-selector");
     let row = bounds(cx, window, ("destination-choice", 7_u64));
@@ -358,4 +362,41 @@ fn rejected_saved_credentials_can_still_be_removed(cx: &mut TestAppContext) {
         present(cx, window, "remove-token"),
         "failed authentication must not strand saved credentials"
     );
+}
+
+#[gpui_kit::test]
+fn settings_groups_contain_their_controls(cx: &mut TestAppContext) {
+    for (width, height) in window_sizes() {
+        let ((window, _, _, _), _) = open_at(cx, configured(), width, height);
+        click(cx, window, "settings");
+        click(cx, window, "change-credentials");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(500));
+        cx.run_until_parked();
+        let contains = |cx: &mut TestAppContext, group: &str, ids: &[&str]| {
+            let outer = bounds(cx, window, group.to_owned());
+            for id in ids {
+                let inner = bounds(cx, window, (*id).to_owned());
+                assert!(
+                    inner.top() >= outer.top() && inner.bottom() <= outer.bottom(),
+                    "{width}x{height}: {id} {inner:?} escapes {group} {outer:?}"
+                );
+            }
+            outer
+        };
+        contains(
+            cx,
+            "bot-group",
+            &["bot-token", "token-storage", "connect-token"],
+        );
+        let destination = contains(
+            cx,
+            "destination-group",
+            &["server-selector", "channel-selector", "active-destination"],
+        );
+        assert!(
+            destination.bottom() <= bounds(cx, window, "preferences-section").top(),
+            "{width}x{height}: the destination group overlaps Preferences"
+        );
+    }
 }

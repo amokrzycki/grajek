@@ -1,7 +1,9 @@
 //! Search session state: submitting, retiring and reconciling a controller-confirmed search.
 
 use super::super::PlayerApp;
+use super::super::Popup;
 use super::super::transport::Pending;
+use super::super::ui::focus::order;
 use crate::player::{Command, Placement, State};
 use crate::search::{ResultItem, SearchAction, SearchPhase};
 use gpui_kit::{Context, FocusHandle, Focusable, KeyDownEvent, ScrollHandle, Subscription, Window};
@@ -14,7 +16,7 @@ pub(in crate::app) struct SearchUi {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Choice {
+pub(in crate::app) enum Choice {
     Play,
     Enqueue(Placement),
 }
@@ -65,7 +67,7 @@ impl PlayerApp {
         self.search_ui.seq = id;
         self.search_ui.scroll = ScrollHandle::default();
         let rows: Vec<_> = (0..crate::search::ENTRY_LIMIT)
-            .map(|_| cx.focus_handle().tab_stop(true))
+            .map(|_| cx.focus_handle().tab_index(order::ROWS).tab_stop(true))
             .collect();
         let focus = rows
             .iter()
@@ -86,7 +88,6 @@ impl PlayerApp {
             _focus: focus,
         });
         self.close_popups();
-        self.confirm_clear = false;
         self.local_hint = None;
         self.added = None;
         window.focus(&self.input.read(cx).focus_handle(cx), cx);
@@ -112,8 +113,7 @@ impl PlayerApp {
     ) {
         if super::super::ui::escape(&event.keystroke.key)
             && !self.help.dismiss_if_active(cx)
-            && !self.queue_options_open
-            && self.row_menu.is_none()
+            && !matches!(self.popup, Some(Popup::QueueOptions | Popup::Row(_)))
         {
             self.close_search(window, cx);
         }
@@ -162,18 +162,29 @@ impl PlayerApp {
         }
     }
 
-    pub(super) fn search_phase(&self) -> Option<&SearchPhase> {
+    pub(in crate::app) fn search_phase(&self) -> Option<&SearchPhase> {
         let session = self.search_ui.current.as_ref()?;
         (session.id == self.state.search.id && session.query == self.state.search.query)
             .then_some(&self.state.search.phase)
     }
 
-    pub(super) fn selected_search_item(&self) -> Option<&ResultItem> {
+    pub(in crate::app) fn selected_search_item(&self) -> Option<&ResultItem> {
         let selected = self.search_ui.current.as_ref()?.selected.as_ref()?;
         let SearchPhase::Results(results) = self.search_phase()? else {
             return None;
         };
         results.items.iter().find(|item| item.id() == selected)
+    }
+
+    pub(in crate::app) fn search_session_id(&self) -> Option<u64> {
+        self.search_ui.current.as_ref().map(|session| session.id)
+    }
+
+    pub(in crate::app) fn search_action_pending(&self) -> bool {
+        self.search_ui
+            .current
+            .as_ref()
+            .is_some_and(|session| session.action.is_some())
     }
 
     pub(super) fn select_search(&mut self, video_id: String, cx: &mut Context<Self>) {
@@ -183,7 +194,7 @@ impl PlayerApp {
         cx.notify();
     }
 
-    pub(super) fn apply_search_action(&mut self, choice: Choice, cx: &mut Context<Self>) {
+    pub(in crate::app) fn apply_search_action(&mut self, choice: Choice, cx: &mut Context<Self>) {
         let Some(item) = self.selected_search_item() else {
             return;
         };

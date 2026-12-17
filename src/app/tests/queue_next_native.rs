@@ -24,7 +24,7 @@ pub(super) const CASES: [&str; 15] = [
 ];
 
 const LINK: &str = "https://youtu.be/aqz-KE-bpKQ";
-const NOTE: &str = "Repeat Track is on; press Next to play it.";
+const NOTE: &str = "Repeat Track is on. Press Next to play it.";
 
 pub(super) struct Fixture<'a> {
     pub view: &'a Entity<PlayerApp>,
@@ -261,7 +261,7 @@ pub(super) async fn drive_case(
                     "Move for a consumed entry: acknowledged without a claim, no error text.",
                 );
             } else {
-                assert!(fixture.status(cx).starts_with("Moved to next · "));
+                assert!(fixture.status(cx).starts_with("Moved to next, "));
                 if name != "qn-move" {
                     let (focused, visible) = cx
                         .update_window(fixture.window, |_, window, _| {
@@ -309,7 +309,7 @@ pub(super) async fn drive_case(
                 Some(reply.queue[0].id),
             ));
             fixture.settle(500).await;
-            assert!(fixture.status(cx).starts_with("Queued next · "));
+            assert!(fixture.status(cx).starts_with("Queued next, "));
             fixture.record(
                 name,
                 "History Queue next: one request, claim only after the acknowledgement.",
@@ -342,7 +342,7 @@ pub(super) async fn drive_case(
                 .send_replace(answered(reply, request, Some(id)));
             fixture.settle(500).await;
             let status = fixture.status(cx);
-            assert!(status.starts_with("Queued next · "), "{name}: {status}");
+            assert!(status.starts_with("Queued next, "), "{name}: {status}");
             assert_eq!(status.contains(NOTE), name == "qn-repeat-track");
             fixture.record(name, "Composer Queue next: one request, active or preparing track untouched, claim only after the acknowledgement.");
         }
@@ -350,8 +350,15 @@ pub(super) async fn drive_case(
     count
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "opt-in native evidence fails on any window error"
+)]
 pub(super) fn full_case(base: &State, fixture: &Fixture<'_>, cx: &mut AsyncApp) {
     let ids: Vec<u64> = base.queue.iter().map(|item| item.id).collect();
+    fixture.input_focus(cx);
+    cx.update_window(fixture.window, |_, window, cx| window.input(LINK, cx))
+        .expect("type a link for the insertion capsules");
     assert!(
         fixture.disabled(cx, "enqueue-next"),
         "no free slot for Queue next"

@@ -137,6 +137,8 @@ impl SelectDelegate for Choices {
                         .children(reason.map(|reason| {
                             div()
                                 .id(("destination-reason", item.id))
+                                .min_w_0()
+                                .truncate()
                                 .text_xs()
                                 .line_height(px(16.))
                                 .text_color(cx.theme().muted_foreground)
@@ -245,7 +247,7 @@ impl PlayerApp {
                     id: server.id.get(),
                     name: server.name.clone(),
                     reason: (!server.available)
-                        .then(|| "Temporarily unavailable · refresh to retry".into()),
+                        .then(|| "Temporarily unavailable. Refresh to retry.".into()),
                 })
                 .collect(),
         );
@@ -276,10 +278,11 @@ impl PlayerApp {
         });
         self.channel_select.update(cx, |select, cx| {
             select.set_items(channels, window, cx);
-            let selected = setup
-                .destination
-                .as_ref()
-                .filter(|destination| Some(destination.guild) == setup.browsing);
+            let selected = setup.destination.as_ref().filter(|destination| {
+                setup
+                    .browsing
+                    .is_none_or(|guild| destination.guild == guild)
+            });
             if let Some(destination) = selected {
                 select.set_selected_value(&destination.channel.get(), window, cx);
             } else {

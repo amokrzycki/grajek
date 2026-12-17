@@ -1,6 +1,7 @@
 use anyhow::{Result, ensure};
 use serenity::all::{ChannelId, GuildId};
 
+#[derive(Clone)]
 pub struct Config {
     pub warning: Option<String>,
     pub token: Option<String>,

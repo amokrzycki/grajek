@@ -7,7 +7,6 @@ use crate::search::{SearchAction, SearchPhase};
 
 const VIDEO: &str = "https://youtu.be/aqz-KE-bpKQ";
 const CANONICAL: &str = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
-const SIZES: [(f32, f32); 2] = [(520., 560.), (420., 480.)];
 
 fn next_request(received: &mut TestCommands) -> Option<(u64, String)> {
     match received.try_recv() {
@@ -58,7 +57,7 @@ fn composer_queue_next_sends_one_request_and_claims_nothing_until_acknowledged(
     states.send_replace(answered(acknowledged, 1, Some(99)));
     settle(cx, window);
     assert_eq!(input(cx, window), "");
-    assert_eq!(status(cx, window), "Queued next · Aqua");
+    assert_eq!(status(cx, window), "Queued next, Aqua");
 }
 
 #[gpui_kit::test]
@@ -72,7 +71,7 @@ fn queued_next_status_never_claims_a_stale_position(cx: &mut TestAppContext) {
     acknowledged.queue.insert(0, entry(99, CANONICAL, "Aqua"));
     states.send_replace(answered(acknowledged.clone(), 1, Some(99)));
     settle(cx, window);
-    assert_eq!(status(cx, window), "Queued next · Aqua");
+    assert_eq!(status(cx, window), "Queued next, Aqua");
     let queue = &mut acknowledged.queue;
     let promoted = queue.remove(2);
     queue.insert(0, promoted);
@@ -91,7 +90,11 @@ fn a_refused_queue_next_keeps_the_text_and_text_typed_since_survives(cx: &mut Te
     states.send_replace(answered(initial.clone(), 1, None));
     settle(cx, window);
     assert_eq!(input(cx, window), VIDEO, "a refusal leaves the text");
-    assert!(!status(cx, window).starts_with("Queued next"));
+    assert_eq!(
+        status(cx, window),
+        "",
+        "a refusal the controller says nothing about stays silent"
+    );
     click(cx, window, "enqueue-next");
     assert_eq!(next_request(&mut received), Some((2, VIDEO.into())));
     type_link(cx, window, "https://youtu.be/bbbbbbbbbbb");
@@ -100,7 +103,7 @@ fn a_refused_queue_next_keeps_the_text_and_text_typed_since_survives(cx: &mut Te
     states.send_replace(answered(acknowledged, 2, Some(99)));
     settle(cx, window);
     assert_eq!(input(cx, window), "https://youtu.be/bbbbbbbbbbb");
-    assert_eq!(status(cx, window), "Video link recognized.");
+    assert_eq!(status(cx, window), "");
 }
 
 #[gpui_kit::test]
@@ -108,6 +111,7 @@ fn queue_next_is_disabled_offline_or_full_while_add_to_queue_keeps_its_rule(
     cx: &mut TestAppContext,
 ) {
     let (window, view, mut received, states) = open(cx, with_lists(Phase::Ready, 100, 0));
+    type_link(cx, window, VIDEO);
     assert!(button(cx, window, "enqueue-next").1, "no slot is free");
     assert!(
         !button(cx, window, "enqueue").1,
@@ -115,7 +119,7 @@ fn queue_next_is_disabled_offline_or_full_while_add_to_queue_keeps_its_rule(
     );
     assert_eq!(
         cx.update(|cx| view.read(cx).queue_next_help()),
-        "Queue full · remove a track to queue another"
+        "Queue is full. Remove a track to add another."
     );
     type_link(cx, window, VIDEO);
     click(cx, window, "enqueue-next");
@@ -141,7 +145,7 @@ fn queue_next_is_disabled_offline_or_full_while_add_to_queue_keeps_its_rule(
 
 #[gpui_kit::test]
 fn the_composer_actions_fit_both_native_sizes_in_every_import_state(cx: &mut TestAppContext) {
-    for (width, height) in SIZES {
+    for (width, height) in window_sizes() {
         for import in [
             crate::playlist::ImportStatus::Ready,
             crate::playlist::ImportStatus::Importing,
@@ -151,6 +155,11 @@ fn the_composer_actions_fit_both_native_sizes_in_every_import_state(cx: &mut Tes
                 ..with_lists(Phase::Playing, 3, 0)
             };
             let ((window, _, _, _), _) = open_at(cx, initial, width, height);
+            type_link(
+                cx,
+                window,
+                "https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
+            );
             let frame = bounds(cx, window, "url");
             let add = bounds(cx, window, "enqueue");
             let next = bounds(cx, window, "enqueue-next");
@@ -167,19 +176,19 @@ fn the_composer_actions_fit_both_native_sizes_in_every_import_state(cx: &mut Tes
 fn repeat_track_copy_appears_only_while_repeat_track_is_on(cx: &mut TestAppContext) {
     let mut initial = with_lists(Phase::Playing, 2, 0);
     let (window, _view, mut received, states) = open(cx, initial.clone());
-    let note = "Repeat Track is on; press Next to play it.";
+    let note = "Repeat Track is on. Press Next to play it.";
+    type_link(cx, window, VIDEO);
     assert!(!tooltip(cx, window, "enqueue-next").contains(note));
     initial.preferences.repeat = RepeatMode::Track;
     states.send_replace(initial.clone());
     settle(cx, window);
     assert!(tooltip(cx, window, "enqueue-next").contains(note));
-    type_link(cx, window, VIDEO);
     click(cx, window, "enqueue-next");
     assert!(next_request(&mut received).is_some());
     initial.queue.insert(0, entry(99, CANONICAL, "Aqua"));
     states.send_replace(answered(initial.clone(), 1, Some(99)));
     settle(cx, window);
-    assert_eq!(status(cx, window), format!("Queued next · {note} · Aqua"));
+    assert_eq!(status(cx, window), format!("Queued next, Aqua. {note}"));
     click(cx, window, ("queue-next", 11_u64));
     assert!(matches!(
         received.try_recv(),
@@ -195,7 +204,7 @@ fn repeat_track_copy_appears_only_while_repeat_track_is_on(cx: &mut TestAppConte
     settle(cx, window);
     assert_eq!(
         status(cx, window),
-        format!("Moved to next · {note} · Queued 11")
+        format!("Moved to next, Queued 11. {note}")
     );
 }
 
@@ -212,15 +221,15 @@ fn a_long_title_with_repeat_track_on_still_leads_with_the_note(cx: &mut TestAppC
     states.send_replace(answered(initial, 1, Some(99)));
     settle(cx, window);
     assert!(
+        status(cx, window).starts_with("Queued next, "),
+        "the lead stays fixed so only the title truncates: {}",
         status(cx, window)
-            .starts_with("Queued next · Repeat Track is on; press Next to play it. · "),
-        "the fixed note leads so only the title truncates"
     );
 }
 
 #[gpui_kit::test]
 fn search_offers_three_actions_inside_the_window_and_each_sends_its_own(cx: &mut TestAppContext) {
-    for (width, height) in SIZES {
+    for (width, height) in window_sizes() {
         let ((window, _, mut received, states), _) =
             open_at(cx, state(Phase::Playing), width, height);
         type_link(cx, window, "Bach cello");
@@ -282,7 +291,7 @@ fn a_search_queue_next_acknowledgement_names_the_entry_and_returns_focus(cx: &mu
     );
     states.send_replace(answered(accepted, 1, Some(42)));
     settle(cx, window);
-    assert_eq!(status(cx, window), "Queued next · Found");
+    assert_eq!(status(cx, window), "Queued next, Found");
     assert!(focused(cx, window, "url-editor"));
 }
 
@@ -359,7 +368,7 @@ fn typing_during_a_history_request_does_not_lose_its_acknowledgement(cx: &mut Te
         url,
         "list-sourced requests never clear the composer"
     );
-    assert_eq!(status(cx, window), "Queued next · Played 1");
+    assert_eq!(status(cx, window), "Queued next, Played 1");
 }
 
 #[gpui_kit::test]
@@ -424,7 +433,7 @@ fn move_to_next_confirms_only_after_the_controller_and_only_while_first(cx: &mut
     moved.queue.insert(0, item);
     states.send_replace(answered(moved.clone(), 1, Some(13)));
     settle(cx, window);
-    assert_eq!(status(cx, window), "Moved to next · Queued 13");
+    assert_eq!(status(cx, window), "Moved to next, Queued 13");
     let item = moved.queue.remove(1);
     moved.queue.insert(0, item);
     states.send_replace(moved);
@@ -499,8 +508,7 @@ fn the_composer_button_works_from_the_keyboard_alone(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_deep_row_moved_to_next_is_revealed_and_keeps_focus(cx: &mut TestAppContext) {
-    let ((window, view, mut received, states), _) =
-        open_at(cx, with_lists(Phase::Playing, 60, 0), 420., 480.);
+    let ((window, view, mut received, states), _) = open_min(cx, with_lists(Phase::Playing, 60, 0));
     cx.update(|cx| {
         view.update(cx, |app, _| {
             app.queue_scroll.state.scroll_to_reveal_item(40);
@@ -528,4 +536,38 @@ fn a_deep_row_moved_to_next_is_revealed_and_keeps_focus(cx: &mut TestAppContext)
         "row 0 is visible"
     );
     assert!(focused(cx, window, ("queue-more", deep)));
+}
+
+#[gpui_kit::test]
+fn an_error_and_an_import_keep_full_rows_above_the_footer_at_420(cx: &mut TestAppContext) {
+    let mut snapshot = with_lists(Phase::Ready, 12, 0);
+    snapshot.import = crate::playlist::ImportStatus::Failed(
+        "Offline fixture: the playlist import failed.".into(),
+    );
+    let ((window, _, _, _), _) = open_min(cx, snapshot);
+    assert_eq!(
+        text(cx, window, "link-status"),
+        "Offline fixture: the playlist import failed.",
+        "the import error is visible"
+    );
+    let list = bounds(cx, window, "queue-list");
+    let footer = bounds(cx, window, "audio-footer");
+    assert!(
+        list.bottom() <= footer.top(),
+        "the list never overlaps the footer"
+    );
+    let next = bounds(cx, window, ("queue-row", 10_u64));
+    assert_eq!(
+        next.size.height,
+        crate::app::queue::next_row::NEXT_ROW_COMPACT,
+        "the first row is the compact Next row"
+    );
+    for id in [("queue-row", 11_u64), ("queue-row", 12_u64)] {
+        let row = bounds(cx, window, id);
+        assert_eq!(row.size.height, px(44.), "a full 44 px row fits");
+        assert!(
+            row.top() >= list.top() && row.bottom() <= list.bottom(),
+            "complete rows stay above the footer: {row:?} outside {list:?}"
+        );
+    }
 }

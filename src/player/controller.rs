@@ -3,6 +3,7 @@ mod import;
 mod jobs;
 mod playback;
 mod queue;
+mod recovery;
 mod rejoin;
 mod search;
 mod seek;
@@ -12,6 +13,7 @@ use import::{ImportJob, import_result};
 use jobs::{Job, event as job_event};
 use playback::{Active, track_outcome};
 use queue::{TitleJob, title_result};
+use recovery::Recovery;
 use seek::{SeekJob, seek_result};
 use setup::SetupChange;
 
@@ -19,7 +21,7 @@ use crate::favorites::FavoriteResult;
 use crate::playlist::ImportStatus;
 use crate::queue::Queue;
 use crate::{discord::Health, store::Saved};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::{future::pending, sync::Arc, time::Duration};
 use tokio::{
     sync::{mpsc, watch},
@@ -66,8 +68,7 @@ pub(super) struct Controller<B: Backend> {
     failures: u8,
     failure_notice: Option<String>,
     scheduled: Option<(Instant, Scheduled)>,
-    rejoin_attempts: u8,
-    left_voice: bool,
+    recovery: Recovery,
     title_job: Option<TitleJob>,
     import_job: Option<ImportJob>,
     import: ImportStatus,
@@ -108,8 +109,7 @@ impl<B: Backend> Controller<B> {
             failures: 0,
             failure_notice: None,
             scheduled: None,
-            rejoin_attempts: 0,
-            left_voice: false,
+            recovery: Recovery::default(),
             title_job: None,
             import_job: None,
             import: ImportStatus::Ready,
@@ -191,7 +191,7 @@ impl<B: Backend> Controller<B> {
                     break;
                 }
                 Command::LeaveVoice => {
-                    self.leave_voice_command().await;
+                    self.leave_voice_command();
                     break;
                 }
                 Command::Stop => {
@@ -284,27 +284,12 @@ impl<B: Backend> Controller<B> {
                     self.advance().await;
                 }
             }
-            Scheduled::Rejoin(attempt) => {
-                if !self.gateway() {
-                    return;
-                }
-                self.backend.clear_error();
-                let backend = self.backend.clone();
-                self.job = Some(Job::Rejoin {
-                    task: tokio::spawn(async move {
-                        timeout(Duration::from_secs(40), backend.connect())
-                            .await
-                            .context("Voice recovery timed out.")??;
-                        Ok(())
-                    }),
-                    attempt,
-                });
-            }
+            Scheduled::Rejoin(attempt) => self.scheduled_rejoin(attempt),
             Scheduled::Idle => {
                 if self.job.is_some() || self.track.is_some() || !self.health.borrow().voice {
                     return;
                 }
-                self.leave_voice(false).await;
+                self.leave_voice(false);
             }
         }
     }
@@ -321,7 +306,7 @@ impl<B: Backend> Controller<B> {
         self.publish(Phase::Ready, None);
         loop {
             self.refresh_titles().await;
-            if !self.left_voice
+            if matches!(self.recovery, Recovery::Idle)
                 && self.scheduled.is_none()
                 && self.job.is_none()
                 && self.track.is_none()

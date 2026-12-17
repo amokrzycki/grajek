@@ -1,32 +1,22 @@
 use super::jobs::{Job, Origin};
+use super::recovery::Recovery;
 use super::{Controller, Scheduled};
 use crate::discord::Health;
-use crate::player::{Backend, FAILURE_LIMIT, Phase};
+use crate::player::{Backend, FAILURE_LIMIT, FailureKind, Phase};
 use anyhow::Context;
 use std::time::Duration;
 use tokio::time::{Instant, timeout};
 
-const REJOIN_LIMIT: u8 = 2;
 const SKIP_DELAY: Duration = Duration::from_secs(1);
 
 impl<B: Backend> Controller<B> {
-    pub(super) async fn leave_voice(&mut self, manual: bool) {
-        if self.manual_disconnect() {
-            return self.sync();
-        }
-        self.left_voice = true;
-        self.scheduled = None;
-        self.failure_notice = None;
-        self.rejoin_attempts = 0;
-        self.cancel_job().await;
-        self.stop_track();
-        // Automatic idle leave remains interruptible by explicit Play/Next.
-        if manual {
-            self.publish(Phase::Disconnecting, None);
-        }
+    pub(super) fn spawn_disconnect(&mut self, previous: Option<Job>, manual: bool) {
         let backend = self.backend.clone();
         self.job = Some(Job::Disconnect {
             task: tokio::spawn(async move {
+                if let Some(job) = previous {
+                    job.cancel().await;
+                }
                 timeout(Duration::from_secs(5), backend.disconnect())
                     .await
                     .context("Leaving voice timed out.")??;
@@ -36,28 +26,56 @@ impl<B: Backend> Controller<B> {
         });
     }
 
-    pub(super) async fn leave_voice_command(&mut self) {
+    pub(super) fn leave_voice(&mut self, manual: bool) {
+        if self.manual_disconnect() {
+            return self.sync();
+        }
+        self.recovery = Recovery::LeftVoice;
+        self.scheduled = None;
+        self.failure_notice = None;
+        self.stop_track();
+        // Automatic idle leave remains interruptible by explicit Play/Next.
+        if manual {
+            self.publish(Phase::Disconnecting, None);
+        }
+        let previous = self.job.take();
+        self.spawn_disconnect(previous, manual);
+    }
+
+    pub(super) fn leave_voice_command(&mut self) {
         if self.setup_job.is_none() {
-            self.leave_voice(true).await;
+            self.leave_voice(true);
         } else {
             self.sync();
         }
     }
 
-    pub(super) fn media_failure(&mut self, message: &str) {
+    pub(super) fn media_failure(&mut self, message: &str, kind: FailureKind) {
         let queued = self
             .track
             .as_ref()
             .is_some_and(|track| track.request.origin == Origin::Queue);
-        self.media_failure_for(message, queued);
+        self.media_failure_for(message, kind, queued);
     }
 
-    pub(super) fn media_failure_for(&mut self, message: &str, queued: bool) {
-        self.fail(message);
-        let healthy = {
-            let health = self.health.borrow();
-            health.gateway && health.voice && health.error().is_none()
+    pub(super) fn media_failure_for(&mut self, message: &str, kind: FailureKind, queued: bool) {
+        let healthy = self.session_healthy();
+        let kind = if healthy {
+            kind
+        } else {
+            FailureKind::Interrupted
         };
+        let recoverable = self.track.as_ref().is_some_and(|track| {
+            self.recovery.has_playback() || (track.confirmed && kind == FailureKind::Interrupted)
+        });
+        if recoverable {
+            self.remember_interrupted();
+            self.stop_track();
+            self.failure_notice = None;
+            self.schedule_rejoin();
+            return;
+        }
+        self.fail(message);
         if !self.saved.continue_on_error || !queued || !healthy {
             return;
         }
@@ -76,38 +94,42 @@ impl<B: Backend> Controller<B> {
         self.publish(Phase::Error, self.failure_notice.clone());
     }
 
-    pub(super) fn schedule_rejoin(&mut self) {
-        if self.rejoin_attempts >= REJOIN_LIMIT {
-            self.publish(Phase::Error, Some(format!("Discord voice recovery stopped after {REJOIN_LIMIT} attempts. Check the network and permissions, then press Next or Play URL.")));
+    pub(super) async fn health_changed(&mut self, current: Health) {
+        if !self.backend.ready()
+            && current.voice
+            && self.setup_job.is_none()
+            && current.setup.destination.is_none()
+        {
+            self.leave_voice(true);
+            return;
+        }
+        if matches!(self.recovery, Recovery::LeftVoice) {
+            self.sync_left_voice(&current);
+            return;
+        }
+        if let Some(error) = current.error() {
+            self.health_error(&current, error).await;
         } else {
-            self.rejoin_attempts += 1;
-            self.scheduled = Some((
-                Instant::now() + Duration::from_secs(u64::from(self.rejoin_attempts) * 2 - 1),
-                Scheduled::Rejoin(self.rejoin_attempts),
-            ));
-            self.publish(Phase::Error, Some("Discord voice interrupted; reconnecting. Playback will not restart automatically.".into()));
+            self.health_clear(&current);
         }
     }
 
-    pub(super) async fn health_changed(&mut self, current: Health) {
-        if !self.backend.ready() && current.voice && self.setup_job.is_none() {
-            self.leave_voice(true).await;
-            return;
-        }
+    fn sync_left_voice(&self, current: &Health) {
         // Explicit leave owns teardown; late voice callbacks cannot cancel it or rejoin.
-        if self.left_voice {
-            if current.gateway_error.is_some() && self.states.borrow().phase != Phase::Disconnecting
-            {
-                self.publish(Phase::Error, current.gateway_error);
-            } else {
-                self.sync();
-            }
-            return;
-        }
-        let Some(error) = current.error() else {
+        if current.gateway_error.is_some() && self.states.borrow().phase != Phase::Disconnecting {
+            self.publish(Phase::Error, current.gateway_error.clone());
+        } else if current.error().is_none()
+            && !current.voice
+            && self.job.is_none()
+            && self.states.borrow().phase == Phase::Error
+        {
+            self.publish(Phase::Ready, None);
+        } else {
             self.sync();
-            return;
-        };
+        }
+    }
+
+    async fn health_error(&mut self, current: &Health, error: String) {
         // Voice callbacks from a rejoin belong to that job; its result owns the retry budget.
         if current.gateway
             && current.voice_retry
@@ -116,18 +138,79 @@ impl<B: Backend> Controller<B> {
         {
             return;
         }
+        if self.track.is_some() || self.recovery.has_playback() {
+            self.interrupt_active(current).await;
+        } else {
+            self.voice_error_only(current, error).await;
+        }
+    }
+
+    async fn interrupt_active(&mut self, current: &Health) {
+        if self.track.is_some() {
+            self.remember_interrupted();
+        }
+        let in_flight_rejoin = match self.job.as_ref() {
+            Some(Job::Rejoin { attempt, .. }) => Some(*attempt),
+            _ => None,
+        };
+        self.scheduled = None;
+        self.cancel_job().await;
+        if !current.gateway
+            && let Some(attempt) = in_flight_rejoin
+        {
+            self.recovery.rollback_attempt(attempt);
+        }
+        self.stop_track();
+        self.failure_notice = None;
+        self.schedule_rejoin();
+    }
+
+    async fn voice_error_only(&mut self, current: &Health, error: String) {
         self.scheduled = None;
         self.cancel_job().await;
         self.stop_track();
         self.failure_notice = None;
-        self.publish(Phase::Error, Some(error));
         if current.gateway && !current.voice && current.voice_retry {
             self.schedule_rejoin();
+        } else {
+            self.publish(Phase::Error, Some(error));
         }
+    }
+
+    fn health_clear(&mut self, current: &Health) {
+        if self.recovery.has_playback() {
+            if self.track.is_some() || self.job.is_some() {
+                self.sync();
+                return;
+            }
+            if self.gateway() {
+                if self.scheduled.is_none() {
+                    self.schedule_rejoin();
+                } else {
+                    self.sync();
+                }
+            } else {
+                self.publish_waiting_recovery();
+            }
+            return;
+        }
+        if current.gateway
+            && current.voice_retry
+            && !current.voice
+            && self.job.is_none()
+            && self.scheduled.is_none()
+            && self.setup_job.is_none()
+            && self.gateway()
+        {
+            self.schedule_rejoin();
+            return;
+        }
+        self.sync();
     }
 
     /// Cancels pending work and the active track. The queue is kept and nothing advances.
     pub(super) async fn stop(&mut self) {
+        self.recovery.clear_unless_left_voice();
         self.scheduled = None;
         self.failure_notice = None;
         self.publish(Phase::Stopping, None);

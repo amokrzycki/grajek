@@ -1,7 +1,7 @@
 use super::support::configured;
 use super::*;
-use crate::app::motion::REVEAL;
 use crate::app::motion::RevealFrame;
+use crate::app::motion::{MENU_FADE, REVEAL, VIEW_SETTLE};
 
 fn reveal(
     cx: &mut TestAppContext,
@@ -16,6 +16,8 @@ fn reveal(
 fn opening_the_credentials_panel_reveals_and_settles_at_full_height(cx: &mut TestAppContext) {
     let (window, view, _received, _states) = open(cx, configured());
     click(cx, window, "settings");
+    cx.executor().advance_clock(VIEW_SETTLE);
+    drawn(cx, window);
     assert_eq!(
         reveal(cx, window, &view).credentials,
         0.0,
@@ -93,6 +95,8 @@ fn reduced_motion_jumps_to_full_height_without_a_frame(cx: &mut TestAppContext) 
     let (window, view, _received, _states) = open(cx, configured());
     click(cx, window, "settings");
     cx.update(|cx| cx.set_reduce_motion(true));
+    cx.executor().advance_clock(MENU_FADE);
+    drawn(cx, window);
     click(cx, window, "change-credentials");
     assert_eq!(
         reveal(cx, window, &view).credentials,
@@ -130,7 +134,7 @@ fn a_settings_round_trip_does_not_replay_an_open_panel(cx: &mut TestAppContext) 
         1.0,
         "still full height after the round-trip"
     );
-    cx.executor().advance_clock(REVEAL * 2);
+    cx.executor().advance_clock(VIEW_SETTLE);
     requested(cx, window);
     drawn(cx, window);
     assert_eq!(requested(cx, window), 0, "the round-trip replays nothing");

@@ -67,6 +67,7 @@ async fn icons_follow_watch_updates_without_reregistering_or_refreshing_unchange
         controller_ready: true,
         voice_connected: true,
         track: Some(crate::media::TrackInfo {
+            channel: None,
             title: Some("Tray fixture".into()),
             duration: Some(Duration::from_secs(60)),
             seekable: true,

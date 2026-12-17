@@ -26,11 +26,11 @@ pub(super) const CASES: [&str; 22] = [
     "fav-missing",
     "fav-focus",
     "fav-focus-deep",
-    "fav-chooser",
+    "fav-tabs",
     "fav-history-clear",
     "fav-maxcounts",
     "fav-resize",
-    "fav-breakpoint",
+    "fav-widths",
 ];
 const CURRENT: &str = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
 
@@ -71,9 +71,9 @@ pub(super) fn snapshot(name: &str, mut base: State) -> State {
         "fav-capacity"
             | "fav-maxcounts"
             | "fav-history-clear"
-            | "fav-chooser"
+            | "fav-tabs"
             | "fav-resize"
-            | "fav-breakpoint"
+            | "fav-widths"
     ) {
         base.queue = with_lists(base.phase, 100, 50).queue;
         base.history = with_lists(base.phase, 100, 50).history;
@@ -169,16 +169,7 @@ impl Fixture<'_> {
             window.focus(&self.view.read(cx).input.read(cx).focus_handle(cx), cx);
             for _ in 0..80 {
                 window.render_frame(cx);
-                let focused = if id == ElementId::from("collection-selector") {
-                    self.view
-                        .read(cx)
-                        .collection_select
-                        .read(cx)
-                        .focus_handle(cx)
-                        .is_focused(window)
-                } else {
-                    window.find(id.clone()).focused() == Some(true)
-                };
+                let focused = window.find(id.clone()).focused() == Some(true);
                 if focused {
                     return;
                 }
@@ -214,6 +205,24 @@ impl Fixture<'_> {
     fn present(&self, cx: &mut AsyncApp, id: impl Into<ElementId>) -> bool {
         let id = id.into();
         self.ui(cx, |window, _| window.try_find(id).is_some())
+    }
+
+    #[expect(
+        clippy::future_not_send,
+        reason = "native foreground scripts hold non-Send GPUI handles"
+    )]
+    async fn seen(&self, cx: &mut AsyncApp, id: ElementId, expected: bool) {
+        for _ in 0..10 {
+            let drawn = self.ui(cx, |window, cx| {
+                window.render_frame(cx);
+                window.try_find(id.clone()).is_some()
+            });
+            if drawn == expected {
+                return;
+            }
+            self.executor.timer(Duration::from_millis(50)).await;
+        }
+        assert_eq!(self.present(cx, id), expected);
     }
 
     fn disabled(&self, cx: &mut AsyncApp, id: impl Into<ElementId>) -> bool {
@@ -397,25 +406,26 @@ impl Fixture<'_> {
                         Section::Queue
                     },
                 );
+                let saved_row = state.queue[1].id;
                 let url = if history {
                     state.history[0].url.clone()
                 } else {
-                    state.queue[0].url.clone()
+                    state.queue[1].url.clone()
                 };
                 let trigger: ElementId = if history {
                     ("history-more", 0_usize).into()
                 } else {
-                    ("queue-more", state.queue[0].id).into()
+                    ("queue-more", saved_row).into()
                 };
                 let action: ElementId = if history {
                     ("history-favorite", 0_usize).into()
                 } else {
-                    ("queue-favorite", state.queue[0].id).into()
+                    ("queue-favorite", saved_row).into()
                 };
                 let saved: ElementId = if history {
                     ("history-saved", 0_usize).into()
                 } else {
-                    ("queue-saved", state.queue[0].id).into()
+                    ("queue-saved", saved_row).into()
                 };
                 for desired in [true, false] {
                     self.click(cx, trigger.clone());
@@ -427,10 +437,10 @@ impl Fixture<'_> {
                         ]
                     } else {
                         vec![
-                            ("queue-next", state.queue[0].id).into(),
-                            ("queue-up", state.queue[0].id).into(),
-                            ("queue-down", state.queue[0].id).into(),
-                            ("queue-remove", state.queue[0].id).into(),
+                            ("queue-next", saved_row).into(),
+                            ("queue-up", saved_row).into(),
+                            ("queue-down", saved_row).into(),
+                            ("queue-remove", saved_row).into(),
                         ]
                     } {
                         assert!(
@@ -449,16 +459,20 @@ impl Fixture<'_> {
                     );
                     self.click(cx, action.clone());
                     let id = self.membership(&url, desired);
-                    assert_eq!(
-                        self.present(cx, saved.clone()),
-                        !desired,
-                        "no optimistic row membership"
-                    );
+                    self.seen(cx, saved.clone(), if history { false } else { !desired })
+                        .await;
                     Self::answer(&mut state, id, &url, desired);
                     self.publish(&state).await;
-                    assert_eq!(self.present(cx, saved.clone()), desired);
+                    self.seen(cx, saved.clone(), if history { false } else { desired })
+                        .await;
+                    if history {
+                        assert!(
+                            !self.present(cx, saved.clone()),
+                            "history rows do not label saved tracks"
+                        );
+                    }
                 }
-                self.record(name, "Existing More actions and geometry retained; Save/Remove use captured row URL; Saved indicator changes only on matching scripted acknowledgement.");
+                self.record(name, "Existing More actions and geometry retained; Save/Remove use captured row URL; the queue row's Saved indicator changes only on matching scripted acknowledgement, and history rows never label saved tracks.");
             }
             "fav-search" => {
                 self.search(name, &mut state, cx).await;
@@ -609,23 +623,25 @@ impl Fixture<'_> {
                 self.focus(name, &mut state, cx).await;
             }
             "fav-focus-deep" => self.deep_focus(name, &mut state, cx).await,
-            "fav-chooser" => {
-                self.chooser(name, &mut state, cx).await;
+            "fav-tabs" => {
+                self.tabs(name, cx).await;
             }
             "fav-history-clear" => {
                 self.section(cx, Section::History);
+                assert!(!self.present(cx, "history-clear"));
+                self.click(cx, "history-actions");
                 self.click(cx, "history-clear");
                 self.no_commands();
-                assert_eq!(self.label(cx, "history-clear"), "Yes, clear");
+                assert!(self.present(cx, "history-clear-question"));
                 assert!(self.present(cx, "history-clear-cancel"));
                 self.bounds(&format!("{name}-confirmation"), cx, true);
                 self.checkpoint(&format!("{name}-confirmation"), cx).await;
                 self.click(cx, "history-clear-cancel");
+                assert!(!self.present(cx, "history-clear-question"));
                 assert_eq!(self.label(cx, "history-clear"), "Clear history");
                 self.no_commands();
                 self.checkpoint(&format!("{name}-cancelled"), cx).await;
                 self.click(cx, "history-clear");
-                self.bounds(&format!("{name}-reconfirmation"), cx, true);
                 self.click(cx, "history-clear");
                 assert!(matches!(
                     self.receiver.try_recv(),
@@ -642,7 +658,7 @@ impl Fixture<'_> {
                     assert_eq!(self.view.read(cx).state.favorites.len(), 500);
                     assert_eq!(self.view.read(cx).state.queue.len(), 100);
                 });
-                self.record(name, "100 queue/50 history/500 favorites: Clear opens confirmation, Cancel preserves; second explicit confirmation sends exactly ClearHistory, waits for snapshot, Favorites and queue retained. Confirmation geometry checked with two full rows.");
+                self.record(name, "100 queue/50 history/500 favorites: the History actions menu holds the confirmation, Cancel preserves; the danger confirmation sends exactly ClearHistory and waits for the snapshot, Favorites and queue retained. Geometry checked with the Next row plus two full rows.");
             }
             "fav-maxcounts" => {
                 for section in [Section::Queue, Section::History, Section::Favorites] {
@@ -663,7 +679,7 @@ impl Fixture<'_> {
                 self.no_commands();
                 self.record(name, "Ctrl+1/2/3 at 100/50/500; two full 44px rows and header/navigation/list/footer fit each collection; Home/End focus and reveal first/500th Favorite without playback commands.");
             }
-            "fav-breakpoint" => self.breakpoint(name, cx).await,
+            "fav-widths" => self.widths(name, cx).await,
             "fav-resize" => {
                 self.resize(name, cx).await;
             }
@@ -738,7 +754,10 @@ impl Fixture<'_> {
         self.no_commands();
         *state = super::native_search::snapshot("search-results", state.clone(), search_id);
         self.publish(state).await;
-        assert!(self.disabled(cx, "search-favorite"));
+        assert!(
+            !self.present(cx, "search-favorite"),
+            "search actions wait for a selected row"
+        );
         self.click(cx, "search-row-0");
         let url = "https://www.youtube.com/watch?v=aaaaaaaaaa0";
         for saved in [true, false] {
@@ -761,10 +780,16 @@ impl Fixture<'_> {
             assert_eq!(video_id, "aaaaaaaaaa0");
             assert_eq!(desired, saved);
             self.no_commands();
-            assert_eq!(self.present(cx, "search-saved"), !saved);
+            assert!(
+                self.label(cx, "search-favorite").starts_with(if saved {
+                    "Save"
+                } else {
+                    "Remove"
+                }),
+                "pending label stays the confirmed state"
+            );
             Self::answer(state, id, url, saved);
             self.publish(state).await;
-            assert_eq!(self.present(cx, "search-saved"), saved);
             assert!(self.label(cx, "search-favorite").starts_with(if saved {
                 "Remove"
             } else {
@@ -889,53 +914,35 @@ impl Fixture<'_> {
     }
 
     #[expect(clippy::future_not_send, reason = "native foreground script")]
-    async fn chooser(&mut self, name: &str, state: &mut State, cx: &mut AsyncApp) {
+    async fn tabs(&mut self, name: &str, cx: &mut AsyncApp) {
         self.section(cx, Section::Queue);
-        if self.width > 480. {
-            self.ui(cx, |window, cx| {
-                window.within("sections").click(2_usize, cx);
-                window.render_frame(cx);
-            });
-            self.ui(cx, |_, cx| {
-                assert_eq!(self.view.read(cx).section, Section::Favorites);
-            });
-            self.bounds(name, cx, true);
-            self.ui(cx, |window, _| window.resize(size(px(420.), px(480.))));
+        self.tab_to(cx, ("section-tab", 0_usize));
+        for (key, section, segment) in [
+            ("right", Section::History, 1_usize),
+            ("right", Section::Favorites, 2_usize),
+            ("left", Section::History, 1_usize),
+            ("end", Section::Favorites, 2_usize),
+            ("home", Section::Queue, 0_usize),
+        ] {
+            self.press(cx, key);
             self.settle().await;
-            self.section(cx, Section::Queue);
+            self.ui(cx, |window, cx| {
+                let app = self.view.read(cx);
+                assert_eq!(app.section, section, "{key} switches the section");
+                assert!(
+                    app.section_focus[segment].is_focused(window),
+                    "focus follows the segment"
+                );
+                assert!(window.try_find("collection-selector").is_none());
+            });
         }
-        self.tab_to(cx, "collection-selector");
-        self.press(cx, "enter");
-        self.press(cx, "down");
-        self.press(cx, "down");
-        self.checkpoint(&format!("{name}-open"), cx).await;
-        self.press(cx, "enter");
-        self.settle().await;
-        self.ui(cx, |_, cx| {
-            assert_eq!(
-                self.view.read(cx).section,
-                Section::Favorites,
-                "native chooser confirms Favorites"
-            );
-        });
-        assert!(self.present(cx, "favorites-list"));
-        self.no_commands();
-        state.queue.pop();
-        self.publish(state).await;
-        self.ui(cx, |_, cx| {
-            assert_eq!(
-                self.view.read(cx).section,
-                Section::Favorites,
-                "count-only change retains confirmed section"
-            );
+        self.ui(cx, |window, _| {
+            assert!(window.try_find(("section-count", 0_usize)).is_some());
+            assert!(window.try_find(("section-count", 2_usize)).is_some());
         });
         self.no_commands();
         self.bounds(name, cx, true);
-        if self.width > 480. {
-            self.ui(cx, |window, _| window.resize(size(px(520.), px(560.))));
-            self.settle().await;
-        }
-        self.record(name, "Wide native tab selects Favorites; collection Select specifically reached by Tab at narrow size, Enter/Down/Down/Enter confirms Favorites; count-only snapshot retains selection and emits no commands. 100/50/500 stress.");
+        self.record(name, "Segments take focus; Right/Left/End/Home switch sections with focus following the active segment; counts render beside the names and no chooser exists; no command emitted. 100/50/500 stress.");
     }
 }
 

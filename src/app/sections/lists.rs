@@ -1,15 +1,19 @@
 //! Shared row/list navigation and per-section list rendering.
 
 use gpui_kit::Focusable;
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::prelude::FluentBuilder;
 use std::collections::HashMap;
 
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::{
     Context, ElementId, FocusHandle, InteractiveElement, IntoElement, ListAlignment,
-    ListSizingBehavior, ListState, ParentElement, Styled, TestSupportExt, Window, div, list, px,
+    ListSizingBehavior, ListState, ParentElement, StatefulInteractiveElement, Styled,
+    TestSupportExt, Window, div, list, px,
 };
 
 use super::super::PlayerApp;
+use super::super::Popup;
 use super::Section;
 use super::menu::TrackTarget;
 
@@ -44,9 +48,7 @@ impl ListNavigation {
         }
     }
 
-    fn sync(&mut self, ids: impl Iterator<Item = ElementId>, cx: &Context<PlayerApp>) {
-        let ids: Vec<_> = ids.collect();
-        // ponytail: Vec allocation unavoidable (Iterator consumed by comparison); sync fires only on state changes, not per-frame
+    fn sync(&mut self, ids: Vec<ElementId>, cx: &Context<PlayerApp>) {
         if self.rows.len() == ids.len() && self.rows.iter().map(|(id, _)| id).eq(ids.iter()) {
             return;
         }
@@ -70,6 +72,11 @@ impl ListNavigation {
 }
 
 impl Section {
+    /// The row's focus handle, which focus follows across snapshot changes.
+    pub(super) fn row_focus(self, app: &PlayerApp, row: usize) -> FocusHandle {
+        self.navigation(app).rows[row].1.clone()
+    }
+
     fn navigation(self, app: &PlayerApp) -> &ListNavigation {
         match self {
             Self::Queue => &app.queue_scroll,
@@ -86,11 +93,67 @@ impl Section {
         }
     }
 
-    pub(super) fn list(self, app: &PlayerApp, cx: &Context<PlayerApp>) -> gpui_kit::AnyElement {
+    /// The grouped container every collection scrolls inside, with its empty
+    /// state when the snapshot holds no rows.
+    pub(in crate::app) fn list(
+        self,
+        app: &PlayerApp,
+        cx: &Context<PlayerApp>,
+    ) -> gpui_kit::AnyElement {
+        let empty = match self {
+            Self::Queue => "Nothing up next. Paste a link above.",
+            Self::History => "Nothing played yet. Videos appear here once they start playing.",
+            Self::Favorites => {
+                "Keep discoveries here. Save a track from playback, Up next, History or search results."
+            }
+        };
+        let count = self.len(&app.state);
+        let group = div()
+            .id(self.ids().list)
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .bg(crate::style::group())
+            .rounded(cx.theme().radius_lg)
+            .py(px(2.));
+        let group = if self == Section::Queue {
+            group.child(crate::app::motion::bounds_probe(
+                app.motion.painted.queue_list.clone(),
+            ))
+        } else {
+            group
+        };
+        if count == 0 {
+            group
+                .test_support()
+                .child(
+                    div()
+                        .id(self.empty_id())
+                        .flex_1()
+                        .px(px(10.))
+                        .pt(px(8.))
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .aria_label(empty)
+                        .child(empty)
+                        .test_support(),
+                )
+                .into_any_element()
+        } else {
+            group
+                .test_support()
+                .child(app.scroll_list(self, cx))
+                .into_any_element()
+        }
+    }
+
+    fn empty_id(self) -> &'static str {
         match self {
-            Self::Queue => app.queue_list(cx).into_any_element(),
-            Self::History => app.history_list(cx).into_any_element(),
-            Self::Favorites => app.favorite_list(cx).into_any_element(),
+            Self::Queue => "queue-empty",
+            Self::History => "history-empty",
+            Self::Favorites => "favorites-empty",
         }
     }
 }
@@ -121,8 +184,8 @@ impl PlayerApp {
             .iter()
             .position(|(_, focus)| focus.contains_focused(window, cx))
             .map(|index| (index, self.state.queue[index].id))
-            .or_else(|| match &self.row_menu {
-                Some(TrackTarget::Queue(id)) => self
+            .or_else(|| match &self.popup {
+                Some(Popup::Row(TrackTarget::Queue(id))) => self
                     .state
                     .queue
                     .iter()
@@ -138,18 +201,13 @@ impl PlayerApp {
                 .iter()
                 .position(|(_, focus)| focus.contains_focused(window, cx))
                 .map(|index| (index, self.state.history[index].url.clone()))
-                .or_else(|| match &self.row_menu {
-                    Some(TrackTarget::History(url)) => self
+                .or_else(|| match &self.popup {
+                    Some(Popup::Row(TrackTarget::History(url))) => self
                         .state
                         .history
                         .iter()
                         .position(|item| item.url == *url)
                         .map(|index| (index, url.clone())),
-                    _ if next.history.is_empty()
-                        && self.history_header_focus.contains_focused(window, cx) =>
-                    {
-                        Some((0, String::new()))
-                    }
                     _ => None,
                 })
         };
@@ -161,8 +219,8 @@ impl PlayerApp {
                 .iter()
                 .position(|(_, focus)| focus.contains_focused(window, cx))
                 .map(|index| (index, self.state.favorites[index].url.clone()))
-                .or_else(|| match &self.row_menu {
-                    Some(TrackTarget::Favorite(url)) => self
+                .or_else(|| match &self.popup {
+                    Some(Popup::Row(TrackTarget::Favorite(url))) => self
                         .state
                         .favorites
                         .iter()
@@ -187,7 +245,7 @@ impl PlayerApp {
         let target = if let Some((index, url)) = focus.history
             && self.section == Section::History
         {
-            self.row_menu = None;
+            self.close_row_menu();
             Some((
                 Section::History,
                 self.state
@@ -201,7 +259,7 @@ impl PlayerApp {
             && self.section == Section::Queue
             && self.state.queue.iter().all(|item| item.id != id)
         {
-            self.row_menu = None;
+            self.close_row_menu();
             Some((Section::Queue, index, self.state.queue.len()))
         } else if let Some((index, url)) = focus.favorites
             && self.section == Section::Favorites
@@ -215,7 +273,7 @@ impl PlayerApp {
                 self.favorites_scroll.state.scroll_to_reveal_item(row);
                 return true;
             }
-            self.row_menu = None;
+            self.close_row_menu();
             Some((Section::Favorites, index, self.state.favorites.len()))
         } else {
             None
@@ -277,7 +335,7 @@ impl PlayerApp {
     pub(in crate::app) fn sync_lists(&mut self, cx: &Context<Self>) {
         for section in Section::ALL {
             let ids = section.row_ids(self);
-            section.navigation_mut(self).sync(ids.into_iter(), cx);
+            section.navigation_mut(self).sync(ids, cx);
         }
     }
 
@@ -288,7 +346,8 @@ impl PlayerApp {
     ) -> impl IntoElement {
         let view = cx.entity();
         let scroll = &section.navigation(self).state;
-        let id = section.ids().list;
+        let id = section.ids().scroll;
+        let gap = section.risen_gap(self);
         div()
             .id(id)
             .flex_1()
@@ -304,7 +363,8 @@ impl PlayerApp {
                 .flex_1()
                 .min_w_0()
                 .h_full()
-                .mr(px(16.)),
+                .mr(px(16.))
+                .when_some(gap, |list, offset| list.top(px(offset))),
             )
             .vertical_scrollbar(scroll)
             .test_support()

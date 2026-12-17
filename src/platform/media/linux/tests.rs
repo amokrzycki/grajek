@@ -40,6 +40,7 @@ async fn isolated_bus_exposes_interfaces_commands_properties_and_releases_name()
         voice_connected: true,
         track_id: 9,
         track: Some(TrackInfo {
+            channel: None,
             title: Some("Title".into()),
             duration: Some(Duration::from_secs(60)),
             seekable: true,

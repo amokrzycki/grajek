@@ -12,7 +12,7 @@ use crate::media::{
     components::{self, download::Progress, status::ComponentState, system_override},
 };
 
-use super::super::ui::escape;
+use crate::app::ui::escape;
 use super::PlayerApp;
 use super::update::{RemoteCheck, update_check_visible};
 

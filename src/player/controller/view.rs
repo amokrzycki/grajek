@@ -21,6 +21,7 @@ impl<B: Backend> Controller<B> {
         state.confirm_setup = self.pending_setup.is_some();
         state.controller_ready = true;
         state.voice_connected = self.health.borrow().voice;
+        state.listeners = self.health.borrow().listeners;
         state.preferences = Preferences {
             continue_on_error: self.saved.continue_on_error,
             remember_queue: self.saved.remember_queue,
@@ -45,6 +46,11 @@ impl<B: Backend> Controller<B> {
                 self.job
                     .as_ref()
                     .and_then(|job| job.current_url().map(str::to_owned))
+            })
+            .or_else(|| {
+                self.recovery
+                    .playback()
+                    .map(|recovery| recovery.request.url.clone())
             });
         let save_notice = self
             .saver_status

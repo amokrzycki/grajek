@@ -339,6 +339,7 @@ async fn per_field_metadata_precedence_prefers_playback_then_history_then_queue(
     let track = track_of(&fake).await?;
     let mut current = active(&track);
     current.info = TrackInfo {
+        channel: None,
         title: Some("From playback".into()),
         duration: Some(Duration::from_secs(200)),
         seekable: true,
@@ -786,6 +787,7 @@ async fn runtime_titles_and_channels_obey_safe_title_bounds() -> Result<()> {
     let mut current = active(&track);
     let raw_title = format!("  Hello\u{1}\u{0}\nWorld\t{}  ", "ż".repeat(300));
     current.info = TrackInfo {
+        channel: None,
         title: Some(raw_title.clone()),
         duration: Some(Duration::from_secs(60)),
         seekable: true,

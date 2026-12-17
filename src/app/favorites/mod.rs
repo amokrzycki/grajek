@@ -1,18 +1,24 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::ButtonVariants};
+use gpui_kit::component::{
+    ActiveTheme, Disableable, Icon, Sizable, button::ButtonRounded, button::ButtonVariants,
+};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Context, ElementId, Focusable, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
+    StatefulInteractiveElement, Styled, TestSupportExt, Transformation, Window, div, px, size,
 };
 
 use super::fmt::{label, title_or_url_id};
-use super::sections::lists::{Tab, TabPrev};
+use super::sections::lists::ROW_HEIGHT;
+use super::sections::rows::LEADING_SLOT;
 use super::ui::help::HelpExt;
 use super::{PlayerApp, Section};
 use crate::favorites::FavoriteEntry;
 use crate::player::{Command, State};
 use crate::search::SearchAction;
+
+/// The saved heart as a fill; the kit's heart glyph is outline-only.
+const HEART_FILL: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></svg>"#;
 
 impl PlayerApp {
     pub(super) fn is_favorite_url(&self, url: &str) -> bool {
@@ -104,19 +110,39 @@ impl PlayerApp {
         }
     }
 
-    /// The Save/Remove control beside the current track, plus the confirmed Saved label.
+    /// The Save heart at the route row's right end, plus the confirmed Saved label.
     pub(super) fn now_playing_favorite(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
         let url = self.state.current_url.clone()?;
         let saved = self.state.is_favorite(&url);
+        let canonical = crate::youtube::video_url(&url).unwrap_or_else(|_| url.clone());
         let name = self
             .state
             .visible_track()
             .and_then(|track| track.title.clone())
             .unwrap_or_else(|| url.clone());
-        let label = if saved {
-            format!("Remove from Favorites: {name}")
+        let (label, tip) = if saved {
+            (
+                "Remove from Favorites",
+                format!("Remove from Favorites: {name}"),
+            )
         } else {
-            format!("Save to Favorites: {name}")
+            ("Save to Favorites", format!("Save to Favorites: {name}"))
+        };
+        let theme = cx.theme();
+        let fill = self
+            .frame
+            .saved(&canonical, theme.muted_foreground, theme.primary);
+        let scale = self.frame.saved_scale(&canonical);
+        let heart = if saved {
+            Icon::default()
+                .data(HEART_FILL)
+                .size(crate::style::size::HEART_ICON)
+                .text_color(fill)
+                .transform(Transformation::scale(size(scale, scale)))
+        } else {
+            Icon::new(IconName::Heart)
+                .size(crate::style::size::HEART_ICON)
+                .text_color(theme.muted_foreground)
         };
         Some(
             div()
@@ -135,12 +161,13 @@ impl PlayerApp {
                 .child(
                     self.focus
                         .button("now-playing-favorite")
-                        .label(if saved { "Remove" } else { "Save" })
+                        .icon(heart)
                         .ghost()
-                        .small()
-                        .flex_none()
-                        .accessibility_label(label.clone())
-                        .help(label, &self.help)
+                        .with_size(crate::style::size::HEART)
+                        .rounded(ButtonRounded::Size(theme.radius_lg))
+                        .text_color(theme.muted_foreground)
+                        .accessibility_label(label)
+                        .help(tip, &self.help)
                         .disabled(!self.state.controller_ready)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.send_set_favorite(url.clone(), !saved, cx);
@@ -173,6 +200,26 @@ impl PlayerApp {
         title_or_url_id(entry.title.as_deref(), &entry.url)
     }
 
+    pub(super) fn saved_heart(
+        &self,
+        id: impl Into<ElementId>,
+        url: &str,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
+        div()
+            .id(id)
+            .flex_none()
+            .role(gpui_kit::Role::Status)
+            .aria_label("Saved to Favorites")
+            .child(
+                Icon::default()
+                    .data(HEART_FILL)
+                    .size(px(12.))
+                    .text_color(self.saved_label_color(url, cx)),
+            )
+            .test_support()
+    }
+
     pub(super) fn favorite_row(
         &self,
         position: usize,
@@ -180,70 +227,43 @@ impl PlayerApp {
         window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement {
+        #[cfg(test)]
+        let _row_timer = crate::app::ui::row_probe::RowTimer::start();
         let url = entry.url.clone();
         let title = Self::favorite_title(entry);
-        let play_url = url.clone();
-        let play_id: ElementId = format!("favorite-play:{url}").into();
         self.track_row(
+            Section::Favorites,
+            position,
+            position as u64,
             format!("favorite-row:{url}").into(),
-            &self.favorites_scroll.rows[position].1,
+            ROW_HEIGHT,
+            None,
+            |_, _, _, _| {},
             window,
             cx,
         )
-        .on_key_down(cx.listener(move |this, event, window, cx| {
-            if this.row_menu.is_none() {
-                this.list_key(Section::Favorites, position, event, window, cx);
-            }
-        }))
+        .child(div().w(LEADING_SLOT).flex_none().child(self.leading_action(
+            format!("favorite-play:{url}").into(),
+            IconName::Play,
+            format!("Play now: {title}. Replaces what is playing"),
+            "Play now. Replaces what is playing.",
+            &url,
+            Section::Favorites,
+            position,
+            cx,
+        )))
         .child(
-            self.focus
-                .button(play_id)
-                .key_context("PlayerList")
-                .on_action(cx.listener(move |this, _: &Tab, window, cx| {
-                    this.list_tab(Section::Favorites, position, 0, false, window, cx);
-                }))
-                .on_action(cx.listener(move |this, _: &TabPrev, window, cx| {
-                    this.list_tab(Section::Favorites, position, 0, true, window, cx);
-                }))
-                .icon(IconName::Play)
-                .ghost()
-                .small()
-                .accessibility_label(format!("Play now: {title}. Replaces current playback"))
-                .help(
-                    "Play now · replaces current playback; keeps the queue",
-                    &self.help,
-                )
-                .disabled(!self.play_enabled())
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.play_url(play_url.clone(), window, cx);
-                })),
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .text_color(cx.theme().foreground)
+                .child(label(format!("favorite-title:{url}"), title, &self.help)),
         )
-        .child(label(format!("favorite-title:{url}"), title, &self.help))
-        .children(
-            entry
-                .duration_secs
-                .map(|seconds| Self::duration_cell(std::time::Duration::from_secs(seconds), cx)),
-        )
+        .child(Self::duration_cell(
+            entry.duration_secs.map(std::time::Duration::from_secs),
+        ))
         .child(self.row_menu(Section::Favorites, position, position as u64, cx))
         .test_support()
-    }
-
-    pub(super) fn favorite_list(&self, cx: &Context<Self>) -> impl IntoElement {
-        let count = self.state.favorites.len();
-        div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .child(if count == 0 {
-                super::ui::empty(
-                    "favorites-empty",
-                    "Keep discoveries here. Save a track from playback, Up next, History or Find Music.",
-                    cx,
-                )
-                .into_any_element()
-            } else {
-                self.scroll_list(Section::Favorites, cx).into_any_element()
-            })
     }
 }

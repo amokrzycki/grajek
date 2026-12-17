@@ -60,6 +60,12 @@ pub(super) fn assert_geometry(name: &str, window: &gpui_kit::Window) {
             row.top() >= list.top() && row.bottom() <= list.bottom(),
             "{name}: {row:?}, {list:?}"
         );
+    }
+    // Only a selected result exposes the capsules; the other states carry the row.
+    if matches!(
+        name,
+        "search-selected" | "search-queue-next" | "search-keyboard"
+    ) {
         let actions = window.find("search-actions").bounds();
         assert!(actions.bottom() <= window.find("audio-footer").bounds().top());
         for id in ["search-play", "search-enqueue", "search-enqueue-next"] {

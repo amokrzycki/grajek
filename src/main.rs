@@ -25,7 +25,6 @@ mod ytdlp;
 use anyhow::{Context as _, Result};
 use gpui_kit::{
     AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, assets, init, open_window,
-    px, size,
 };
 use std::{borrow::Cow, time::Duration};
 use tokio::sync::{mpsc, watch};
@@ -34,6 +33,9 @@ use tokio::sync::{mpsc, watch};
 gpui_kit::assets::icon_assets!(
     ControlIcons,
     [
+        Speaker,
+        LogOut,
+        Users,
         Volume2,
         VolumeX,
         Pause,
@@ -43,7 +45,8 @@ gpui_kit::assets::icon_assets!(
         ListStart,
         CornerDownLeft,
         Import,
-        Check
+        Check,
+        Link
     ]
 );
 
@@ -167,13 +170,10 @@ fn window_options(cx: &gpui_kit::App) -> WindowOptions {
         app_id: Some(identity::APP_ID.into()),
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
-            size(px(520.), px(560.)),
+            app::fmt::DEFAULT_WINDOW,
             cx,
         ))),
-        window_min_size: Some(size(
-            app::fmt::WINDOW_MIN_WIDTH,
-            app::fmt::WINDOW_MIN_HEIGHT,
-        )),
+        window_min_size: Some(app::fmt::MIN_WINDOW),
         titlebar: Some(TitlebarOptions {
             title: Some(identity::APP_NAME.into()),
             ..Default::default()
@@ -269,4 +269,21 @@ fn run_app(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::AssetSource as _;
+    use gpui_kit::assets::IconName;
+
+    #[test]
+    fn the_route_icons_are_bundled() {
+        for icon in [IconName::Speaker, IconName::LogOut, IconName::Users] {
+            let loaded = crate::AppAssets.load(icon.path().as_ref());
+            assert!(
+                matches!(loaded, Ok(Some(_))),
+                "the window must bundle {icon:?}"
+            );
+        }
+    }
 }

@@ -19,24 +19,6 @@ pub enum RepeatMode {
     Off,
 }
 
-impl RepeatMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Off => "Repeat: Off",
-            Self::Track => "Repeat Track",
-            Self::Queue => "Repeat Queue",
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::Off => Self::Track,
-            Self::Track => Self::Queue,
-            Self::Queue => Self::Off,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Preferences {
     pub continue_on_error: bool,
