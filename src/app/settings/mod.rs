@@ -1,3 +1,4 @@
+mod components;
 mod confirmation;
 mod connection;
 mod credentials;
@@ -6,16 +7,12 @@ mod header;
 mod preferences;
 mod reveal;
 mod selectors;
-use reveal::RevealExt;
 
 pub(super) use credentials::TokenStorage;
 pub(in crate::app) use destination::destination_label;
 pub(super) use selectors::{DestinationSelect, selectors};
 
-use gpui_kit::component::{
-    ActiveTheme, Disableable, button::ButtonVariants, scroll::ScrollableElement,
-};
-use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::component::{ActiveTheme, scroll::ScrollableElement};
 use gpui_kit::{
     AnyElement, Context, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
@@ -25,7 +22,6 @@ use crate::player::Command;
 use crate::style::{self, space};
 
 use super::PlayerApp;
-use super::components::ComponentsAction;
 use super::fmt::compact;
 use super::ui::escape;
 
@@ -135,50 +131,9 @@ impl PlayerApp {
         if configured {
             panel = panel.child(self.destination_settings(window, cx));
         }
-        let action = self.components_action();
-        panel = panel.child(self.preferences_settings(cx)).child(
-            div()
-                .id("playback-components")
-                .test_support()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .child(heading("Playback components"))
-                .child(
-                    group(cx).flex_col().child(self.component_rows(cx)).child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_2()
-                            .mt_2()
-                            .children(action.settings_label().map(|label| {
-                                self.focus
-                                    .button("manage-components")
-                                    .when(action.takes_accent(), ButtonVariants::primary)
-                                    .when(
-                                        matches!(action, ComponentsAction::Busy),
-                                        ButtonVariants::secondary,
-                                    )
-                                    .label(label)
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.open_components(cx)),
-                                    )
-                                    .reveal("reveal-manage-components", &self.settings_scroll)
-                            }))
-                            .child(
-                                self.focus
-                                    .button("check-components")
-                                    .ghost()
-                                    .label("Check components")
-                                    .disabled(self.components_busy())
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.check_components(cx)),
-                                    )
-                                    .reveal("reveal-check-components", &self.settings_scroll),
-                            ),
-                    ),
-                ),
-        );
+        panel = panel
+            .child(self.preferences_settings(cx))
+            .child(self.playback_components_settings(cx));
         panel
     }
 }

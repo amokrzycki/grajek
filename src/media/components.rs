@@ -10,6 +10,7 @@ use super::Tool;
 static TOOLS: OnceLock<RwLock<Tools>> = OnceLock::new();
 pub(crate) static EXECUTIONS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
+pub(crate) mod channel;
 pub(crate) mod download;
 pub(crate) mod execution;
 
@@ -37,12 +38,36 @@ pub(crate) struct Pins {
     #[serde(rename = "yt-dlp")]
     pub ytdlp: Pin,
     pub deno: Pin,
+    #[serde(default)]
+    pub serial: u64,
+    pub min_app: String,
 }
 
-pub(crate) fn pins() -> anyhow::Result<Pins> {
+pub(crate) fn embedded_pins() -> anyhow::Result<Pins> {
     Ok(serde_json::from_str(include_str!(
         "../../packaging/components.json"
     ))?)
+}
+
+fn pins_with(
+    manifest_dir: Option<&Path>,
+    key: &ed25519_dalek::VerifyingKey,
+) -> anyhow::Result<Pins> {
+    let embedded = embedded_pins()?;
+    let stored = manifest_dir.and_then(|dir| {
+        channel::stored_pins(dir, key, embedded.serial)
+            .map_err(|error| tracing::warn!(%error, "Ignoring stored component manifest"))
+            .ok()
+            .flatten()
+    });
+    Ok(stored.unwrap_or(embedded))
+}
+
+pub(crate) fn effective_pins() -> anyhow::Result<Pins> {
+    pins_with(
+        crate::paths::app_data_dir().as_deref(),
+        &channel::embedded_key()?,
+    )
 }
 
 impl Pins {
@@ -232,11 +257,11 @@ impl Tools {
         })
     }
 
-    pub(crate) fn need(&self) -> Option<Need> {
-        self.need_on(std::env::var_os("PATH").as_deref())
+    pub(crate) fn need_with(&self, expected: Option<&Pins>) -> Option<Need> {
+        self.need_on(std::env::var_os("PATH").as_deref(), expected)
     }
 
-    fn need_on(&self, path: Option<&OsStr>) -> Option<Need> {
+    fn need_on(&self, path: Option<&OsStr>, expected: Option<&Pins>) -> Option<Need> {
         #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt as _;
         let executable = |path: &std::path::Path| {
@@ -268,7 +293,7 @@ impl Tools {
         {
             return Some(Need::Repair);
         }
-        let expected = pins().ok()?.versions();
+        let expected = expected?.versions();
         [
             (&versions.ytdlp, &expected.ytdlp),
             (&versions.ejs, &expected.ejs),

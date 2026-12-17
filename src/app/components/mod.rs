@@ -1,7 +1,10 @@
+mod update;
 mod view;
 
+pub(in crate::app) use update::{RemoteCheck, update_check_visible};
+
 use crate::media::components::{
-    self,
+    self, Need, Pins,
     download::{self, Download, Progress},
     status::{ComponentReport, ComponentState},
     system_override,
@@ -18,7 +21,10 @@ pub(super) struct Panel {
     pub open: bool,
     pub check_pending: bool,
     pub reports: Vec<ComponentReport>,
+    pub pins: Option<Pins>,
+    pub need: Option<Need>,
     pub progress: Progress,
+    pub remote: RemoteCheck,
     pub details: bool,
     focus_pending: bool,
     focus: FocusHandle,
@@ -29,15 +35,22 @@ pub(super) struct Panel {
     check: Option<Task<()>>,
     check_abort: Option<tokio::task::AbortHandle>,
     generation: u64,
+    remote_generation: u64,
 }
 
 impl Panel {
     pub fn new(cx: &Context<PlayerApp>) -> Self {
+        let tools = components::tools();
+        let pins = components::effective_pins().ok();
+        let need = tools.need_with(pins.as_ref());
         Self {
             open: false,
             check_pending: false,
-            reports: components::tools().inspect(),
+            reports: tools.inspect(),
+            pins,
+            need,
             progress: Progress::Ready,
+            remote: RemoteCheck::Idle,
             details: false,
             focus_pending: false,
             focus: cx.focus_handle(),
@@ -48,7 +61,14 @@ impl Panel {
             check: None,
             check_abort: None,
             generation: 0,
+            remote_generation: 0,
         }
+    }
+
+    fn refresh_components(&mut self) {
+        let pins = components::effective_pins().ok();
+        self.need = components::tools().need_with(pins.as_ref());
+        self.pins = pins;
     }
 
     fn invalidate_check(&mut self) {
@@ -92,30 +112,46 @@ pub(super) enum ComponentsAction {
     Repair,
     /// A component is absent, so downloading is the screen's accent action.
     Download,
+    Update,
     /// Nothing needs work; settings shows no components action.
     UpToDate,
 }
 
 impl ComponentsAction {
-    fn derive(busy: bool, reports: &[ComponentReport]) -> Self {
+    fn derive(
+        busy: bool,
+        reports: &[ComponentReport],
+        need: Option<Need>,
+        remote: &RemoteCheck,
+    ) -> Self {
         if busy {
             return Self::Busy;
         }
         if reports
             .iter()
             .any(|r| matches!(r.state, ComponentState::NeedsRepair(_)))
+            || need == Some(Need::Repair)
         {
             Self::Repair
-        } else if reports.iter().any(|r| r.state == ComponentState::Missing) {
+        } else if reports.iter().any(|r| r.state == ComponentState::Missing)
+            || need == Some(Need::Missing)
+        {
             Self::Download
         } else {
-            Self::UpToDate
+            let update = match remote {
+                RemoteCheck::Idle
+                | RemoteCheck::Checking { .. }
+                | RemoteCheck::UpToDate
+                | RemoteCheck::Available
+                | RemoteCheck::Failed(_) => need == Some(Need::Update),
+            };
+            if update { Self::Update } else { Self::UpToDate }
         }
     }
 
     /// Whether this action owns the settings screen's one accent button.
     pub(super) fn takes_accent(self) -> bool {
-        matches!(self, Self::Repair | Self::Download)
+        matches!(self, Self::Repair | Self::Download | Self::Update)
     }
 
     /// The long labels the components surface keeps.
@@ -124,6 +160,7 @@ impl ComponentsAction {
             Self::Busy => "Download progress",
             Self::Repair | Self::UpToDate => "Repair components",
             Self::Download => "Download missing components",
+            Self::Update => "Update components",
         }
     }
 
@@ -133,6 +170,7 @@ impl ComponentsAction {
             Self::Busy => Some("Download progress"),
             Self::Repair => Some("Repair"),
             Self::Download => Some("Download"),
+            Self::Update => Some("Update"),
             Self::UpToDate => None,
         }
     }
@@ -149,14 +187,19 @@ impl PlayerApp {
     }
     pub fn with_components(mut self, runtime: tokio::runtime::Handle) -> Self {
         self.components.runtime = Some(runtime);
-        self.components.open = components::tools().need().is_some();
+        self.components.open = self.components.need.is_some();
         self.components.focus_pending = self.components.open;
         self.components.check_pending = true;
         self
     }
 
     pub(super) fn components_action(&self) -> ComponentsAction {
-        ComponentsAction::derive(self.components.busy(), &self.components.reports)
+        ComponentsAction::derive(
+            self.components.busy(),
+            &self.components.reports,
+            self.components.need,
+            &self.components.remote,
+        )
     }
 
     pub(super) fn check_components(&mut self, cx: &mut Context<Self>) {
@@ -191,6 +234,7 @@ impl PlayerApp {
                         }
                     }
                 }
+                this.components.refresh_components();
                 // Presence checks cannot detect an executable that fails to run.
                 if this.components.reports.iter().any(|r| {
                     matches!(
@@ -225,6 +269,7 @@ impl PlayerApp {
         if self.components.check_abort.is_some() {
             self.components.invalidate_check();
             self.components.reports = components::tools().inspect();
+            self.components.refresh_components();
         }
         if self.settings_open {
             self.focus_settings(window, cx);
@@ -251,7 +296,8 @@ impl PlayerApp {
             let directory = crate::paths::tools_dir().ok_or_else(|| {
                 anyhow::anyhow!("No writable application data directory is available.")
             })?;
-            download::start(runtime, directory)
+            let pins = components::effective_pins()?;
+            download::start(runtime, directory, pins)
         })();
         let job = match result {
             Ok(job) => job,
@@ -262,6 +308,7 @@ impl PlayerApp {
             }
         };
         let mut updates = job.progress.clone();
+        self.components.remote = RemoteCheck::Idle;
         self.components.job = Some(job);
         self.components.progress = Progress::Ready;
         self.components.updates = Some(cx.spawn_in(window, async move |entity, cx| {
@@ -309,8 +356,10 @@ mod tests {
 
     #[test]
     fn the_action_follows_the_worst_component_state() {
+        let idle = RemoteCheck::Idle;
+        let available = RemoteCheck::Available;
         assert_eq!(
-            ComponentsAction::derive(true, &[report(ComponentState::Missing)]),
+            ComponentsAction::derive(true, &[report(ComponentState::Missing)], None, &idle),
             ComponentsAction::Busy
         );
         assert_eq!(
@@ -319,7 +368,9 @@ mod tests {
                 &[
                     report(ComponentState::Ready),
                     report(ComponentState::NeedsRepair("interrupted".into()))
-                ]
+                ],
+                None,
+                &idle
             ),
             ComponentsAction::Repair
         );
@@ -329,12 +380,14 @@ mod tests {
                 &[
                     report(ComponentState::NeedsRepair("interrupted".into())),
                     report(ComponentState::Missing)
-                ]
+                ],
+                None,
+                &idle
             ),
             ComponentsAction::Repair
         );
         assert_eq!(
-            ComponentsAction::derive(false, &[report(ComponentState::Missing)]),
+            ComponentsAction::derive(false, &[report(ComponentState::Missing)], None, &idle),
             ComponentsAction::Download
         );
         assert_eq!(
@@ -344,9 +397,51 @@ mod tests {
                     report(ComponentState::Ready),
                     report(ComponentState::Checking),
                     report(ComponentState::NotChecked)
-                ]
+                ],
+                None,
+                &idle
             ),
             ComponentsAction::UpToDate
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                false,
+                &[report(ComponentState::Ready)],
+                Some(Need::Update),
+                &idle
+            ),
+            ComponentsAction::Update
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                false,
+                &[report(ComponentState::Missing)],
+                Some(Need::Missing),
+                &available
+            ),
+            ComponentsAction::Download
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                false,
+                &[report(ComponentState::Ready)],
+                Some(Need::Repair),
+                &available
+            ),
+            ComponentsAction::Repair
+        );
+        assert_eq!(
+            ComponentsAction::derive(false, &[report(ComponentState::Ready)], None, &available),
+            ComponentsAction::UpToDate
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                true,
+                &[report(ComponentState::Ready)],
+                Some(Need::Update),
+                &idle
+            ),
+            ComponentsAction::Busy
         );
     }
 
@@ -365,6 +460,10 @@ mod tests {
             ComponentsAction::UpToDate.surface_label(),
             "Repair components"
         );
+        assert_eq!(
+            ComponentsAction::Update.surface_label(),
+            "Update components"
+        );
     }
 
     #[test]
@@ -378,9 +477,11 @@ mod tests {
             ComponentsAction::Busy.settings_label(),
             Some("Download progress")
         );
+        assert_eq!(ComponentsAction::Update.settings_label(), Some("Update"));
         assert_eq!(ComponentsAction::UpToDate.settings_label(), None);
         assert!(ComponentsAction::Repair.takes_accent());
         assert!(ComponentsAction::Download.takes_accent());
+        assert!(ComponentsAction::Update.takes_accent());
         assert!(!ComponentsAction::Busy.takes_accent());
         assert!(!ComponentsAction::UpToDate.takes_accent());
     }
