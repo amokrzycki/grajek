@@ -6,11 +6,11 @@ pub(crate) const MANIFEST_BASE: &str =
     "https://github.com/amokrzycki/grajek/releases/download/components";
 
 const MAX_SIGNATURE: usize = 64;
+const FETCH_BUDGET: Duration = Duration::from_secs(20);
 
 pub(crate) fn client() -> reqwest::Result<reqwest::Client> {
     super::super::download::http_builder()
         .https_only(true)
-        .timeout(Duration::from_secs(20))
         .build()
 }
 
@@ -18,14 +18,26 @@ pub(crate) async fn fetch_pair(
     client: &reqwest::Client,
     base: &str,
 ) -> Result<(Vec<u8>, Vec<u8>), CheckError> {
-    let manifest = body(client, &format!("{base}/components.json"), MAX_MANIFEST).await?;
-    let signature = body(
-        client,
-        &format!("{base}/components.json.sig"),
-        MAX_SIGNATURE,
-    )
-    .await?;
-    Ok((manifest, signature))
+    fetch_pair_within(client, base, FETCH_BUDGET).await
+}
+
+async fn fetch_pair_within(
+    client: &reqwest::Client,
+    base: &str,
+    budget: Duration,
+) -> Result<(Vec<u8>, Vec<u8>), CheckError> {
+    tokio::time::timeout(budget, async {
+        let manifest = body(client, &format!("{base}/components.json"), MAX_MANIFEST).await?;
+        let signature = body(
+            client,
+            &format!("{base}/components.json.sig"),
+            MAX_SIGNATURE,
+        )
+        .await?;
+        Ok::<_, CheckError>((manifest, signature))
+    })
+    .await
+    .map_err(|_| CheckError::Unavailable)?
 }
 
 async fn body(client: &reqwest::Client, url: &str, limit: usize) -> Result<Vec<u8>, CheckError> {
