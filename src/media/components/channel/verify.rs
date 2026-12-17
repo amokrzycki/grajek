@@ -1,7 +1,7 @@
 use ed25519_dalek::{Signature, VerifyingKey};
 
-use super::Rejection;
 use super::super::{Pins, version_parts};
+use super::Rejection;
 
 pub(super) const MAX_MANIFEST: usize = 64 * 1024;
 

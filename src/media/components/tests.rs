@@ -186,8 +186,9 @@ fn a_marker_without_binaries_asks_for_repair_instead_of_claiming_versions() -> R
         serde_json::to_vec(&embedded_pins()?.versions())?,
     )?;
     let tools = Tools::select(false, Some(dir.path().to_path_buf()));
+    let expected = embedded_pins()?;
     assert_eq!(tools.mode, Mode::Managed);
-    assert_eq!(tools.need(), Some(Need::Repair));
+    assert_eq!(tools.need_with(Some(&expected)), Some(Need::Repair));
     assert!(
         tools
             .inspect()
@@ -198,7 +199,7 @@ fn a_marker_without_binaries_asks_for_repair_instead_of_claiming_versions() -> R
         std::fs::create_dir_all(dir.path().join(folder))?;
         std::fs::write(dir.path().join(folder).join(name), "stub")?;
     }
-    assert_eq!(tools.need(), None);
+    assert_eq!(tools.need_with(Some(&expected)), None);
     assert!(
         tools
             .inspect()
@@ -222,9 +223,10 @@ fn system_checks_reject_empty_versions_and_non_deno_output() {
 fn cheap_startup_checks_find_missing_and_outdated_components_without_processes() -> Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = Scratch::new()?;
+    let pins = embedded_pins()?;
     let system = Tools::select(true, None);
     assert_eq!(
-        system.need_on(Some(dir.path().as_os_str()), embedded_pins),
+        system.need_on(Some(dir.path().as_os_str()), Some(&pins)),
         Some(Need::Missing)
     );
     for name in ["yt-dlp", "deno"] {
@@ -235,7 +237,7 @@ fn cheap_startup_checks_find_missing_and_outdated_components_without_processes()
         )?;
     }
     assert_eq!(
-        system.need_on(Some(dir.path().as_os_str()), embedded_pins),
+        system.need_on(Some(dir.path().as_os_str()), Some(&pins)),
         None
     );
     std::fs::write(
@@ -243,7 +245,7 @@ fn cheap_startup_checks_find_missing_and_outdated_components_without_processes()
         r#"{"yt-dlp":"2025.01.01","yt-dlp-ejs":"0.8.0","deno":"2.9.8"}"#,
     )?;
     let managed = Tools::select(false, Some(dir.path().to_path_buf()));
-    assert_eq!(managed.need_on(None, embedded_pins), Some(Need::Repair));
+    assert_eq!(managed.need_on(None, Some(&pins)), Some(Need::Repair));
     for (folder, name) in [("yt-dlp", "yt-dlp_linux"), ("deno", "deno")] {
         std::fs::remove_file(dir.path().join(folder))?;
         std::fs::create_dir(dir.path().join(folder))?;
@@ -253,7 +255,7 @@ fn cheap_startup_checks_find_missing_and_outdated_components_without_processes()
             std::fs::Permissions::from_mode(0o755),
         )?;
     }
-    assert_eq!(managed.need_on(None, embedded_pins), Some(Need::Update));
+    assert_eq!(managed.need_on(None, Some(&pins)), Some(Need::Update));
     Ok(())
 }
 
@@ -279,15 +281,13 @@ fn stored_newer_manifest_reports_update_need() -> Result<()> {
         }
     }
     let tools = Tools::select(false, Some(tools_dir));
-    assert_eq!(tools.need_on(None, embedded_pins), None);
+    assert_eq!(tools.need_on(None, Some(&embedded)), None);
     let (signing, key) = component_keypair();
     let mut value = component_manifest()?;
     value["yt-dlp"]["version"] = "2099.1.1".into();
     let (bytes, signature) = signed_manifest(&signing, &mut value, embedded.serial + 1, "0.1.0")?;
     super::channel::store_manifest(root.path(), &bytes, &signature)?;
-    assert_eq!(
-        tools.need_on(None, || pins_with(Some(root.path()), &key)),
-        Some(Need::Update)
-    );
+    let newer = pins_with(Some(root.path()), &key)?;
+    assert_eq!(tools.need_on(None, Some(&newer)), Some(Need::Update));
     Ok(())
 }

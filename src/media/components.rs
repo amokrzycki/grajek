@@ -257,15 +257,11 @@ impl Tools {
         })
     }
 
-    pub(crate) fn need(&self) -> Option<Need> {
-        self.need_on(std::env::var_os("PATH").as_deref(), effective_pins)
+    pub(crate) fn need_with(&self, expected: Option<&Pins>) -> Option<Need> {
+        self.need_on(std::env::var_os("PATH").as_deref(), expected)
     }
 
-    fn need_on(
-        &self,
-        path: Option<&OsStr>,
-        expected: impl FnOnce() -> anyhow::Result<Pins>,
-    ) -> Option<Need> {
+    fn need_on(&self, path: Option<&OsStr>, expected: Option<&Pins>) -> Option<Need> {
         #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt as _;
         let executable = |path: &std::path::Path| {
@@ -297,7 +293,7 @@ impl Tools {
         {
             return Some(Need::Repair);
         }
-        let expected = expected().ok()?.versions();
+        let expected = expected?.versions();
         [
             (&versions.ytdlp, &expected.ytdlp),
             (&versions.ejs, &expected.ejs),

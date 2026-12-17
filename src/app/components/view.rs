@@ -82,10 +82,11 @@ impl PlayerApp {
             .text_size(px(12.))
             .line_height(px(16.))
             .text_color(theme.muted_foreground);
-        if let Ok(pins) = components::effective_pins() {
+        if let Some(pins) = &self.components.pins {
             let megabytes =
                 (pins.ytdlp.artifact().size + pins.deno.artifact().size).div_ceil(1_000_000);
-            details = details.child(format!("Downloads the verified pair (about {megabytes} MB) from official GitHub releases. No administrator access or PATH changes."))
+            details = details
+                .child(format!("Downloads the verified pair (about {megabytes} MB) from official GitHub releases. No administrator access or PATH changes."))
                 .child(format!("Expected: yt-dlp {}, bundled EJS {}, Deno {}.", pins.ytdlp.version, pins.ytdlp.ejs, pins.deno.version))
                 .child(format!("yt-dlp source: {}", pins.ytdlp.artifact().url))
                 .child(format!("SHA-256: {}", pins.ytdlp.artifact().sha256))
@@ -134,13 +135,19 @@ impl PlayerApp {
             .reports
             .iter()
             .any(|r| r.state == ComponentState::Checking);
-        let complete = self.components.progress == Progress::Complete
-            && self.components.ready()
-            && self.components_action() != ComponentsAction::Update;
+        let complete = self.components.progress == Progress::Complete && self.components.ready();
         let status = match &self.components.progress {
             Progress::Ready if busy => "Starting download…".into(),
             Progress::Ready if checking => "Checking your playback components…".into(),
-            Progress::Ready => "Nothing downloads until you choose Download or Repair.".into(),
+            Progress::Ready => match self.components_action() {
+                ComponentsAction::Update => "Nothing downloads until you choose Update.".into(),
+                ComponentsAction::Busy
+                | ComponentsAction::Repair
+                | ComponentsAction::Download
+                | ComponentsAction::UpToDate => {
+                    "Nothing downloads until you choose Download or Repair.".into()
+                }
+            },
             Progress::Downloading { bytes, total } => format!(
                 "Downloading: {}.{} / {}.{} MB",
                 bytes / 1_000_000,

@@ -33,7 +33,7 @@ async fn missing_manifest_reports_a_retryable_failure() -> anyhow::Result<()> {
     let scratch = Scratch::new()?;
     let result = fetch::check(&reqwest::Client::new(), &server.base, scratch.path()).await;
     assert_eq!(
-        outcome(result, None, embedded_pins()),
+        outcome(result, None),
         RemoteCheck::Failed("Couldn't check for updates. Try again later.")
     );
     assert_eq!(std::fs::read_dir(scratch.path())?.count(), 0);
@@ -52,53 +52,58 @@ fn newer_serial_with_same_versions_is_up_to_date() -> anyhow::Result<()> {
         Ok(Accepted::Stored)
     );
     assert!(scratch.file("component-manifest.json").exists());
+    assert_eq!(outcome(Ok(Accepted::Stored), None), RemoteCheck::UpToDate);
     assert_eq!(
-        outcome(Ok(Accepted::Stored), None, embedded_pins()),
+        outcome(Ok(Accepted::Current), Some(Need::Update)),
+        RemoteCheck::Available
+    );
+    assert_eq!(
+        outcome(Ok(Accepted::Current), Some(Need::Missing)),
         RemoteCheck::UpToDate
     );
-    let pins = embedded_pins()?;
     assert_eq!(
-        outcome(Ok(Accepted::Current), Some(Need::Update), embedded_pins()),
-        RemoteCheck::Available {
-            ytdlp: pins.ytdlp.version,
-            deno: pins.deno.version,
-        }
+        outcome(Ok(Accepted::Stored), Some(Need::Missing)),
+        RemoteCheck::UpToDate
     );
     assert_eq!(
-        outcome(
-            Err(CheckError::Rejected(Rejection::BadSignature)),
-            None,
-            embedded_pins()
-        ),
+        outcome(Ok(Accepted::Stored), Some(Need::Repair)),
+        RemoteCheck::UpToDate
+    );
+    assert_eq!(
+        outcome(Err(CheckError::Rejected(Rejection::BadSignature)), None),
         RemoteCheck::Failed("The update didn't pass verification and was ignored.")
     );
     Ok(())
 }
 
 #[test]
-fn remote_check_status_copy_covers_every_state() {
-    assert_eq!(RemoteCheck::Idle.status(), None);
+fn remote_check_status_copy_covers_every_state() -> anyhow::Result<()> {
+    let pins = embedded_pins()?;
+    assert_eq!(RemoteCheck::Idle.status(Some(&pins)), None);
     assert_eq!(
-        RemoteCheck::Checking { generation: 1 }.status().as_deref(),
+        RemoteCheck::Checking { generation: 1 }
+            .status(Some(&pins))
+            .as_deref(),
         Some("Checking…")
     );
     assert_eq!(
-        RemoteCheck::UpToDate.status().as_deref(),
+        RemoteCheck::UpToDate.status(Some(&pins)).as_deref(),
         Some("Up to date")
     );
     assert_eq!(
-        RemoteCheck::Available {
-            ytdlp: "2099.1.1".into(),
-            deno: "2.9.8".into(),
-        }
-        .status()
-        .as_deref(),
-        Some("yt-dlp 2099.1.1 is available.")
+        RemoteCheck::Available.status(Some(&pins)).as_deref(),
+        Some(format!("yt-dlp {} is available.", pins.ytdlp.version).as_str())
     );
+    assert_eq!(RemoteCheck::Available.status(None), None);
     assert_eq!(
         RemoteCheck::Failed("Couldn't check for updates. Try again later.")
-            .status()
+            .status(Some(&pins))
             .as_deref(),
         Some("Couldn't check for updates. Try again later.")
     );
+    assert!(RemoteCheck::Checking { generation: 1 }.is_checking());
+    assert!(!RemoteCheck::Idle.is_checking());
+    assert!(RemoteCheck::Failed("offline").is_failed());
+    assert!(!RemoteCheck::UpToDate.is_failed());
+    Ok(())
 }

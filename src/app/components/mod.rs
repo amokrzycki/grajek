@@ -4,7 +4,7 @@ mod view;
 pub(in crate::app) use update::{RemoteCheck, update_check_visible};
 
 use crate::media::components::{
-    self, Need,
+    self, Need, Pins,
     download::{self, Download, Progress},
     status::{ComponentReport, ComponentState},
     system_override,
@@ -12,10 +12,6 @@ use crate::media::components::{
 use gpui_kit::{Context, FocusHandle, Focusable, ScrollHandle, Task, Window};
 
 use super::PlayerApp;
-
-pub(super) fn opens_at_startup(need: Option<Need>) -> bool {
-    matches!(need, Some(Need::Missing | Need::Repair))
-}
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -25,6 +21,8 @@ pub(super) struct Panel {
     pub open: bool,
     pub check_pending: bool,
     pub reports: Vec<ComponentReport>,
+    pub pins: Option<Pins>,
+    pub need: Option<Need>,
     pub progress: Progress,
     pub remote: RemoteCheck,
     pub details: bool,
@@ -42,10 +40,15 @@ pub(super) struct Panel {
 
 impl Panel {
     pub fn new(cx: &Context<PlayerApp>) -> Self {
+        let tools = components::tools();
+        let pins = components::effective_pins().ok();
+        let need = tools.need_with(pins.as_ref());
         Self {
             open: false,
             check_pending: false,
-            reports: components::tools().inspect(),
+            reports: tools.inspect(),
+            pins,
+            need,
             progress: Progress::Ready,
             remote: RemoteCheck::Idle,
             details: false,
@@ -60,6 +63,12 @@ impl Panel {
             generation: 0,
             remote_generation: 0,
         }
+    }
+
+    fn refresh_components(&mut self) {
+        let pins = components::effective_pins().ok();
+        self.need = components::tools().need_with(pins.as_ref());
+        self.pins = pins;
     }
 
     fn invalidate_check(&mut self) {
@@ -109,22 +118,34 @@ pub(super) enum ComponentsAction {
 }
 
 impl ComponentsAction {
-    fn derive(busy: bool, reports: &[ComponentReport], update: bool) -> Self {
+    fn derive(
+        busy: bool,
+        reports: &[ComponentReport],
+        need: Option<Need>,
+        remote: &RemoteCheck,
+    ) -> Self {
         if busy {
             return Self::Busy;
-        }
-        if update {
-            return Self::Update;
         }
         if reports
             .iter()
             .any(|r| matches!(r.state, ComponentState::NeedsRepair(_)))
+            || need == Some(Need::Repair)
         {
             Self::Repair
-        } else if reports.iter().any(|r| r.state == ComponentState::Missing) {
+        } else if reports.iter().any(|r| r.state == ComponentState::Missing)
+            || need == Some(Need::Missing)
+        {
             Self::Download
         } else {
-            Self::UpToDate
+            let update = match remote {
+                RemoteCheck::Idle
+                | RemoteCheck::Checking { .. }
+                | RemoteCheck::UpToDate
+                | RemoteCheck::Available
+                | RemoteCheck::Failed(_) => need == Some(Need::Update),
+            };
+            if update { Self::Update } else { Self::UpToDate }
         }
     }
 
@@ -166,16 +187,19 @@ impl PlayerApp {
     }
     pub fn with_components(mut self, runtime: tokio::runtime::Handle) -> Self {
         self.components.runtime = Some(runtime);
-        self.components.open = opens_at_startup(components::tools().need());
+        self.components.open = self.components.need.is_some();
         self.components.focus_pending = self.components.open;
         self.components.check_pending = true;
         self
     }
 
     pub(super) fn components_action(&self) -> ComponentsAction {
-        let update = matches!(self.components.remote, RemoteCheck::Available { .. })
-            || components::tools().need() == Some(Need::Update);
-        ComponentsAction::derive(self.components.busy(), &self.components.reports, update)
+        ComponentsAction::derive(
+            self.components.busy(),
+            &self.components.reports,
+            self.components.need,
+            &self.components.remote,
+        )
     }
 
     pub(super) fn check_components(&mut self, cx: &mut Context<Self>) {
@@ -210,6 +234,7 @@ impl PlayerApp {
                         }
                     }
                 }
+                this.components.refresh_components();
                 // Presence checks cannot detect an executable that fails to run.
                 if this.components.reports.iter().any(|r| {
                     matches!(
@@ -244,6 +269,7 @@ impl PlayerApp {
         if self.components.check_abort.is_some() {
             self.components.invalidate_check();
             self.components.reports = components::tools().inspect();
+            self.components.refresh_components();
         }
         if self.settings_open {
             self.focus_settings(window, cx);
@@ -330,8 +356,10 @@ mod tests {
 
     #[test]
     fn the_action_follows_the_worst_component_state() {
+        let idle = RemoteCheck::Idle;
+        let available = RemoteCheck::Available;
         assert_eq!(
-            ComponentsAction::derive(true, &[report(ComponentState::Missing)], false),
+            ComponentsAction::derive(true, &[report(ComponentState::Missing)], None, &idle),
             ComponentsAction::Busy
         );
         assert_eq!(
@@ -341,7 +369,8 @@ mod tests {
                     report(ComponentState::Ready),
                     report(ComponentState::NeedsRepair("interrupted".into()))
                 ],
-                false
+                None,
+                &idle
             ),
             ComponentsAction::Repair
         );
@@ -352,12 +381,13 @@ mod tests {
                     report(ComponentState::NeedsRepair("interrupted".into())),
                     report(ComponentState::Missing)
                 ],
-                false
+                None,
+                &idle
             ),
             ComponentsAction::Repair
         );
         assert_eq!(
-            ComponentsAction::derive(false, &[report(ComponentState::Missing)], false),
+            ComponentsAction::derive(false, &[report(ComponentState::Missing)], None, &idle),
             ComponentsAction::Download
         );
         assert_eq!(
@@ -368,16 +398,49 @@ mod tests {
                     report(ComponentState::Checking),
                     report(ComponentState::NotChecked)
                 ],
-                false
+                None,
+                &idle
             ),
             ComponentsAction::UpToDate
         );
         assert_eq!(
-            ComponentsAction::derive(false, &[report(ComponentState::Missing)], true),
+            ComponentsAction::derive(
+                false,
+                &[report(ComponentState::Ready)],
+                Some(Need::Update),
+                &idle
+            ),
             ComponentsAction::Update
         );
         assert_eq!(
-            ComponentsAction::derive(true, &[report(ComponentState::Ready)], true),
+            ComponentsAction::derive(
+                false,
+                &[report(ComponentState::Missing)],
+                Some(Need::Missing),
+                &available
+            ),
+            ComponentsAction::Download
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                false,
+                &[report(ComponentState::Ready)],
+                Some(Need::Repair),
+                &available
+            ),
+            ComponentsAction::Repair
+        );
+        assert_eq!(
+            ComponentsAction::derive(false, &[report(ComponentState::Ready)], None, &available),
+            ComponentsAction::UpToDate
+        );
+        assert_eq!(
+            ComponentsAction::derive(
+                true,
+                &[report(ComponentState::Ready)],
+                Some(Need::Update),
+                &idle
+            ),
             ComponentsAction::Busy
         );
     }

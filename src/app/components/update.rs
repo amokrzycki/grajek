@@ -1,13 +1,15 @@
 use crate::{
     media::components::{
-        self, Mode, Need, Pins,
+        Mode, Need, Pins,
         channel::{Accepted, CheckError, fetch},
     },
     paths,
 };
 use gpui_kit::Context;
 
-use super::PlayerApp;
+use super::{ComponentsAction, PlayerApp};
+
+use crate::media::components::download::Progress;
 
 const UNAVAILABLE: &str = "Couldn't check for updates. Try again later.";
 const REJECTED: &str = "The update didn't pass verification and was ignored.";
@@ -17,19 +19,29 @@ pub(in crate::app) enum RemoteCheck {
     Idle,
     Checking { generation: u64 },
     UpToDate,
-    Available { ytdlp: String, deno: String },
+    Available,
     Failed(&'static str),
 }
 
 impl RemoteCheck {
-    pub(in crate::app) fn status(&self) -> Option<String> {
+    pub(in crate::app) fn status(&self, pins: Option<&Pins>) -> Option<String> {
         match self {
             Self::Idle => None,
             Self::Checking { .. } => Some("Checking…".into()),
             Self::UpToDate => Some("Up to date".into()),
-            Self::Available { ytdlp, .. } => Some(format!("yt-dlp {ytdlp} is available.")),
+            Self::Available => {
+                pins.map(|pins| format!("yt-dlp {} is available.", pins.ytdlp.version))
+            }
             Self::Failed(error) => Some((*error).into()),
         }
+    }
+
+    pub(in crate::app) fn is_checking(&self) -> bool {
+        matches!(self, Self::Checking { .. })
+    }
+
+    pub(in crate::app) fn is_failed(&self) -> bool {
+        matches!(self, Self::Failed(_))
     }
 }
 
@@ -41,23 +53,13 @@ pub(in crate::app) fn update_check_visible(
     !system_override && (mode == Mode::Managed || need == Some(Need::Missing))
 }
 
-fn outcome(
-    result: Result<Accepted, CheckError>,
-    need: Option<Need>,
-    pins: anyhow::Result<Pins>,
-) -> RemoteCheck {
+fn outcome(result: Result<Accepted, CheckError>, need: Option<Need>) -> RemoteCheck {
     match result {
         Err(CheckError::Unavailable) => RemoteCheck::Failed(UNAVAILABLE),
         Err(CheckError::Rejected(_)) => RemoteCheck::Failed(REJECTED),
-        Ok(_) => {
-            if matches!(need, Some(Need::Update | Need::Missing | Need::Repair)) {
-                match pins {
-                    Ok(pins) => RemoteCheck::Available {
-                        ytdlp: pins.ytdlp.version,
-                        deno: pins.deno.version,
-                    },
-                    Err(_) => RemoteCheck::Failed(UNAVAILABLE),
-                }
+        Ok(Accepted::Stored | Accepted::Current) => {
+            if need == Some(Need::Update) {
+                RemoteCheck::Available
             } else {
                 RemoteCheck::UpToDate
             }
@@ -67,8 +69,7 @@ fn outcome(
 
 impl PlayerApp {
     pub(in crate::app) fn check_component_updates(&mut self, cx: &mut Context<Self>) {
-        if self.components.busy() || matches!(self.components.remote, RemoteCheck::Checking { .. })
-        {
+        if self.components.busy() || self.components.remote.is_checking() {
             return;
         }
         let Some(runtime) = self.components.runtime.clone() else {
@@ -105,11 +106,13 @@ impl PlayerApp {
         if self.components.remote != (RemoteCheck::Checking { generation }) {
             return;
         }
-        self.components.remote = outcome(
-            result,
-            components::tools().need(),
-            components::effective_pins(),
-        );
+        if matches!(result, Ok(Accepted::Stored)) {
+            self.components.refresh_components();
+        }
+        self.components.remote = outcome(result, self.components.need);
+        if self.components_action() == ComponentsAction::Update {
+            self.components.progress = Progress::Ready;
+        }
     }
 }
 
