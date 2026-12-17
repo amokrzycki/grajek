@@ -54,9 +54,13 @@ fn pins_with(
     key: &ed25519_dalek::VerifyingKey,
 ) -> anyhow::Result<Pins> {
     let embedded = embedded_pins()?;
-    Ok(manifest_dir
-        .and_then(|dir| channel::stored_pins(dir, key, embedded.serial))
-        .unwrap_or(embedded))
+    let stored = manifest_dir.and_then(|dir| {
+        channel::stored_pins(dir, key, embedded.serial)
+            .map_err(|error| tracing::warn!(%error, "Ignoring stored component manifest"))
+            .ok()
+            .flatten()
+    });
+    Ok(stored.unwrap_or(embedded))
 }
 
 pub(crate) fn effective_pins() -> anyhow::Result<Pins> {

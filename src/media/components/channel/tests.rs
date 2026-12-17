@@ -138,20 +138,20 @@ fn stored_manifest_with_bad_signature_falls_back_to_embedded() -> anyhow::Result
     let mut flipped = signature.clone();
     flipped[0] ^= 0xFF;
     std::fs::write(dir.path().join(SIGNATURE_FILE), &flipped)?;
-    assert!(stored_pins(dir.path(), &verifying, base).is_none());
+    assert!(stored_pins(dir.path(), &verifying, base).is_err());
     assert_eq!(
         super::super::pins_with(Some(dir.path()), &verifying)?.serial,
         base
     );
 
     std::fs::write(dir.path().join(SIGNATURE_FILE), &signature[..63])?;
-    assert!(stored_pins(dir.path(), &verifying, base).is_none());
+    assert!(stored_pins(dir.path(), &verifying, base).is_err());
 
     let corrupt = b"{not json";
     let corrupt_signature = signing.sign(corrupt).to_bytes().to_vec();
     std::fs::write(dir.path().join(MANIFEST_FILE), corrupt)?;
     std::fs::write(dir.path().join(SIGNATURE_FILE), &corrupt_signature)?;
-    assert!(stored_pins(dir.path(), &verifying, base).is_none());
+    assert!(stored_pins(dir.path(), &verifying, base).is_err());
     Ok(())
 }
 
@@ -164,13 +164,17 @@ fn embedded_pins_win_when_serial_is_higher() -> anyhow::Result<()> {
     let (bytes, signature) =
         signed_manifest(&signing, &mut value, base.saturating_sub(1), "0.1.0")?;
     store_manifest(dir.path(), &bytes, &signature)?;
-    assert!(stored_pins(dir.path(), &verifying, base).is_none());
+    assert!(matches!(
+        stored_pins(dir.path(), &verifying, base),
+        Ok(None)
+    ));
 
     let (bytes, signature) = signed_manifest(&signing, &mut value, base + 1, "0.1.0")?;
     store_manifest(dir.path(), &bytes, &signature)?;
-    assert!(
-        matches!(stored_pins(dir.path(), &verifying, base), Some(pins) if pins.serial == base + 1)
-    );
+    assert!(matches!(
+        stored_pins(dir.path(), &verifying, base),
+        Ok(Some(pins)) if pins.serial == base + 1
+    ));
     Ok(())
 }
 
@@ -185,9 +189,10 @@ fn accept_stores_newer_manifest() -> anyhow::Result<()> {
         accept(dir.path(), &bytes, &signature, &verifying),
         Ok(Accepted::Stored)
     );
-    assert!(
-        matches!(stored_pins(dir.path(), &verifying, base), Some(pins) if pins.serial == base + 1)
-    );
+    assert!(matches!(
+        stored_pins(dir.path(), &verifying, base),
+        Ok(Some(pins)) if pins.serial == base + 1
+    ));
     Ok(())
 }
 
@@ -232,9 +237,10 @@ fn accept_rejects_bad_signature_without_storing() -> anyhow::Result<()> {
         accept(dir.path(), &newer, &newer_signature, &verifying),
         Err(CheckError::Rejected(Rejection::BadSignature))
     );
-    assert!(
-        matches!(stored_pins(dir.path(), &verifying, base), Some(pins) if pins.serial == base + 1)
-    );
+    assert!(matches!(
+        stored_pins(dir.path(), &verifying, base),
+        Ok(Some(pins)) if pins.serial == base + 1
+    ));
     Ok(())
 }
 
@@ -259,9 +265,10 @@ fn store_manifest_round_trips() -> anyhow::Result<()> {
     let base = embedded_serial()?;
     let (bytes, signature) = signed_manifest(&signing, &mut value, base + 1, "0.1.0")?;
     store_manifest(dir.path(), &bytes, &signature)?;
-    assert!(
-        matches!(stored_pins(dir.path(), &verifying, base), Some(pins) if pins.serial == base + 1)
-    );
+    assert!(matches!(
+        stored_pins(dir.path(), &verifying, base),
+        Ok(Some(pins)) if pins.serial == base + 1
+    ));
     let leftovers = std::fs::read_dir(dir.path())?
         .filter_map(Result::ok)
         .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp-"))
