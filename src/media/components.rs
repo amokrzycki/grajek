@@ -61,7 +61,7 @@ fn pins_with(
 
 pub(crate) fn effective_pins() -> anyhow::Result<Pins> {
     pins_with(
-        crate::paths::component_manifest_dir().as_deref(),
+        crate::paths::app_data_dir().as_deref(),
         &channel::embedded_key()?,
     )
 }

@@ -103,7 +103,6 @@ pub(super) enum ComponentsAction {
     Repair,
     /// A component is absent, so downloading is the screen's accent action.
     Download,
-    /// A newer verified manifest or embedded pin is available.
     Update,
     /// Nothing needs work; settings shows no components action.
     UpToDate,

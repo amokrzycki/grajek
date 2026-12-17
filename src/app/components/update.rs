@@ -74,7 +74,7 @@ impl PlayerApp {
         let Some(runtime) = self.components.runtime.clone() else {
             return;
         };
-        let Some(directory) = paths::component_manifest_dir() else {
+        let Some(directory) = paths::app_data_dir() else {
             self.components.remote = RemoteCheck::Failed(UNAVAILABLE);
             cx.notify();
             return;
